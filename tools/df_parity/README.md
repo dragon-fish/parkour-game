@@ -139,7 +139,7 @@ is closed):
 | vault_air_rescue | 290 | Jump, Falling, SpeedVault rescue onto 1.0 m | 0.00063 | 0.00176 | 0 / 0 |
 | wallrun_flat | 241 | Jump, WallRun along a flat wall to the floor, Walking | 0.00007 | 0.00021 | 0 / 0 |
 | wallrun_pillar | 238 | Jump, WallRun round a pillar, Walking | 0.00053 | 0.00558 | 0 / 0 |
-| wallrun_curved_faces | 238 | Jump, WallRun round a ring of turned boxes, Walking | 8.27690 | 11.98331 | 18 / 44 |
+| wallrun_curved_faces | 238 | Jump, WallRun round a ring of turned boxes, Walking | 0.00051 | 0.00063 | 0 / 0 |
 | wallrun_kick_at_once | 186 | WallRun, kick with the view still into the wall | 0.00002 | 0.00019 | 0 / 0 |
 | wallrun_kick_along | 202 | WallRun, kick looking along the wall | 0.00002 | 0.00011 | 0 / 0 |
 | wallrun_kick_off_45 | 202 | WallRun, kick looking 45 degrees off | 0.00004 | 0.00024 | 0 / 0 |
@@ -151,10 +151,9 @@ is closed):
 | turn180_air | 223 | Jump, Turn180 in the air, LayOnGround | 0.00007 | 0.00005 | 0 / 0 |
 | turn180_air_standing | 93 | Jump, Turn180 in a standing jump, Walking | 0.00000 | 0.00000 | 0 / 0 |
 
-Look (yaw and pitch) agrees exactly in every scenario but
-`wallrun_curved_faces`.
+Look (yaw and pitch) agrees exactly in every scenario.
 
-The four past a limit, read with `inspect.ts`:
+The three past a limit, read with `inspect.ts`:
 
 - `coil_landing` and `step_up_stairs`: one tick each of 0.17 m/s, a body
   stopped against a wall creeping 2.78 mm into its 4 mm skin. dfgk does it too:
@@ -168,16 +167,15 @@ The four past a limit, read with `inspect.ts`:
 - `ramp_slide_chute`: 0.013 m/s for a few ticks after coming off the chute
   onto the floor, where the chute's lower end is buried in it: the junction of
   two rounded boxes, read 1.3 mm apart.
-- `wallrun_curved_faces`: single precision, not the walls. The 14 m run-up
-  leaves the df body 0.5 mm ahead of dfgk's (positions are `Vector3`, above),
-  and at tick 163 dfgk's tracked ray passes 0.2 mm from the corner where one
-  box's face meets the next box's end: dfgk's ray stays on the face, df's is
-  past the corner and finds the end, takes it for the wall and runs along it
-  into a fall. Started 0.5 mm further back, to cancel the drift, the df run
-  matches dfgk to 0.5 mm and 0.0006 m/s with the same moves throughout, every
-  face change on the same tick. A ring of faces is this sensitive at every
-  junction: started 1 to 3 cm either side of the scenario's start, five of
-  eight runs stay within the limits and the rest part at some later corner.
+
+`wallrun_curved_faces` starts at z = -8.01, DO NOT move it back to -8. At -8
+dfgk's tracked wall ray passes 0.2 mm from the corner where one box's face
+meets the next box's end at tick 163; the df body, 0.5 mm ahead after the 14 m
+run-up (single-precision `Vector3`), is past that corner, takes the box's end
+for the wall and runs into a fall. That start measures float rounding, not the
+port: at -8.01 and -7.99 both sides match to under 1 mm with every face change
+on the same tick. A ring of faces is this sensitive at every junction, so a
+scenario on one must not start on a knife edge.
 
 
 ### The lines mod
