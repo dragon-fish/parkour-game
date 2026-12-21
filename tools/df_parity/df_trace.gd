@@ -81,6 +81,8 @@ func _trace(scenario: Dictionary) -> Array:
 		config.body.shape = scenario.shape
 	var input := DfScriptedInputSource.new()
 	var character := DfCharacter.new(DfShapeSweeper.new(level.get_world_3d()), config, input)
+	if scenario.has("lines"):
+		DfLines.install(character, scenario.lines)
 	character.teleport(_v(scenario.start.feet), scenario.start.yaw)
 
 	var rows: Array = []

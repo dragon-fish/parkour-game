@@ -16,7 +16,10 @@ import type { Scenario, TraceRow } from "./shared.ts";
 const HERE = import.meta.dir;
 const ROOT = join(HERE, "..", "..");
 const OUT = join(HERE, "out");
-const SCENARIOS = join(HERE, "scenarios.json");
+/** Every scenarios*.json here: scenarios.json, and one file per group of moves added alongside it. */
+const SCENARIO_FILES = readdirSync(HERE).filter((f) => /^scenarios.*\.json$/.test(f)).sort().map((f) => join(HERE, f));
+/** The scenarios of every file, as one file for df_trace.gd. */
+const MERGED = join(OUT, "scenarios.merged.json");
 
 /** Divergence worth a look: a centimetre, a centimetre a second, a tenth of a milliradian. */
 export const LIMITS = { position: 0.01, velocity: 0.01, angle: 1e-4, height: 0.01 };
@@ -86,10 +89,11 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const diffOnly = args.includes("--diff-only");
   const names = args.filter((a) => !a.startsWith("--"));
-  const all: Scenario[] = JSON.parse(readFileSync(SCENARIOS, "utf8")).scenarios;
+  const all: Scenario[] = SCENARIO_FILES.flatMap((f) => JSON.parse(readFileSync(f, "utf8")).scenarios);
   const scenarios = names.length ? all.filter((s) => names.includes(s.name)) : all;
   if (scenarios.length === 0) throw new Error(`no scenario named ${names.join(", ")}`);
   mkdirSync(OUT, { recursive: true });
+  writeFileSync(MERGED, JSON.stringify({ scenarios: all }));
 
   if (!diffOnly) {
     const { traceDfgk } = await import("./dfgk_trace.ts");
@@ -99,7 +103,7 @@ if (import.meta.main) {
       console.log(`dfgk_trace: ${scenario.name}, ${trace.length} ticks`);
     }
     const result = spawnSync(findGodot(), ["--headless", "--path", ROOT, "--script", "res://tools/df_parity/df_trace.gd", "--",
-      SCENARIOS, OUT, ...scenarios.map((s) => s.name)], { stdio: ["ignore", "inherit", "inherit"] });
+      MERGED, OUT, ...scenarios.map((s) => s.name)], { stdio: ["ignore", "inherit", "inherit"] });
     if (result.status !== 0) throw new Error(`df_trace.gd exited with ${result.status}`);
   }
 

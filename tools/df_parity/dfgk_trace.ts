@@ -66,6 +66,7 @@ export async function traceDfgk(scenario: Scenario): Promise<TraceRow[]> {
   if (scenario.shape) config.body.shape = scenario.shape;
   const input = new parkour.ScriptedInputSource();
   const character = new parkour.Character(scene, world.sweeper, config, input);
+  if (scenario.lines) parkour.installLines(character, scenario.lines);
   character.teleport(new Vector3(...scenario.start.feet), scenario.start.yaw);
 
   const rows: TraceRow[] = [];

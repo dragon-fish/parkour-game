@@ -47,6 +47,8 @@ export interface Scenario {
   boxes?: Box[];
   ramps?: Ramp[];
   pillars?: Pillar[];
+  /** dfgk InterestLine records, installed as the lines mod (installLines / DfLines.install) before the start. */
+  lines?: Record<string, unknown>[];
   steps: Step[];
 }
 
