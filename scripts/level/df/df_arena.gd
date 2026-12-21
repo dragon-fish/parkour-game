@@ -55,6 +55,10 @@ func select_courses(names: PackedStringArray) -> void:
 		course.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	if player != null and "active_checkpoint" in player:
 		player.active_checkpoint = null
+	# The df player keeps the interest lines it last read; the set in the world
+	# just changed.
+	if player != null and player.has_method("refresh_level_lines"):
+		player.refresh_level_lines()
 	for node: Node in find_children("*", "MeshInstance3D", true, false):
 		if not node.has_meta(DfLevelData.META_TRAVEL_LIGHT):
 			continue
