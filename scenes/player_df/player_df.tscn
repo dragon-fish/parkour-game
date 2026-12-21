@@ -4,6 +4,7 @@
 [ext_resource type="Script" path="res://scripts/camera/screen_effects.gd" id="2_fx"]
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="3_toast"]
 [ext_resource type="Script" path="res://scripts/ui/subtitle.gd" id="4_sub"]
+[ext_resource type="Script" path="res://scripts/player_df/view/df_eye.gd" id="5_eye"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_body"]
 height = 1.8
@@ -17,6 +18,7 @@ script = ExtResource("1_df")
 shape = SubResource("CylinderShape3D_body")
 
 [node name="View" type="Node3D" parent="."]
+script = ExtResource("5_eye")
 
 [node name="Camera3D" type="Camera3D" parent="View"]
 

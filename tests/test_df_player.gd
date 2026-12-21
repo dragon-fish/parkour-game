@@ -1,0 +1,76 @@
+extends ParkourTest
+
+# The df player in a level, through the shared contract: it stands where the
+# level puts it, reports dfgk's moves, and lives and dies by dfgk's rules.
+
+const ARENA := "res://scenes/generated/df_arena.tscn"
+
+var arena: DfArena
+
+func before_each() -> void:
+	PlayerSwap.force_model_for_test(PlayerContract.MODEL_DF)
+	arena = load(ARENA).instantiate()
+	arena.capture_mouse = false
+	add_child_autofree(arena)
+	await step(2)
+
+func after_each() -> void:
+	PlayerSwap.force_model_for_test(PlayerContract.MODEL_ME)
+
+func _player() -> PlayerDf:
+	return arena.player as PlayerDf
+
+func test_the_arena_runs_the_df_player() -> void:
+	assert_true(arena.player is PlayerDf)
+	assert_ne(_player().current_move_name(), &"")
+
+func test_the_df_player_stands_on_every_start_of_every_course() -> void:
+	for course: Node in arena.get_node("Courses").get_children():
+		var exits: Array = course.get_meta(DfLevelData.META_COURSE)["exits"]
+		for i in exits.size():
+			arena.travel_to(String(course.name), i)
+			await step(30)
+			var feet: Vector3 = exits[i]
+			var p := _player()
+			var where := "%s start %d at %s" % [course.name, i, feet]
+			assert_true(p.grounded, "%s: not standing" % where)
+			assert_eq(p.current_move_name(), MoveNames.WALKING, where)
+			assert_almost_eq(Vector2(p.global_position.x, p.global_position.z), Vector2(feet.x, feet.z), Vector2(0.3, 0.3), "%s: moved off" % where)
+			# The origin is the body's centre standing: the soles plus half the standing height.
+			assert_almost_eq(p.global_position.y - p.standing_height() * 0.5, p.character.footing.y, 1e-4, where)
+			assert_almost_eq(p.character.footing.y, feet.y, 0.15, "%s: wrong height" % where)
+
+func test_moves_are_reported_by_their_dfgk_names_through_move_changed() -> void:
+	var p := _player()
+	var seen: Array = []
+	p.move_changed.connect(func(_from: StringName, to: StringName) -> void: seen.append(to))
+	var input := DfScriptedInputSource.new()
+	p.use_input_source(input)
+	input.press_jump()
+	await step(90)
+	assert_has(seen, MoveNames.JUMP)
+	assert_has(seen, MoveNames.FALLING)
+	assert_eq(seen.back(), MoveNames.WALKING)
+
+func test_a_blow_that_empties_the_bar_is_announced_once_and_a_respawn_restores_it() -> void:
+	var p := _player()
+	var deaths := [0]
+	p.died.connect(func() -> void: deaths[0] += 1)
+	assert_false(p.take_damage(40.0, PlayerContract.CAUSE_HAZARD))
+	assert_eq(p.current_hp(), 60.0)
+	assert_true(p.take_damage(80.0, PlayerContract.CAUSE_HAZARD))
+	assert_false(p.take_damage(80.0, PlayerContract.CAUSE_HAZARD))
+	assert_eq(deaths[0], 1)
+	p.respawn_reset()
+	assert_eq(p.current_hp(), 100.0)
+	assert_eq(p.current_move_name(), MoveNames.WALKING)
+
+func test_a_fall_past_control_is_a_death_from_the_fall() -> void:
+	var p := _player()
+	var falls := [0]
+	p.died_from_fall.connect(func() -> void: falls[0] += 1)
+	p.global_position += Vector3(0.0, 30.0, 0.0)
+	p.reset_to_walking()
+	await step(150)
+	assert_eq(falls[0], 1)
+	assert_lt(p.current_hp(), 1e-6)

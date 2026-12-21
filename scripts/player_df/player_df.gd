@@ -5,42 +5,29 @@ extends CharacterBody3D
 # the ME player (scripts/player/) and never importing from it -- see
 # scripts/player_df/README.md for the folder layout and what it may reuse.
 #
-# WHAT IS HERE NOW IS THE SHARED CONTRACT (scripts/player_shared/
-# player_contract.gd) ON A STAND-IN BODY. The movement below -- walk, jump,
-# gravity, noclip flight, through move_and_slide -- is a PLACEHOLDER so a level
-# can be walked through while the real port lands. It is replaced wholesale by
-# body/ (dfgk's flat-bottomed cylinder sweep, which does not use move_and_slide)
-# and moves/. DO NOT tune it, and DO NOT let anything outside this file depend
-# on how it moves: only the contract survives the replacement.
+# This node is the SHARED CONTRACT (scripts/player_shared/player_contract.gd)
+# and the wiring between the parts: DfCharacter (the simulation), DfLevelRules
+# (health and what a landing costs), DfViewRig and DfEye (the first-person
+# eye). It ticks them in the order dfgk's engine Player.tick() does, once per
+# physics frame at 60 Hz: the character, then the rules, then the view rig.
+# Nothing here moves the body: DfKinematicBody's own sweeps do, and this node
+# only mirrors where it ended up. DO NOT call move_and_slide() or
+# move_and_collide() on it.
 #
-# THE ORIGIN IS THE BODY'S CENTRE, as the contract requires, not its feet as in
-# dfgk. A level hands over a body centre (spawn points, checkpoints); the port
-# converts dfgk's feet-origin positions at this boundary.
+# THE ORIGIN IS THE BODY'S CENTRE STANDING, as the contract requires: the
+# character's footing (the floor under the soles) plus half the standing
+# height, whatever height a move has shrunk the body to. dfgk measures from the
+# feet; every conversion happens in _feet_of() and _sync(), nowhere else.
+#
+# A LEVEL THAT MOVES THIS NODE moves the body with it. A teleport is followed
+# by respawn_reset() or reset_to_walking(), which put the body there afresh; a
+# lift or a wrap that only shifts global_position is carried over at the start
+# of the next tick (_take_external_shift()).
 
 signal move_changed(from: StringName, to: StringName)
 signal died
 signal died_from_fall
 
-# --- placeholder numbers (none of these is dfgk's; see the header) ----------
-const _WALK_SPEED := 5.0
-const _JUMP_SPEED := 5.0
-const _GRAVITY := 9.81
-const _NOCLIP_SPEED := 12.0
-const _PITCH_LIMIT := deg_to_rad(89.0)
-
-# --- dfgk numbers the contract reports ---------------------------------------
-## dfgk BodyConfig: an upright cylinder 1.8 m tall. See body/ once ported.
-const STANDING_HEIGHT := 1.8
-## dfgk ViewConfig.eyeHeight is 1.66 above the FEET; the contract measures from
-## the body origin, half the standing height higher.
-const EYE_ABOVE_FEET := 1.66
-## dfgk ViewConfig.fovBase.
-const FOV_BASE := 90.0
-## dfgk ViewConfig.mouseSensitivity, radians per pixel; the settings page
-## overrides it.
-const DEFAULT_SENSITIVITY := 0.0022
-## Health the bar starts at: the original's scale, 100 is a life.
-const MAX_HP := 100.0
 ## What a lethal volume takes off: a blow no body survives.
 const LETHAL_VOLUME_DAMAGE := 1000.0
 
@@ -57,49 +44,99 @@ const AMBIENT_COLD_STRENGTH := 0.0
 ## level's choice, and this player does not read the ME mount tuning in it.
 @export var body_profile: Resource
 
-@onready var _view: Node3D = $View
+@onready var _view: DfEye = $View
 @onready var _camera: Camera3D = $View/Camera3D
+@onready var _collision: CollisionShape3D = $CollisionShape3D
 @onready var screen_effects: ScreenEffects = $ScreenEffects
 @onready var toast: Toast = $Toast
 @onready var subtitle: Subtitle = $Subtitle
 
+## dfgk's config, all of it: the body, the speed model, every move's numbers.
+var config := DfTraversalConfig.new()
+var character: DfCharacter = null
+var rules: DfLevelRules = null
+var view_rig: DfViewRig = null
+var sweeper: DfShapeSweeper = null
+
 var grounded: bool = false
-var noclip: bool = false
 var active_checkpoint: Checkpoint = null
 
-var _input_source: InputSource = null
-var _sensitivity := DEFAULT_SENSITIVITY
-var _input_locked := false
-var _hp := MAX_HP
+## PKG noclip, the character's own.
+var noclip: bool:
+	get:
+		return character != null and character.noclip
+	set(value):
+		if character != null and value != character.noclip:
+			toggle_noclip()
+
+## Polls the source handed in, or an empty input while input is locked.
+class _Gate:
+	extends DfInputSource
+	var source: DfInputSource = DfScriptedInputSource.new()
+	var locked := false
+	func poll() -> DfMoveInput:
+		var input := source.poll()
+		return DfMoveInput.new() if locked else input
+	func pending_look() -> Vector2:
+		return Vector2.ZERO if locked else source.pending_look()
+
+var _gate := _Gate.new()
+var _keyboard: DfKeyboardInputSource = null
 var _dying := false
 var _death_announced := false
-var _move_name: StringName = &""
 var _third_person := false
+var _shape := CylinderShape3D.new()
+var _synced_position := Vector3.INF
 
 func _ready() -> void:
 	add_to_group(PlayerContract.GROUP)
-	_view.position = Vector3(0.0, eye_height(), 0.0)
-	_camera.fov = FOV_BASE
+	# This instance's own shape: the scene's is shared by every instance, and
+	# the body changes height.
+	_shape.radius = config.body.half_width
+	_shape.height = config.body.height
+	_collision.shape = _shape
+	sweeper = DfShapeSweeper.new(get_world_3d())
+	sweeper.exclude = [get_rid()]
+	sweeper.collision_mask = collision_mask
+	character = DfCharacter.new(sweeper, config, _gate)
+	character.on_move_changed = _on_move_changed
+	rules = DfLevelRules.new(character)
+	rules.on_damage = _on_damage
+	view_rig = DfViewRig.new(character)
+	_view.player = self
+	# The body goes where this node was put, but the node itself is left where
+	# it is until the first tick: whoever is placing it (PlayerSwap, a level)
+	# may read its transform back before then.
+	character.teleport(_feet_of(global_position), rotation.y)
+	_synced_position = global_position
 
 # --- contract: level lifecycle ---------------------------------------------
 
 ## The ME preset is not read: this player runs dfgk's rules, not ME's.
 func setup_for_level(_me_config: Resource) -> void:
-	_input_source = KeyboardInputSource.new()
+	_keyboard = DfKeyboardInputSource.new()
+	_gate.source = _keyboard
 	apply_settings(SettingsStore.load_settings())
-	_set_move(MoveNames.WALKING)
+	_place_here()
+
+## Drives the body from `source` instead of the keyboard: tests and the parity
+## harness.
+func use_input_source(source: DfInputSource) -> void:
+	_keyboard = null
+	_gate.source = source
 
 func respawn_reset() -> void:
-	velocity = Vector3.ZERO
-	grounded = false
-	reset_health()
-	_set_move(MoveNames.WALKING)
+	rules.reset()
+	_death_announced = false
+	_place_here()
 
 func reset_to_walking() -> void:
-	_set_move(MoveNames.WALKING)
+	_place_here()
 
-func reset_fall_height(_world_y: float) -> void:
-	pass
+## The fall is measured afresh from the body centre at `world_y`.
+func reset_fall_height(world_y: float) -> void:
+	if character != null:
+		character.fall.reset(world_y - standing_height() * 0.5)
 
 func stop_ragdoll() -> void:
 	pass
@@ -107,6 +144,8 @@ func stop_ragdoll() -> void:
 func body_world_position() -> Vector3:
 	return global_position
 
+## The viewing preference. Kept for the chase camera; until it exists the view
+## stays in the eye, so the character is not told it is watched from outside.
 func set_third_person(on: bool) -> void:
 	_third_person = on
 
@@ -114,82 +153,92 @@ func set_dying(dying: bool) -> void:
 	_dying = dying
 
 func toggle_noclip() -> void:
-	noclip = not noclip
-	velocity = Vector3.ZERO
-	_set_move(MoveNames.WALKING)
+	if character == null:
+		return
+	character.toggle_noclip()
+	_sync()
 
 # --- contract: body ------------------------------------------------------------
 
 func standing_height() -> float:
-	return STANDING_HEIGHT
+	return config.body.height
 
 func current_capsule_height() -> float:
-	return STANDING_HEIGHT
+	return character.body.shape_height if character != null else config.body.height
 
 func horizontal_speed() -> float:
-	return Vector2(velocity.x, velocity.z).length()
+	return character.horizontal_speed if character != null else 0.0
 
 # --- contract: moves -----------------------------------------------------------
 
 func current_move_name() -> StringName:
-	return _move_name
+	return character.moves.current_name if character != null else &""
 
+## A move carrying the body along a path of its own lets go of the world.
 func current_move_holds_world_path() -> bool:
-	return false
+	return character != null and not character.moves.collides
 
-func _set_move(to: StringName) -> void:
-	if to == _move_name:
-		return
-	var from := _move_name
-	_move_name = to
+func _on_move_changed(from: StringName, to: StringName) -> void:
 	move_changed.emit(from, to)
 
 # --- contract: input -----------------------------------------------------------
 
 func lock_input() -> void:
-	_input_locked = true
+	_gate.locked = true
 
 func unlock_input() -> void:
-	_input_locked = false
+	_gate.locked = false
 
 func is_input_locked() -> bool:
-	return _input_locked
+	return _gate.locked
+
+## Mouse travel the next tick has not taken yet, pixels. For the eye.
+func pending_look() -> Vector2:
+	return _gate.pending_look()
 
 # --- contract: health and death ----------------------------------------------
 
 func current_hp() -> float:
-	return _hp
+	return rules.hp if rules != null else 0.0
 
 func reset_health() -> void:
-	_hp = MAX_HP
+	rules.reset()
 	_death_announced = false
 
-func take_damage(amount: float, _cause: int, _impulse: Vector3 = Vector3.ZERO) -> bool:
-	if _hp <= 0.0:
+func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> bool:
+	if rules == null or rules.dead:
 		return false
-	_hp -= amount
-	if _hp > 0.0:
-		return false
-	# Announced once per life; reset_health() re-arms it.
-	if not _dying and not _death_announced:
-		_death_announced = true
-		died.emit()
-	return true
+	rules.damage(amount, cause, impulse)
+	return rules.dead
 
 func die_in_volume() -> void:
-	if _dying:
+	if _dying or rules == null:
 		return
 	take_damage(LETHAL_VOLUME_DAMAGE, PlayerContract.CAUSE_VOLUME)
 
-func touch_fall_height_volume(_fall_height_y: float) -> void:
-	pass
+## A FallHeightVolume: the fall is measured from `fall_height_y`.
+func touch_fall_height_volume(fall_height_y: float) -> void:
+	if character != null:
+		character.fall.reset(fall_height_y)
+
+## Announced once per life; reset_health() re-arms it. A fatal fall is
+## died_from_fall, any other death died, as the ME player reports them.
+func _on_damage(_amount: float, cause: int, _impulse: Vector3) -> void:
+	if not rules.dead or _dying or _death_announced:
+		return
+	_death_announced = true
+	if cause == PlayerContract.CAUSE_FALL:
+		died_from_fall.emit()
+	else:
+		died.emit()
 
 # --- contract: checkpoints ---------------------------------------------------
 
 func touch_checkpoint(checkpoint: Checkpoint) -> void:
 	# The dead do not save, and a lower rank cannot take over (Checkpoint.index):
 	# both are the level's rules, not a body's, and hold for either player.
-	if _dying:
+	# dfgk also refuses a save while control is lost in the air.
+	if _dying or (rules != null and rules.dead) or current_move_name() == MoveNames.FALL_UNCONTROLLED:
 		return
 	if active_checkpoint != null and checkpoint.index < active_checkpoint.index:
 		return
@@ -204,10 +253,10 @@ func get_camera() -> Camera3D:
 	return _camera
 
 func eye_height() -> float:
-	return EYE_ABOVE_FEET - STANDING_HEIGHT * 0.5
+	return config.view.eye_height - standing_height() * 0.5
 
 func base_fov() -> float:
-	return FOV_BASE
+	return config.view.fov_base
 
 func ambient_cold_strength() -> float:
 	return AMBIENT_COLD_STRENGTH
@@ -221,10 +270,11 @@ func third_person_body_layers() -> int:
 func add_camera_shake(_amplitude: float, _frequency: float, _hold: float) -> void:
 	pass
 
+## The settings page's sensitivity is dfgk's own unit, radians per pixel, and
+## its FOV is the view's base FOV, vertical degrees.
 func apply_settings(settings: Dictionary) -> void:
-	_sensitivity = float(settings.get("sensitivity", DEFAULT_SENSITIVITY))
-	if _camera != null:
-		_camera.fov = float(settings.get("fov", FOV_BASE))
+	config.view.mouse_sensitivity = float(settings.get("sensitivity", config.view.mouse_sensitivity))
+	config.view.fov_base = float(settings.get("fov", config.view.fov_base))
 
 # --- contract: body presentation -------------------------------------------
 
@@ -240,55 +290,71 @@ func begin_direct_body_animation() -> AnimationPlayer:
 func end_direct_body_animation() -> void:
 	pass
 
-# --- placeholder movement (replaced by body/ and moves/) ---------------------
+# --- the tick ----------------------------------------------------------------
+
+func _input(event: InputEvent) -> void:
+	if _keyboard != null:
+		_keyboard.accept(event)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event as InputEventKey).physical_keycode == KEY_T:
 		toggle_noclip()
 		return
-	var keyboard := _input_source as KeyboardInputSource
-	if keyboard == null:
-		return
-	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-		keyboard.accumulate_look((event as InputEventMouseMotion).relative)
-	elif event is InputEventKey or event is InputEventMouseButton:
-		keyboard.accumulate_press(event)
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
 			and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _keyboard != null:
+		_keyboard.reset()
+	elif what == NOTIFICATION_PREDELETE and character != null:
+		character.dispose()
+
 func _physics_process(delta: float) -> void:
-	if _input_source == null:
+	if character == null:
 		return
-	var input: MoveInput = _input_source.poll()
-	if _input_locked or _dying:
-		input = MoveInput.new()
-	rotation.y -= input.look.x * _sensitivity
-	_view.rotation.x = clampf(_view.rotation.x - input.look.y * _sensitivity,
-		-_PITCH_LIMIT, _PITCH_LIMIT)
-	if noclip:
-		var eye := _camera.global_transform.basis
-		var fly := eye * Vector3(input.move.x, 0.0, -input.move.y)
-		if input.jump_held:
-			fly += Vector3.UP
-		if input.crouch_held:
-			fly += Vector3.DOWN
-		global_position += fly.limit_length(1.0) * _NOCLIP_SPEED * delta
-		velocity = Vector3.ZERO
-		grounded = false
+	_take_external_shift()
+	if rules.dead:
+		character.tick_passive(delta)
+	else:
+		character.tick(delta)
+		rules.tick(delta)
+	view_rig.tick(delta)
+	_sync()
+
+## The body's feet for a body centre at `origin`.
+func _feet_of(origin: Vector3) -> Vector3:
+	return origin - Vector3(0.0, standing_height() * 0.5, 0.0)
+
+## Puts the body at rest where this node stands, facing its yaw.
+func _place_here() -> void:
+	if character == null:
 		return
-	var wish := global_transform.basis * Vector3(input.move.x, 0.0, -input.move.y)
-	velocity.x = wish.x * _WALK_SPEED
-	velocity.z = wish.z * _WALK_SPEED
-	if grounded and input.jump_pressed:
-		velocity.y = _JUMP_SPEED
-	else:
-		velocity.y -= _GRAVITY * delta
-	move_and_slide()
-	grounded = is_on_floor()
-	if grounded:
-		_set_move(MoveNames.WALKING)
-	else:
-		_set_move(MoveNames.JUMP if velocity.y > 0.0 else MoveNames.FALLING)
+	character.teleport(_feet_of(global_position), rotation.y)
+	view_rig.reset()
+	_sync()
+
+## What a level did to global_position since the last tick, done to the body.
+func _take_external_shift() -> void:
+	if _synced_position == Vector3.INF or global_position == _synced_position:
+		return
+	var offset := global_position - _synced_position
+	character.body.position += offset
+	character.shift_records(offset)
+
+## This node and its collision shape where the body is.
+func _sync() -> void:
+	var feet := character.footing
+	global_position = feet + Vector3(0.0, standing_height() * 0.5, 0.0)
+	rotation = Vector3(0.0, character.yaw, 0.0)
+	velocity = character.velocity
+	grounded = character.grounded
+	var body := character.body
+	if _shape.height != body.shape_height:
+		_shape.height = body.shape_height
+	if _shape.radius != body.shape_half_width:
+		_shape.radius = body.shape_half_width
+	_collision.position = Vector3(0.0, body.position.y - global_position.y, 0.0)
+	_synced_position = global_position
