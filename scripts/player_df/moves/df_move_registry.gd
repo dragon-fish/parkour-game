@@ -14,7 +14,8 @@ extends RefCounted
 static func parkour() -> Dictionary:
 	return {
 		moves = [
-			DfWalkingMove, DfFallingMove, DfJumpMove,
+			DfWalkingMove, DfFallingMove, DfJumpMove, DfCrouchMove,
+			DfSlideMove, DfRampSlideMove,
 		],
 		transitions = transitions(),
 	}
