@@ -1,0 +1,204 @@
+{
+  "$schema_note": "See README.md for the schema. Coordinates are dfgk's and Godot's alike: metres, Y up, the body faces -Z at yaw 0.",
+  "scenarios": [
+    {
+      "name": "flat_sprint_turn",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "steps": [
+        {"ticks": 150, "move": [0, 1]},
+        {"ticks": 40, "look": [-6, 0]},
+        {"ticks": 40, "look": [9, 2]},
+        {"ticks": 30, "move": [1, 1]},
+        {"ticks": 30, "move": [1, 0]},
+        {"ticks": 20, "move": [0, 1], "walk": true},
+        {"ticks": 60, "move": [0, 0], "walk": false}
+      ]
+    },
+    {
+      "name": "jump_chain",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "steps": [
+        {"ticks": 90, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 46, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 44, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 50, "jump": "release", "look": [3, 0]},
+        {"ticks": 1, "jump": "press", "move": [0, 0]},
+        {"ticks": 80, "jump": "release"}
+      ]
+    },
+    {
+      "name": "coil_landing",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 0.6, -14], "size": [6, 1.2, 4]}
+      ],
+      "steps": [
+        {"ticks": 60, "move": [0, 1]},
+        {"ticks": 6, "jump": "press"},
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 120, "crouch": "release", "jump": "release"}
+      ]
+    },
+    {
+      "name": "hard_landing",
+      "start": {"feet": [0, 7, 12], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 3.5, 15], "size": [10, 7, 20]}
+      ],
+      "steps": [
+        {"ticks": 100, "move": [0, 1]},
+        {"ticks": 140, "look": [2, 1]},
+        {"ticks": 40}
+      ]
+    },
+    {
+      "name": "roll_landing",
+      "start": {"feet": [0, 3.5, 7], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 1.75, 15], "size": [10, 3.5, 20]}
+      ],
+      "steps": [
+        {"ticks": 54, "move": [0, 1]},
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 100, "crouch": "release"}
+      ]
+    },
+    {
+      "name": "slide_flat",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "steps": [
+        {"ticks": 120, "move": [0, 1]},
+        {"ticks": 50, "crouch": "press", "move": [0, 0]},
+        {"ticks": 20, "look": [-12, 0]},
+        {"ticks": 60, "crouch": "release"},
+        {"ticks": 60, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "slide_down_ramp",
+      "start": {"feet": [0, 14.04, -10], "yaw": 3.141592653589793},
+      "ramps": [
+        {"foot": 20, "degrees": 25, "length": 40}
+      ],
+      "steps": [
+        {"ticks": 30, "move": [0, 1]},
+        {"ticks": 150, "crouch": "press", "move": [0, 0]},
+        {"ticks": 40, "crouch": "release"}
+      ]
+    },
+    {
+      "name": "crouch_low_ceiling",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 1.45, -5], "size": [6, 0.5, 4]}
+      ],
+      "steps": [
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 100, "move": [0, 1]},
+        {"ticks": 120, "crouch": "release"},
+        {"ticks": 30, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "step_up_stairs",
+      "start": {"feet": [0, 0, -6], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 0.1, -8.15], "size": [4, 0.2, 0.3]},
+        {"centre": [0, 0.2, -8.45], "size": [4, 0.4, 0.3]},
+        {"centre": [0, 0.3, -8.75], "size": [4, 0.6, 0.3]},
+        {"centre": [0, 0.4, -9.05], "size": [4, 0.8, 0.3]},
+        {"centre": [0, 0.5, -9.35], "size": [4, 1.0, 0.3]},
+        {"centre": [0, 0.6, -9.65], "size": [4, 1.2, 0.3]},
+        {"centre": [0, 0.7, -9.95], "size": [4, 1.4, 0.3]},
+        {"centre": [0, 0.8, -10.25], "size": [4, 1.6, 0.3]},
+        {"centre": [0, 0.9, -10.55], "size": [4, 1.8, 0.3]},
+        {"centre": [0, 1.0, -10.85], "size": [4, 2.0, 0.3]},
+        {"centre": [0, 1.5, -21.5], "size": [4, 3.0, 21]}
+      ],
+      "steps": [
+        {"ticks": 60, "move": [0, 0.6]},
+        {"ticks": 70, "move": [0, 1]},
+        {"ticks": 40, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "step_up_thick",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 0.15, -8], "size": [10, 0.3, 6]},
+        {"centre": [0, 0.45, -14], "size": [10, 0.9, 6]},
+        {"centre": [0, 0.5, -24], "size": [10, 1.0, 14]}
+      ],
+      "steps": [
+        {"ticks": 100, "move": [0, 1]},
+        {"ticks": 60, "move": [0.4, 1]},
+        {"ticks": 30, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "walk_off_ledge",
+      "start": {"feet": [0, 2, 7], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 1, 10], "size": [10, 2, 10]}
+      ],
+      "steps": [
+        {"ticks": 40, "move": [0, 0.5]},
+        {"ticks": 80, "move": [0, 1]},
+        {"ticks": 30, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "ramp_slide_chute",
+      "start": {"feet": [0, 6, 6.5], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 3, 6], "size": [6, 6, 4]},
+        {
+          "centre": [0, 2.8085, 0.5857],
+          "size": [6, 0.5, 9.334],
+          "tilt_x": -0.6981317,
+          "tags": ["uncontrolled_slide"]
+        }
+      ],
+      "steps": [
+        {"ticks": 45, "move": [0, 1]},
+        {"ticks": 60, "move": [0.6, 0]},
+        {"ticks": 90, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "uncontrolled_fall",
+      "start": {"feet": [0, 14, 7], "yaw": 0},
+      "boxes": [{"centre": [0, 7, 15], "size": [10, 14, 20]}],
+      "steps": [
+        {"ticks": 60, "move": [0, 1]},
+        {"ticks": 40, "move": [1, 0], "look": [5, 0]},
+        {"ticks": 160, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "soft_landing_pad",
+      "start": {"feet": [0, 12, 7], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 6, 15], "size": [10, 12, 20]},
+        {"centre": [0, 0.5, -1], "size": [6, 1, 8], "tags": ["soft_landing"]}
+      ],
+      "steps": [
+        {"ticks": 70, "move": [0, 1]},
+        {"ticks": 120, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "wall_slide_angled",
+      "start": {"feet": [0, 0, 0], "yaw": -0.6},
+      "boxes": [
+        {"centre": [0, 2, -6], "size": [60, 4, 1]}
+      ],
+      "steps": [
+        {"ticks": 240, "move": [0, 1]}
+      ]
+    }
+  ]
+}
