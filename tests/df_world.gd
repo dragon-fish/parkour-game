@@ -15,7 +15,7 @@ const TICK := 1.0 / 60.0
 ## Jolt rounds a box's edges by its margin, as Havok rounds its own by a convex
 ## radius; this is the radius measured for Havok's boxes in dfgk (see
 ## tools/df_parity/README.md), so an edge here reads as one there.
-const BOX_MARGIN := 0.03
+const BOX_MARGIN := DfShapeSweeper.HAVOK_CONVEX_RADIUS
 ## What a speed read back from the body's displacement may be off by, m/s: the
 ## position is a single-precision Vector3, and dfgk's is double. For tests that
 ## hold a speed to a ceiling dfgk checks to 1e-6.

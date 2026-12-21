@@ -31,8 +31,15 @@ extends RefCounted
 #   ray started exactly ON a surface and going into it as a hit at distance 0;
 #   Jolt misses it.
 #
-# Query shapes must have margin 0 (see shape_margin()): Jolt turns a convex
-# shape's margin into rounded edges, and the body is flat-bottomed by design.
+# ROUNDED EDGES ARE HAVOK'S, AND KEPT. Havok gives every box and cylinder a
+# convex radius of about 1.5 cm: the outer size is the one asked for, and the
+# edges and the base's rim are rounded by it (measured in dfgk: a sphere swept
+# at a box's corner, and into a cylinder's rim). Where a base comes down on an
+# edge, that rounding decides how far it sinks and which way the contact normal
+# leans, and DfKinematicBody's standing test reads both. Jolt rounds a convex
+# shape by its margin the same way, so every query shape is built with
+# shape_margin(). DO NOT build one with margin 0 to make the body "really" flat:
+# dfgk's body is not, and its edges then read differently.
 
 class Hit:
 	extends RefCounted
@@ -91,8 +98,23 @@ func _init(world: World3D) -> void:
 static func no_hit() -> Hit:
 	return Hit.new()
 
+## Havok's convex radius for boxes and cylinders, metres. See the header.
+const HAVOK_CONVEX_RADIUS := 0.015
+
 ## Margin a query shape must be built with. See the header.
 static func shape_margin() -> float:
+	return HAVOK_CONVEX_RADIUS
+
+## The rounding Jolt actually gives `shape`: its margin, capped at the project's
+## collision_margin_fraction of its shortest half-extent.
+static func effective_margin(shape: Shape3D) -> float:
+	var fraction: float = ProjectSettings.get_setting("physics/jolt_physics_3d/collisions/collision_margin_fraction", 0.08)
+	if shape is CylinderShape3D:
+		var cylinder := shape as CylinderShape3D
+		return minf(cylinder.margin, fraction * minf(cylinder.radius, cylinder.height * 0.5))
+	if shape is BoxShape3D:
+		var half := (shape as BoxShape3D).size * 0.5
+		return minf(shape.margin, fraction * minf(half.x, minf(half.y, half.z)))
 	return 0.0
 
 ## Moves `shape` from `from` by `delta` and reports the first thing it meets.
@@ -222,14 +244,15 @@ static func _gap(shape: Shape3D, position: Vector3, normal: Vector3, point: Vect
 	return (position.dot(normal) - support(shape, -normal)) - point.dot(normal)
 
 ## How far `shape`, centred at the origin and unrotated, reaches along the unit
-## direction `u`.
+## direction `u`: its core's reach plus the rounding (effective_margin()).
 static func support(shape: Shape3D, u: Vector3) -> float:
+	var m := effective_margin(shape)
 	if shape is CylinderShape3D:
 		var cylinder := shape as CylinderShape3D
-		return cylinder.radius * sqrt(u.x * u.x + u.z * u.z) + cylinder.height * 0.5 * absf(u.y)
+		return (cylinder.radius - m) * sqrt(u.x * u.x + u.z * u.z) + (cylinder.height * 0.5 - m) * absf(u.y) + m
 	if shape is BoxShape3D:
-		var half := (shape as BoxShape3D).size * 0.5
-		return half.x * absf(u.x) + half.y * absf(u.y) + half.z * absf(u.z)
+		var half := (shape as BoxShape3D).size * 0.5 - Vector3(m, m, m)
+		return half.x * absf(u.x) + half.y * absf(u.y) + half.z * absf(u.z) + m
 	if shape is SphereShape3D:
 		return (shape as SphereShape3D).radius
 	push_error("DfShapeSweeper: no support function for %s" % shape.get_class())
