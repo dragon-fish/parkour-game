@@ -93,8 +93,9 @@ func rest() -> void:
 	if is_instance_valid(viewer):
 		if viewer is Node3D:
 			(viewer as Node3D).visible = _viewer_shown_before
-		if viewer.get("camera_rig") != null and viewer.camera_rig.camera != null:
-			(viewer.camera_rig.camera as Camera3D).make_current()
+		var own_view: Camera3D = viewer.get_camera() if viewer.has_method("get_camera") else null
+		if own_view != null:
+			own_view.make_current()
 		if viewer.has_method("unlock_input"):
 			viewer.unlock_input()
 		# Handed back together with the view: whatever the scene left the body
@@ -166,7 +167,7 @@ func _take_the_view() -> void:
 		_camera.transform = Transform3D(CAMERA_IN_BONE, Vector3.ZERO)
 		_camera.near = 0.05
 		mount.add_child(_camera)
-	var own: Camera3D = viewer.camera_rig.camera if viewer.get("camera_rig") != null else null
+	var own: Camera3D = viewer.get_camera() if viewer.has_method("get_camera") else null
 	if own != null:
 		_camera.fov = own.fov
 		_camera.cull_mask = own.cull_mask

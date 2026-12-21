@@ -24,7 +24,7 @@ extends Node
 ## the tutorial's landing spot.
 const THANKS_SCENE := "res://scenes/ui/thanks_for_playing.tscn"
 
-@export var player: Player
+@export var player: CharacterBody3D
 ## The held opening shot. Optional: without one the level simply begins with
 ## the player already driving.
 @export var intro: TutorialIntro

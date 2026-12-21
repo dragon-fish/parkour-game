@@ -4,7 +4,9 @@ extends CanvasLayer
 # Tab-toggled readout of everything needed to judge whether a tuning change
 # did what was intended.
 
-@export var player: Player
+## Either player. The full readout below is the ME player's own state; the df
+## player gets the rows the shared contract can answer (_contract_rows()).
+@export var player: CharacterBody3D
 
 var _label: Label
 
@@ -51,6 +53,11 @@ func _ready() -> void:
 	_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0))
 	_label.add_theme_constant_override("outline_size", 4)
 	add_child(_label)
+	# The ME overlays read the ME player's probes, clips and moves; the df
+	# player has none of them.
+	if player != null and not player is Player:
+		player.move_changed.connect(_on_move_changed)
+		return
 	# THE CLIP TUNER IS BUILT HERE, rather than being wired into main.tscn
 	# separately: this layer is already the debug surface and already holds a
 	# reference to the player, so it costs no scene change and no second export
@@ -136,7 +143,12 @@ func _on_move_changed(from: StringName, to: StringName) -> void:
 
 func _process(delta: float) -> void:
 	_clock += delta
-	if not visible or player == null or player.move_manager == null:
+	if not visible or player == null:
+		return
+	if not player is Player:
+		_label.text = "\n".join(_contract_rows())
+		return
+	if player.move_manager == null:
 		return
 	_watch(player.move_manager)
 	var pos := player.global_position
@@ -251,6 +263,30 @@ func _process(delta: float) -> void:
 		rows = rows.filter(_worth_reading_while_playing)
 	_label.text = "
 ".join(rows)
+
+## The df player's readout: the rows the shared contract can answer.
+func _contract_rows() -> Array:
+	var pos := player.global_position
+	var rows: Array = [
+		"scene      %s" % _scene_name(),
+		"model      df",
+		"move       %s" % player.current_move_name(),
+		"speed      h %.2f  v %.2f m/s" % [player.horizontal_speed(), player.velocity.y],
+		"at         (%.1f, %.1f, %.1f)  yaw %+.0f" % [pos.x, pos.y, pos.z,
+			rad_to_deg(player.rotation.y)],
+		"grounded   %s" % ("yes" if player.grounded else "no"),
+		"health     %.0f" % player.current_hp(),
+		"fps        %d" % Engine.get_frames_per_second(),
+		"transitions",
+		"\n".join(_transitions) if not _transitions.is_empty() else "  (none yet)",
+		"",
+		"Tab HUD  R reset  K die  T noclip  F2/PgUp/PgDn checkpoint%s" \
+			% ("  [ON]" if player.noclip else ""),
+		"Esc release mouse  click to return",
+	]
+	if _tier == Tier.COMPACT:
+		rows = rows.filter(_worth_reading_while_playing)
+	return rows
 
 func _scene_name() -> String:
 	var scene := get_tree().current_scene

@@ -50,7 +50,14 @@ const MIN_GROUND_CLEARANCE := 0.05
 const DROP_ELASTIC := 0.35     ## knees giving way: springs, lightly
 const TOPPLE_BOUNCE := 0.45    ## the body landing: settles in a beat or two
 
-var _player: Player
+## The player dying, either kind, through the shared contract: the curtain,
+## the input lock and the screen effects are this sequence's part for both.
+var _player: CharacterBody3D
+## The same player when it is the ME one, else null. THE PERFORMANCE BELOW IS
+## THE ME PLAYER'S -- its ragdoll, its camera rig's cinematic and framing, its
+## CameraConfig death grade -- and runs only for it. The df player's death
+## presentation is its own port (dfgk's death camera) and does not live here.
+var _me: Player
 var _elapsed: float = 0.0
 var _playing: bool = false
 ## Whether the view has already been handed back for this death.
@@ -121,17 +128,15 @@ var world_ready: Callable = Callable()
 func total_duration() -> float:
 	return DROP_TIME + HOLD_TIME + TOPPLE_TIME + REST_TIME
 
-func play(player: Player) -> void:
+func play(player: CharacterBody3D) -> void:
 	_player = player
+	_me = player as Player
 	_elapsed = 0.0
 	_playing = true
 	if _player != null:
-		# config is only absent for a bare Player.new() that skipped setup()
-		# (some headless tests do exactly that); guard it the same way the
-		# camera_rig/screen_effects calls below are guarded, rather than
-		# assuming a live Player always has one.
-		if _player.config != null:
-			_eye_height = _player.config.camera.eye_height
+		# Zero for a bare Player.new() that skipped setup() (some headless
+		# tests do exactly that): the adapter answers without a config.
+		_eye_height = _player.eye_height()
 		# Half the standing capsule, because the Player origin is its centre.
 		# standing_height() rather than the live height: the body may already
 		# be crouched or sliding when it dies, and the fall should read from
@@ -151,16 +156,16 @@ func play(player: Player) -> void:
 		# this starts one for a death that never fell. Gating only the first
 		# leaves the second wide open, letting a ragdoll start even with
 		# ragdoll_enabled off.
-		if _player.ragdoll_enabled and _player.ragdoll != null and _player.body != null:
-			if not _player.ragdoll.is_simulating() 					and _player.ragdoll.build(_player.find_skeleton()):
-				_player.ragdoll.start(_player.velocity * 0.5, _player.get_rid())
-			_ragdolled = _player.ragdoll.is_simulating()
-		if _player.camera_rig != null:
+		if _me != null and _me.ragdoll_enabled and _me.ragdoll != null and _me.body != null:
+			if not _me.ragdoll.is_simulating() 					and _me.ragdoll.build(_me.find_skeleton()):
+				_me.ragdoll.start(_me.velocity * 0.5, _me.get_rid())
+			_ragdolled = _me.ragdoll.is_simulating()
+		if _me != null and _me.camera_rig != null:
 			# BEFORE the branch below, and in both views. A fatal fall lands
 			# like any other, so the landing flinch has already been written by
 			# the time the death is known -- died_from_fall is deferred a frame.
 			# A death should skip the ordinary landing cushion.
-			_player.camera_rig.clear_landing_dip()
+			_me.camera_rig.clear_landing_dip()
 			# THE SCRIPTED FALL IS THE FALLBACK NOW, not the default.
 			#
 			# It exists because a bodiless player has nothing to watch: the eye
@@ -176,15 +181,15 @@ func play(player: Player) -> void:
 			# So: no body, no head to follow, keep the old effect. A body, and
 			# the animation does the work -- all the eye needs is somewhere to
 			# point, which is the line below.
-			_cinematic = _player.body == null
+			_cinematic = _me.body == null
 			if not _cinematic:
 				_framing = true
 				_drive_death_framing()
 			if _cinematic:
 				# Read BEFORE begin_cinematic(), while rotation.x is still the
 				# player's own look.
-				_entry_pitch = _player.camera_rig.rotation.x
-				_player.camera_rig.begin_cinematic()
+				_entry_pitch = _me.camera_rig.rotation.x
+				_me.camera_rig.begin_cinematic()
 		if _player.screen_effects != null:
 			_player.screen_effects.set_desaturation(1.0)
 			_player.screen_effects.set_vignette(Color.BLACK, 0.0)
@@ -226,9 +231,9 @@ func _physics_process(delta: float) -> void:
 		return
 	_elapsed += delta
 	_drive_death_framing()
-	if _cinematic and _player != null and _player.camera_rig != null:
+	if _cinematic and _me != null and _me.camera_rig != null:
 		var pose := _pose_at(_elapsed)
-		_player.camera_rig.set_cinematic_pose(pose[0], pose[1], pose[2])
+		_me.camera_rig.set_cinematic_pose(pose[0], pose[1], pose[2])
 		_offer_the_view()
 	_fade_out_of_consciousness()
 	# THE CURTAIN. Ramped over the last BLACKOUT seconds, so the moment the
@@ -259,8 +264,9 @@ func _physics_process(delta: float) -> void:
 ## `colour` says WHY, and the player reads it without being told: black is a
 ## death, white is a reset they asked for. Defaulted to white because the
 ## only caller that predates the distinction is the manual restart key.
-func cover_respawn(player: Player, on_black: Callable, colour: Color = Color.WHITE) -> void:
+func cover_respawn(player: CharacterBody3D, on_black: Callable, colour: Color = Color.WHITE) -> void:
 	_player = player
+	_me = player as Player
 	_on_black = on_black
 	_cover_color = colour
 	_cover_in_left = COVER_FADE
@@ -321,20 +327,20 @@ func _release_player() -> void:
 		return
 	_player.set_dying(false)
 	_close_the_eyes(false)
-	if _view_offered and _player.camera_rig != null:
-		_player.camera_rig.allow_cinematic_look(false)
-		_player.camera_rig.clear_look_constraint()
+	if _view_offered and _me != null and _me.camera_rig != null:
+		_me.camera_rig.allow_cinematic_look(false)
+		_me.camera_rig.clear_look_constraint()
 	_view_offered = false
 	_framing = false
-	if _ragdolled and _player.ragdoll != null:
-		_player.ragdoll.stop()
+	if _ragdolled and _me != null and _me.ragdoll != null:
+		_me.ragdoll.stop()
 		_ragdolled = false
-	if _player.camera_rig != null:
-		_player.camera_rig.set_death_lift(0.0)
+	if _me != null and _me.camera_rig != null:
+		_me.camera_rig.set_death_lift(0.0)
 	# Symmetrically: only ended if it was ever begun. end_cinematic() on a rig
 	# that never entered it would clear a state the player owns.
-	if _cinematic and _player.camera_rig != null:
-		_player.camera_rig.end_cinematic()
+	if _cinematic and _me != null and _me.camera_rig != null:
+		_me.camera_rig.end_cinematic()
 	_cinematic = false
 	if _player.screen_effects != null:
 		_player.screen_effects.set_desaturation(0.0)
@@ -362,9 +368,9 @@ func _release_player() -> void:
 ## already covering the ragdoll's release by then, and blur on top of black
 ## costs a full-screen sample for nothing.
 func _fade_out_of_consciousness() -> void:
-	if _player == null or _player.screen_effects == null or _player.config == null:
+	if _me == null or _me.screen_effects == null or _me.config == null:
 		return
-	var camera: CameraConfig = _player.config.camera
+	var camera: CameraConfig = _me.config.camera
 	var t: float = clampf(_elapsed / maxf(total_duration(), 0.001), 0.0, 1.0)
 	var k: float = t * t
 	_player.screen_effects.set_grade(lerpf(1.0, camera.death_brightness, k),
@@ -513,20 +519,20 @@ func _close_the_eyes(closed: bool) -> void:
 ## makes, and a death that begins and ends in one view is unaffected -- the
 ## blend simply sits at an end.
 func _drive_death_framing() -> void:
-	if not _framing or _player == null or _player.camera_rig == null:
+	if not _framing or _me == null or _me.camera_rig == null:
 		return
-	var camera_config: CameraConfig = _player.config.camera
-	var blend: float = _player.camera_rig.view_blend()
+	var camera_config: CameraConfig = _me.config.camera
+	var blend: float = _me.camera_rig.view_blend()
 	# THE OTHER WAY ROUND IN THIRD PERSON, and the geometry says why: the camera
 	# hangs BEHIND the rig, so pitching the rig up swings the arm DOWN -- straight
 	# into the floor a dead body is lying on.
-	_player.camera_rig.set_pitch(deg_to_rad(lerpf(
+	_me.camera_rig.set_pitch(deg_to_rad(lerpf(
 		camera_config.death_pitch_deg,
 		camera_config.death_pitch_third_person_deg, blend)))
 	# First person only, faded out across the journey: the head-follow puts the
 	# eye where the head bone is, and a body on the floor has its head ON the
 	# floor. Once the view has left the socket there is no head to be inside.
-	_player.camera_rig.set_death_lift(camera_config.death_eye_lift * (1.0 - blend))
+	_me.camera_rig.set_death_lift(camera_config.death_eye_lift * (1.0 - blend))
 
 ## THE POSE STAYS OURS. set_cinematic_pose keeps arriving every tick -- the
 ## offset that put the eye by the cheek on the ground, the roll, the pitch --
@@ -542,7 +548,7 @@ func _drive_death_framing() -> void:
 func _offer_the_view() -> void:
 	if _view_offered or _elapsed < DROP_TIME + HOLD_TIME + TOPPLE_TIME:
 		return
-	var rig: CameraRig = _player.camera_rig
+	var rig: CameraRig = _me.camera_rig
 	if not rig.in_third_person():
 		return
 	_view_offered = true

@@ -487,12 +487,5 @@ func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
 ## The Player of whichever scene is current, or null before one exists.
 ## Searched rather than held: this autoload outlives every scene, so any
 ## reference it kept would be to a level that has already been freed.
-func _player_in_the_new_scene() -> Player:
-	var scene: Node = get_tree().current_scene
-	if scene == null:
-		return null
-	if scene is Player:
-		return scene
-	for node in scene.find_children("*", "Player", true, false):
-		return node as Player
-	return null
+func _player_in_the_new_scene() -> CharacterBody3D:
+	return PlayerContract.find_in(get_tree().current_scene)

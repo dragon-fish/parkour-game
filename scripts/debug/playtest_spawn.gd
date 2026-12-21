@@ -56,19 +56,12 @@ func _place(position: Vector3, yaw: float) -> void:
 	player.global_position = position
 	player.rotation.y = yaw
 	player.velocity = Vector3.ZERO
-	if "noclip" in player and not player.noclip:
+	if not player.noclip:
 		player.toggle_noclip()
-	if player.fall_tracker != null:
-		player.fall_tracker.reset(position.y)
-		player.enter_falling_height = position.y
+	player.reset_fall_height(position.y)
+	if player is Player and (player as Player).fall_tracker != null:
+		(player as Player).enter_falling_height = position.y
 
 
-static func _player_in(scene: Node) -> Player:
-	if scene == null:
-		return null
-	if scene is Player:
-		return scene
-	for node in scene.find_children("*", "CharacterBody3D", true, false):
-		if node is Player:
-			return node
-	return null
+static func _player_in(scene: Node) -> CharacterBody3D:
+	return PlayerContract.find_in(scene)

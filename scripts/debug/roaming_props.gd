@@ -28,7 +28,7 @@ extends Node3D
 # scaffolding that must not grow into a second implementation of it.
 
 ## The body props arrange themselves around.
-@export var player: Player
+@export var player: CharacterBody3D
 
 ## The level's wrap. Props MUST take the same step the body takes across a
 ## seam, or a prop that was fifty metres ahead becomes one fifty metres behind

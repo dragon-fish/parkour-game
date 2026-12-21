@@ -18,7 +18,7 @@ extends CanvasLayer
 # is periodic, so the world looks identical either side of a seam. Without a
 # number on screen there is no way to tell a crossing from an ordinary stride.
 
-var player: Player
+var player: CharacterBody3D
 var wrap: TorusWrap
 
 var _label: Label

@@ -5,7 +5,9 @@ extends Node3D
 # config lives here rather than on the player so the tuning panel and the
 # player read from the same object.
 
-@export var player: Player
+## Either player (see scripts/player_shared/player_contract.gd): everything
+## below talks to it through that contract alone.
+@export var player: CharacterBody3D
 @export var spawn_point: Marker3D
 ## The feel this level runs on. templates/base_level.tscn hands over
 ## presets/default.tres, which is the one a new level starts from and the one
@@ -202,17 +204,10 @@ func _ready() -> void:
 
 	if config == null:
 		config = MovementConfig.new()
-	player.setup(config, KeyboardInputSource.new())
-	_mark.call("player.setup")
-	if player.camera_rig != null:
-		player.camera_rig.setup(config)
-		# The viewing preference from last session. Here rather than in the
-		# rig's own setup() because that runs in tests, where a file written by
-		# an earlier run has no business deciding what the test starts in.
-		player.camera_rig.load_preferences()
-		if start_in_third_person:
-			player.camera_rig.third_person = true
-	_mark.call("camera_rig.setup+prefs")
+	player.setup_for_level(config)
+	if start_in_third_person:
+		player.set_third_person(true)
+	_mark.call("player.setup_for_level")
 
 	# AFTER setup(), which is what gives the player its config -- the mount
 	# transform an attach captures is measured against the capsule, and the
@@ -221,12 +216,11 @@ func _ready() -> void:
 	# AFTER THE MOUNT, always. Player._attach_body() instantiates the body scene
 	# fresh, so anything painted before this call is painted onto nothing.
 	if paint_body_as_silhouette and player != null:
-		SilhouetteBody.paint(player.get_node_or_null("BodyRoot"))
+		SilhouetteBody.paint(player.body_visual_root())
 	_mark.call("_load_body_profile")
 
-	if view_distance > 0.0 and player.camera_rig != null \
-			and player.camera_rig.camera != null:
-		player.camera_rig.camera.far = view_distance
+	if view_distance > 0.0 and player.get_camera() != null:
+		player.get_camera().far = view_distance
 
 	add_child(_death_sequence)
 	_death_sequence.finished.connect(reset_player)
@@ -238,17 +232,19 @@ func _ready() -> void:
 	# Debug visualisation of what the ledge probe sees. Created here rather
 	# than baked into the generated scene, so main.tscn stays exactly what its
 	# generator produces.
-	var markers := GrabMarkers.new()
-	markers.name = "GrabMarkers"
-	markers.player = player
-	add_child(markers)
+	# ME ONLY: both draw what the ME player's own probes see.
+	if player is Player:
+		var markers := GrabMarkers.new()
+		markers.name = "GrabMarkers"
+		markers.player = player
+		add_child(markers)
 
-	# The same, for the forward wall probe: whether the wall ahead can be kicked
-	# up, and how high the run-up currently being carried would get.
-	var wall_markers := WallClimbMarkers.new()
-	wall_markers.name = "WallClimbMarkers"
-	wall_markers.player = player
-	add_child(wall_markers)
+		# The same, for the forward wall probe: whether the wall ahead can be
+		# kicked up, and how high the run-up currently being carried would get.
+		var wall_markers := WallClimbMarkers.new()
+		wall_markers.name = "WallClimbMarkers"
+		wall_markers.player = player
+		add_child(wall_markers)
 
 	# A fall past pawn.falling_uncontrolled_height is unsurvivable in the
 	# original (03 §3.1). Respawning is the arena's job, not the player's, and
@@ -547,7 +543,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# and respawn -- through the same path a hazard uses. Emitting a
 			# death here instead would test a route nothing else takes.
 			if player != null:
-				player.take_damage(DEBUG_BITE, Health.Cause.HAZARD)
+				player.take_damage(DEBUG_BITE, PlayerContract.CAUSE_HAZARD)
 		elif event.physical_keycode == KEY_PAGEUP:
 			_debug_jump_checkpoint(-1)
 		elif event.physical_keycode == KEY_PAGEDOWN:
@@ -604,7 +600,11 @@ func _process(delta: float) -> void:
 		_await_ready(delta)
 	if _world_environment == null or _world_environment.environment == null or config == null:
 		return
-	var strength: float = clampf(config.camera.ambient_cold_strength, 0.0, 1.0)
+	# The PLAYER'S strength: for the ME player this level's own config, which
+	# setup_for_level() handed over, and for the df player its own value.
+	var cold: float = player.ambient_cold_strength() if is_instance_valid(player) \
+		else config.camera.ambient_cold_strength
+	var strength: float = clampf(cold, 0.0, 1.0)
 	_world_environment.environment.ambient_light_color = \
 			NEUTRAL_AMBIENT_TINT.lerp(COLD_AMBIENT_TINT, strength)
 	_apply_fog(_world_environment.environment)
@@ -719,9 +719,8 @@ func _physics_process(_delta: float) -> void:
 		# falling_uncontrolled_height enters FallUncontrolled with health
 		# still full, so the ragdoll would take over before the bar ever
 		# moved.
-		var hurt: bool = player.health != null and player.health.hp < rescue_below_hp
-		var ragdolling: bool = player.move_manager != null \
-			and player.move_manager.current_name == Move.FALL_UNCONTROLLED
+		var hurt: bool = player.current_hp() < rescue_below_hp
+		var ragdolling: bool = player.current_move_name() == MoveNames.FALL_UNCONTROLLED
 		if hurt or ragdolling:
 			_rescue()
 			return
@@ -737,9 +736,7 @@ func _physics_process(_delta: float) -> void:
 	# out-of-level recovery permanently unreachable once a ragdoll is active,
 	# forcing a six-second wait for the settle timeout instead. The body that
 	# is actually falling is the one to ask.
-	var depth: float = player.global_position.y
-	if player.ragdoll != null and player.ragdoll.is_simulating():
-		depth = player.ragdoll.hips_position().y
+	var depth: float = player.body_world_position().y
 	if depth < fall_out_height:
 		# A DEATH, not a rescue -- unless this level says otherwise. Falling
 		# out of the world is falling to your death by any reading the player
@@ -779,8 +776,7 @@ func respawn_at_checkpoint() -> void:
 ## choice rather than a gamble.
 func _rescue() -> void:
 	rescued_count += 1
-	if player.health != null:
-		player.health.reset()
+	player.reset_health()
 	respawn_at_checkpoint()
 
 func respawn_under_cover(colour: Color = Color.WHITE) -> void:
@@ -869,10 +865,8 @@ func teleport_player(to: Transform3D) -> void:
 	player.rotation = Vector3(0.0, to.basis.get_euler().y, 0.0)
 	player.velocity = Vector3.ZERO
 	# Or the distance teleported DOWN is scored as a fall.
-	if player.fall_tracker != null:
-		player.fall_tracker.reset(to.origin.y)
-	if player.move_manager != null:
-		player.move_manager.start(Move.WALKING)
+	player.reset_fall_height(to.origin.y)
+	player.reset_to_walking()
 
 
 func reset_player() -> void:
@@ -908,8 +902,7 @@ func reset_player() -> void:
 	# key mid-fall), and teleporting a body whose bones are still being solved
 	# is exactly the launch they saw. Idempotent -- stop() on a ragdoll that is
 	# not simulating does nothing.
-	if player.ragdoll != null:
-		player.ragdoll.stop()
+	player.stop_ragdoll()
 	# The curtain the death drew, lifted on the far side of the respawn -- see
 	# DeathSequence.BLACKOUT. Cleared HERE rather than by the sequence, because
 	# the whole point is that it outlasts the sequence: the body has to be back
@@ -936,23 +929,13 @@ func reset_player() -> void:
 		# promising a facing nothing honoured.
 		player.global_position = spawn_point.global_position
 		player.rotation = Vector3(0.0, spawn_point.global_rotation.y, 0.0)
-	player.reset_state()
-	# EVERY temporary modification is a property of one life. Cleared here
-	# rather than in reset_state() because the volumes that put them there are
-	# a level concern, and the re-arming below needs the level anyway.
-	player.statuses.clear_all()
-	# A respawn is a fresh body. Without this the bar stays where the death
-	# left it -- at or below zero -- and the next tick's death test fires
-	# again on the life that just started.
-	player.health.reset()
 	for volume in get_tree().get_nodes_in_group("modifier_volumes"):
 		volume.reset_trigger_count()
-	if player.camera_rig != null:
-		player.camera_rig.reset_state()
-	# Restart the move manager in Walking so a reset behaves like a fresh
-	# spawn (matching _ready()) rather than leaving the manager wherever it
-	# was — e.g. still Falling if the reset happened mid-fall.
-	player.move_manager.start(Move.WALKING)
+	# The life itself: per-life state, statuses, health and camera, then the
+	# move layer restarted in Walking so a reset behaves like a fresh spawn
+	# (matching _ready()) rather than leaving it wherever it was -- e.g. still
+	# Falling if the reset happened mid-fall.
+	player.respawn_reset()
 
 	# Skip exactly one physics tick before the move manager runs again. The
 	# spawn point sits slightly above the floor to leave clearance so the
