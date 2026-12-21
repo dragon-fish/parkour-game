@@ -227,7 +227,20 @@ func test_a_fall_past_the_hard_landing_height_holds_the_body_then_lets_go() -> v
 		assert_eq(w.character.moves.current_name, MoveNames.WALKING, shape)
 
 func test_a_ledge_is_climbed_onto_on_a_jump_and_only_on_a_jump() -> void:
-	pending("needs SpeedVault and Grab, ported in a later task")
+	for shape in SHAPES:
+		_world(shape)
+		# Top at 1.8 m, face at z = -6.
+		w.box(Vector3(0, 0.9, -26), Vector3(6, 1.8, 40))
+		_run(200)
+		# Running into it does nothing but stop the body.
+		assert_eq(w.character.moves.current_name, MoveNames.WALKING, shape)
+		assert_lt(_feet().y, 0.1, shape)
+
+		w.input.press_jump()
+		_run(180)
+		assert_eq(w.character.moves.current_name, MoveNames.WALKING, shape)
+		assert_lt(absf(_feet().y - 1.8), 0.03, shape)
+		assert_lt(_feet().z, -6.3, shape)
 
 func test_a_ledge_out_of_reach_is_not_taken() -> void:
 	for shape in SHAPES:
@@ -239,10 +252,38 @@ func test_a_ledge_out_of_reach_is_not_taken() -> void:
 		assert_lt(_feet().y, 0.1, shape)
 
 func test_a_wall_too_tall_for_the_jump_alone_is_run_up_once_and_its_ledge_taken() -> void:
-	pending("needs WallClimb and Grab, ported in a later task")
+	for shape in SHAPES:
+		_world(shape)
+		# 3.8 m: past the jump's apex plus the reach.
+		w.box(Vector3(0, 1.9, -26), Vector3(6, 3.8, 40))
+		_run(200)
+		w.input.press_jump()
+		var seen: Array[StringName] = []
+		w.input.set_move(0, 1)
+		for i in 240:
+			w.step(1)
+			if seen.is_empty() or seen[seen.size() - 1] != w.character.moves.current_name:
+				seen.append(w.character.moves.current_name)
+		assert_eq(seen.count(MoveNames.WALL_CLIMB), 1, "%s: %s" % [shape, seen])
+		assert_gt(seen.find(MoveNames.GRAB), seen.find(MoveNames.WALL_CLIMB), "%s: %s" % [shape, seen])
+		assert_lt(absf(_feet().y - 3.8), 0.03, shape)
 
 func test_a_thin_wall_is_climbed_onto_and_stood_on() -> void:
-	pending("needs WallClimb and Grab, ported in a later task")
+	for shape in SHAPES:
+		_world(shape)
+		# 2.5 m tall, 0.3 m thick, face at z = -6.
+		w.box(Vector3(0, 1.25, -6.15), Vector3(8, 2.5, 0.3))
+		_run(200)
+		w.input.press_jump()
+		w.input.set_move(0, 1)
+		var i := 0
+		while i < 300 and not (w.character.moves.current_name == MoveNames.WALKING and _feet().y > 2):
+			w.step(1)
+			i += 1
+		w.input.set_move(0, 0)
+		w.step(30)
+		assert_eq(w.character.moves.current_name, MoveNames.WALKING, shape)
+		assert_lt(absf(_feet().y - 2.5), 0.03, shape)
 
 func test_running_down_a_flight_of_stairs_never_leaves_the_floor() -> void:
 	for shape in SHAPES:

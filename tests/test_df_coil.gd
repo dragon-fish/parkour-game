@@ -72,9 +72,9 @@ func test_the_landing_out_of_a_tuck_is_not_a_slide_and_the_body_stands_again_in_
 	w.step(5)
 	assert_almost_eq(w.character.body.shape_height, w.character.standing_height, 1e-3)
 
-## dfgk also checks that the plain jump DOES take hold of this wall; that half
-## needs WallClimb, Grab or SpeedVault and comes with them.
-func test_a_tuck_takes_hold_of_nothing() -> void:
+## The moves a running jump at a wall goes through in its first 24 ticks past
+## the take-off, with a crouch pressed 6 ticks in when `tuck`.
+func _moves_at_the_wall(tuck: bool) -> Dictionary:
 	_fresh()
 	w.input.set_move(0, 1)
 	w.step(60)
@@ -82,14 +82,23 @@ func test_a_tuck_takes_hold_of_nothing() -> void:
 	w.box(Vector3(0, 2, w.character.footing.z - 2 - 4), Vector3(6, 4, 8))
 	w.input.press_jump()
 	w.step(6)
-	w.input.press_crouch()
+	if tuck:
+		w.input.press_crouch()
 	var seen := {}
 	for i in 24:
 		w.step(1)
 		seen[w.character.moves.current_name] = true
-	assert_true(seen.has(MoveNames.COIL))
-	for name in seen:
-		assert_has([MoveNames.JUMP, MoveNames.COIL, MoveNames.FALLING, MoveNames.WALKING, MoveNames.CROUCH], name)
+	return seen
+
+func test_a_tuck_takes_hold_of_nothing() -> void:
+	var free := [MoveNames.JUMP, MoveNames.COIL, MoveNames.FALLING, MoveNames.WALKING, MoveNames.CROUCH]
+	# The plain jump takes hold of the wall one way or another; the tuck does not.
+	var plain := _moves_at_the_wall(false)
+	assert_true(plain.keys().any(func(name: StringName) -> bool: return not free.has(name)), str(plain.keys()))
+	var tucked := _moves_at_the_wall(true)
+	assert_true(tucked.has(MoveNames.COIL))
+	for name in tucked:
+		assert_has(free, name)
 
 func test_a_standing_jump_does_not_tuck() -> void:
 	_fresh()
