@@ -73,14 +73,23 @@ is closed):
 - **Positions are single precision in Godot** (`Vector3`), doubles in dfgk. A
   speed read back from a tick's displacement carries about 1e-4 m/s of
   rounding at tens of metres from the origin.
-- **Havok's cylinder is a 16-sided prism with its corners on the circle**;
-  Jolt's is round. Measured in dfgk by sweeping the body cylinder at a face
-  turned about Y: it stops on the radius at 0, 22.5 and 45 degrees, 7.4 mm
-  short of it at 11.25. This holds for the cylinder body and for static
-  pillars alike, and matters only against faces that are not square to the
-  axes: on a pillar the round surface is met a tick or two earlier, and on a
-  wall of turned faces the step from one face to the next falls a tick apart.
-  `DfShapeSweeper` does not reproduce it.
+- **Havok's cylinder is a 16-sided prism**; Jolt's `CylinderShape3D` is
+  round. Measured in dfgk by sweeping the body cylinder at plates turned about
+  Y and tilted, and plates at static pillars turned by their mesh: its reach in
+  every direction is that of a 16-gon core with its corners on a circle of
+  radius - 0.015, one corner on the shape's local +X, rounded by the 0.015
+  convex radius, with flat caps (to 1e-5 m; 7.4 mm short of the radius at
+  11.25 degrees). A pillar's facets turn with its transform; the body's stay
+  world-fixed, its queries having identity rotation. `DfHavokCylinder`
+  (`scripts/player_df/body/df_havok_cylinder.gd`) builds that prism as a
+  `ConvexPolygonShape3D`, and the body, the harness's and the tests' pillars
+  and the arena's pillars all use it. Jolt's margin cap (above) rounds one
+  narrower or shorter than 0.375 m less: the arena's 0.15 m tufts are off by
+  0.06 mm at a corner and 1.3 mm at the rim.
+- **Jolt's contact for shapes that overlap is the shortest way out**, not the
+  normal at the time of impact Havok reports. For a corner met by a corner (the
+  faceted body round a faceted pillar) the two differ by several degrees, so
+  `DfShapeSweeper` reads the contact again where the shapes are just apart.
 - **A ray started exactly on a surface and going into it** hits at distance 0
   in Havok and misses in Jolt. No query here starts on a surface.
 
@@ -93,15 +102,15 @@ is closed):
 | flat_sprint_turn | 370 | Walking (run, turn, strafe, walk key, brake) | 0.00030 | 0.00021 | 0 / 0 |
 | jump_chain | 314 | Jump, Falling, Walking x4 | 0.00002 | 0.00010 | 0 / 0 |
 | coil_landing | 187 | Jump, Coil, Falling, Crouch, Walking | 0.00278 | 0.16668 | 0 / 0 |
-| hard_landing | 280 | Falling, Landing (lockout), Walking | 0.00284 | 0.00063 | 0 / 0 |
+| hard_landing | 280 | Falling, Landing (lockout), Walking | 0.00287 | 0.00063 | 0 / 0 |
 | roll_landing | 155 | Falling, SkillRoll, Walking | 0.00008 | 0.00019 | 0 / 0 |
 | slide_flat | 310 | Slide (with a look against its reach), Walking | 0.00140 | 0.00191 | 0 / 0 |
 | slide_down_ramp | 220 | Slide, Crouch, Walking | 0.00034 | 0.00029 | 0 / 0 |
 | crouch_low_ceiling | 251 | Crouch under a slab, Walking | 0.00024 | 0.00057 | 0 / 0 |
-| step_up_stairs | 170 | Walking up 0.2 x 0.3 m steps | 0.00477 | 0.16674 | 0 / 0 |
+| step_up_stairs | 170 | Walking up 0.2 x 0.3 m steps | 0.00475 | 0.16667 | 0 / 0 |
 | step_up_thick | 190 | Walking up 0.3 and 0.6 m steps | 0.00002 | 0.00045 | 0 / 0 |
 | walk_off_ledge | 150 | Falling, Walking | 0.00001 | 0.00009 | 0 / 0 |
-| ramp_slide_chute | 195 | RampSlide down a tagged 40 degree chute, Walking | 0.00160 | 0.01306 | 0 / 0 |
+| ramp_slide_chute | 195 | RampSlide down a tagged 40 degree chute, Walking | 0.00160 | 0.01295 | 0 / 0 |
 | uncontrolled_fall | 260 | Falling, FallUncontrolled, Landing, Walking | 0.00010 | 0.00019 | 0 / 0 |
 | soft_landing_pad | 190 | Falling, SoftLanding, FallUncontrolled, Landing | 0.00010 | 0.00019 | 0 / 0 |
 | wall_slide_angled | 240 | Walking along a wall met at an angle | 0.00005 | 0.00131 | 0 / 0 |
@@ -123,10 +132,10 @@ is closed):
 | vault_over_high | 215 | SpeedVault (over high) past a 1.7 m wall | 0.00018 | 0.00036 | 0 / 0 |
 | vault_onto_high | 215 | SpeedVault (onto high) onto 1.7 m | 0.00013 | 0.00026 | 0 / 0 |
 | vault_air_rescue | 290 | Jump, Falling, SpeedVault rescue onto 1.0 m | 0.00063 | 0.00176 | 0 / 0 |
-| wallrun_flat | 241 | Jump, WallRun along a flat wall to the floor, Walking | 0.00002 | 0.00011 | 0 / 0 |
-| wallrun_pillar | 238 | Jump, WallRun round a pillar, Walking | 0.39752 | 4.30486 | 1 / 3 |
-| wallrun_curved_faces | 238 | Jump, WallRun round a ring of turned boxes, Walking | 0.06289 | 2.50866 | 0 / 0 |
-| wallrun_kick_at_once | 186 | WallRun, kick with the view still into the wall | 0.00004 | 0.00019 | 0 / 0 |
+| wallrun_flat | 241 | Jump, WallRun along a flat wall to the floor, Walking | 0.00007 | 0.00021 | 0 / 0 |
+| wallrun_pillar | 238 | Jump, WallRun round a pillar, Walking | 0.00053 | 0.00558 | 0 / 0 |
+| wallrun_curved_faces | 238 | Jump, WallRun round a ring of turned boxes, Walking | 8.27690 | 11.98331 | 18 / 44 |
+| wallrun_kick_at_once | 186 | WallRun, kick with the view still into the wall | 0.00002 | 0.00019 | 0 / 0 |
 | wallrun_kick_along | 202 | WallRun, kick looking along the wall | 0.00002 | 0.00011 | 0 / 0 |
 | wallrun_kick_off_45 | 202 | WallRun, kick looking 45 degrees off | 0.00004 | 0.00024 | 0 / 0 |
 | wallrun_kick_off_80 | 202 | WallRun, kick looking 80 degrees off | 0.00002 | 0.00013 | 0 / 0 |
@@ -137,9 +146,10 @@ is closed):
 | turn180_air | 223 | Jump, Turn180 in the air, LayOnGround | 0.00007 | 0.00005 | 0 / 0 |
 | turn180_air_standing | 93 | Jump, Turn180 in a standing jump, Walking | 0.00000 | 0.00000 | 0 / 0 |
 
-Look (yaw and pitch) agrees exactly in every scenario but the two curved walls.
+Look (yaw and pitch) agrees exactly in every scenario but
+`wallrun_curved_faces`.
 
-The five past a limit, read with `inspect.ts`:
+The four past a limit, read with `inspect.ts`:
 
 - `coil_landing` and `step_up_stairs`: one tick each of 0.17 m/s, a body
   stopped against a wall creeping 2.78 mm into its 4 mm skin. dfgk does it too:
@@ -153,11 +163,13 @@ The five past a limit, read with `inspect.ts`:
 - `ramp_slide_chute`: 0.013 m/s for a few ticks after coming off the chute
   onto the floor, where the chute's lower end is buried in it: the junction of
   two rounded boxes, read 1.3 mm apart.
-- `wallrun_pillar` and `wallrun_curved_faces`: the faceted Havok cylinder
-  above. On the pillar Jolt's round surface is met two ticks earlier (WallRun
-  from tick 140 here, 142 in dfgk), and the rest of the run follows from
-  there. On the ring of boxes only the body's shape differs: the run's stick
-  leaves it 1 to 4 mm from each turned face, so the tracked ray steps onto the
-  next face a tick apart on the two sides, one tick of about 1.2 m/s each time
-  and some 2 cm of drift overall, with the same moves and ground states. Ray
-  hits on box edges were ruled out: both engines hit them sharp.
+- `wallrun_curved_faces`: single precision, not the walls. The 14 m run-up
+  leaves the df body 0.5 mm ahead of dfgk's (positions are `Vector3`, above),
+  and at tick 163 dfgk's tracked ray passes 0.2 mm from the corner where one
+  box's face meets the next box's end: dfgk's ray stays on the face, df's is
+  past the corner and finds the end, takes it for the wall and runs along it
+  into a fall. Started 0.5 mm further back, to cancel the drift, the df run
+  matches dfgk to 0.5 mm and 0.0006 m/s with the same moves throughout, every
+  face change on the same tick. A ring of faces is this sensitive at every
+  junction: started 1 to 3 cm either side of the scenario's start, five of
+  eight runs stay within the limits and the rest part at some later corner.
