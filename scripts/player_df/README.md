@@ -33,8 +33,8 @@ A GDScript port of dfish-game-kit's parkour character (dfgk `master`,
 | `moves/lines/` | dfgk's lines mod (Ladder, Balance, LedgeWalk, Swing, Zipline). `DfLines` is its one install point: one CLAIMED move per kind of line the level has, never in `DfMoveRegistry.parkour()` or `DfAffordances`. `DfLevelLines` reads a level's lines (`DfLevelData` records, and PKG `InterestLine` nodes mapped onto dfgk's conventions); `PlayerDf.refresh_level_lines()` installs and rereads them. |
 | `config/` | The config resources, one per dfgk config class, dfgk's numbers; `config/moves/` has every move's config, the lines mod's moves included. |
 | `input/` | dfgk's input: `DfMoveInput`, the scripted source tests and the parity harness drive, the keyboard source, dfgk's channels and its key map (`DfBindings`). |
-| `view/` | The camera. Now: `DfViewRig` (dfgk `view.ts`: eye height, step smoothing, crouch eye, landing dip, FOV) and `DfEye`, the first-person eye placed every frame between ticks. To come: nod and roll, over-the-shoulder third person, hit and death cameras, the fps gait damping, pitch arc, collar and near-wall avoidance. |
-| `anim/` | Clip selection, playback rate, clip offsets, corrective poses, layered body yaw easing. |
+| `view/` | The camera. Now: `DfViewRig` (dfgk `view.ts`: eye height, step smoothing, crouch eye, landing dip, FOV) and `DfEye`, the first-person eye placed every frame between ticks, culling the body's whole or headless copy by view. To come: nod and roll, over-the-shoulder third person, hit and death cameras, the fps gait damping, pitch arc, collar and near-wall avoidance. |
+| `anim/` | The figure (dfgk `body/mannequin.ts`), drawn from the logic and never driving it. `DfFigure` mounts the body and runs the frame: body yaw and head look, clip choice and blending, one-shots, play rates, clip offsets, the lift cancel, the swing offset, the arm overlay, the vault bank. `DfClipPolicy` is dfgk's `clip-select.ts`, `DfClipTuning` its `clip-tuning.ts` read from PKG's tuning JSON, `DfBonePoses` its `bone-pose.ts`, `DfSprings` its `springs.ts` with the slide-time wing hold. `DfPoseBuffer` holds the frame's pose apart from the skeleton and writes it once; `DfClip` is one clip's clock and tracks. |
 | `ik/` | The analytic two-bone solver on a `SkeletonModifier3D` and every contact IK built on it. |
 | `ragdoll/` | Ragdoll and ragdoll-taken death (optional in the spec). |
 
@@ -42,6 +42,32 @@ Tests for this player's logic layer go in `tests/` as `test_df_*.gd`, apart from
 the ME tests, built on `tests/df_world.gd` (dfgk's `world-fixture.ts`).
 `tools/df_parity/` runs the same input through dfgk and through this player and
 compares them tick by tick.
+
+## The figure
+
+`PlayerDf.adopt_body_profile()` (or a profile the level scene named, at
+`setup_for_level()`) mounts `DfFigure` with the ME player's `BodyProfile`: its
+model, its clip packs, and the tracked tuning JSON for that model. Mounted
+dfgk's way, not with the profile's mount numbers: the model's neck at the
+body's eye height (`scale_factor`), its feet on the logic's feet, facing the
+body yaw. No profile, no figure; nothing in the simulation reads it.
+
+What later tasks use, on `DfFigure`:
+
+| Member | Is |
+|---|---|
+| `head_displacement` | The head bone's place this frame against its rest on a body standing at the feet, in the world (dfgk `headDisplacement`). The clip offset is part of it (`clip_offset`). What a first-person eye riding the head adds. |
+| `collar()` | The neck and head joints in the world, this frame (dfgk `collar()`). |
+| `vault_bank`, `pelvis_lean()` | The one-handed vault's pelvis swing, 0..1 signed by side, null off those clips; the pelvis lean measured now (dfgk `measureLean`/`pelvisLean`). |
+| `bone(name)`, `bone_world_position(i)`, `pose` | Bones by humanoid name; `pose` is the frame's `DfPoseBuffer`. |
+| `ik_pass` | Callables run with the figure after the clips, the head turn and the corrections, before anything is measured or written: IK writes into `pose` there. Batch the writes, then read: never read a global pose between writes in a loop. |
+| `posed` | Signal after the measurements, before the pose is written: the eye places itself here, and may `shift()` the figure. |
+| `body_yaw`, `clip`, `clip_time`, `scale_factor`, `mannequin_scale`, `eye_forward`, `pelvis` | As dfgk's mannequin. `mannequin_scale` is dfgk's own figure scale for this body (eye height over the UAL mannequin's neck): lengths dfgk authored on its figure are multiplied by it. |
+
+Not here yet, and left to the IK task: the stride warp's say in the play rate
+(`_stride_rate`), the hand grip's hang-turn swing of the body yaw, foot
+placement, hand plants, the lying prop, line contacts. Swimming (dfgk's
+`Swim` mixing and head-at-eye) is out of scope.
 
 ## Shared utilities it may reuse
 
@@ -56,6 +82,16 @@ Generic, not ME rules, and read in place rather than copied:
   `scripts/ui/subtitle.gd` -- the screen-space layers the contract exposes.
 - `scripts/player_shared/` -- the contract, `MoveNames` (the names this player
   reports, dfgk's own), and `PlayerSwap`.
+
+- The body pieces of `scripts/player/`, read-only and only those parts that
+  touch no ME movement state: `BodyProfile` and `BodyTuning` (which model, which
+  packs, the tracked tuning JSON); `HeadlessVariant`'s split methods, called
+  directly because its own `_ready()` looks for the ME player; the body scene's
+  own `BoneSplice` and `BlinkController` nodes, which run as they are
+  (`set_held_closed()` for death); `SpringChains` nodes, read for their groups
+  and switched off for `DfSprings`; `BoneSplay` nodes, read for their numbers
+  and switched off (`DfFigure` applies the splay); `ClipScopedModifier`
+  correctives (`BonePoseOffset`) switched off, `DfBonePoses` in their place.
 
 Everything else under `scripts/player/` and `scripts/camera/camera_rig.gd` is
 the ME player's and stays out.

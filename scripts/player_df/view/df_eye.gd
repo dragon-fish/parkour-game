@@ -39,8 +39,7 @@ func place(alpha: float) -> void:
 	var c: DfCharacter = player.character
 	var rig: DfViewRig = player.view_rig
 	var dead: bool = player.rules.dead
-	var pending: Vector2 = Vector2.ZERO if dead or player.is_input_locked() else player.pending_look()
-	var look := rig.direction(pending, alpha)
+	var look: PackedFloat64Array = player.frame_look(alpha)
 	# PKG camera_spin: the roll turns the first-person view right over, eased at
 	# both ends. Not seen from outside the body: from there the roll itself is
 	# the whole show.
@@ -53,3 +52,16 @@ func place(alpha: float) -> void:
 	var shown_pitch := clampf(look[1], -limit, limit)
 	global_transform = Transform3D(Basis.from_euler(Vector3(shown_pitch - spin, look[0], 0.0)), rig.eye(alpha))
 	camera.fov = rig.fov
+	_apply_body_layers(c.view_from_outside)
+
+## From the eye the body's headless copy is drawn and its whole self is not;
+## from outside, the other way round (HeadlessVariant's split, the layers
+## PlayerDf names). dfgk view.ts show(): the eye's own head is never in its view.
+func _apply_body_layers(outside: bool) -> void:
+	var first: int = PlayerDf.FIRST_PERSON_BODY_LAYERS
+	var third: int = PlayerDf.THIRD_PERSON_BODY_LAYERS
+	var show := third if outside else first
+	var hide := first if outside else third
+	var mask := (camera.cull_mask | show) & ~hide
+	if camera.cull_mask != mask:
+		camera.cull_mask = mask

@@ -57,6 +57,8 @@ var character: DfCharacter = null
 var rules: DfLevelRules = null
 var view_rig: DfViewRig = null
 var sweeper: DfShapeSweeper = null
+## The body drawn for the character (DfFigure), or null with no body profile.
+var figure: DfFigure = null
 
 var grounded: bool = false
 var active_checkpoint: Checkpoint = null
@@ -124,6 +126,7 @@ func setup_for_level(_me_config: Resource) -> void:
 	_gate.source = _keyboard
 	apply_settings(SettingsStore.load_settings())
 	refresh_level_lines()
+	_mount_figure()
 	_place_here()
 
 ## The lines mod (DfLines), on as dfgk's sandbox has it: installed on the first
@@ -218,6 +221,12 @@ func is_input_locked() -> bool:
 func pending_look() -> Vector2:
 	return _gate.pending_look()
 
+## Where the view looks on a frame `alpha` of the way between the last two
+## ticks, [yaw, pitch]: the eye and the figure both draw from this.
+func frame_look(alpha: float) -> PackedFloat64Array:
+	var pending := Vector2.ZERO if rules.dead or is_input_locked() else pending_look()
+	return view_rig.direction(pending, alpha)
+
 # --- contract: health and death ----------------------------------------------
 
 func current_hp() -> float:
@@ -301,10 +310,23 @@ func apply_settings(settings: Dictionary) -> void:
 # --- contract: body presentation -------------------------------------------
 
 func adopt_body_profile(profile: Resource) -> void:
+	if profile == null:
+		return
 	body_profile = profile
+	_mount_figure()
 
 func body_visual_root() -> Node3D:
-	return null
+	return figure.model if figure != null else null
+
+## Draws the body body_profile names, once. A profile the level scene named (or
+## PlayerSwap carried over) is mounted when the level sets this player up; one
+## the level adopts later, when it does.
+func _mount_figure() -> void:
+	if figure != null or body_profile == null or character == null:
+		return
+	figure = DfFigure.mount(body_profile, character, self, FIRST_PERSON_BODY_LAYERS, THIRD_PERSON_BODY_LAYERS)
+	if figure != null:
+		figure.player = self
 
 func begin_direct_body_animation() -> AnimationPlayer:
 	return null
@@ -356,6 +378,8 @@ func _place_here() -> void:
 		return
 	character.teleport(_feet_of(global_position), rotation.y)
 	view_rig.reset()
+	if figure != null:
+		figure.reset()
 	_sync()
 
 ## What a level did to global_position since the last tick, done to the body.
