@@ -53,7 +53,7 @@ func refresh() -> void:
 	for p: DfLinePath in _paths:
 		var kind := String(p.line["kind"])
 		# The kinds ported so far.
-		if not kind in ["ladder", "balance", "ledge"]:
+		if not kind in ["ladder", "balance", "ledge", "swing"]:
 			continue
 		if not _groups.has(kind):
 			var group: Array = []
@@ -62,6 +62,8 @@ func refresh() -> void:
 			match kind:
 				"ladder":
 					move = DfLadderMove.new(_character, group)
+				"swing":
+					move = DfSwingMove.new(_character, group, _paths)
 				_:
 					move = DfFootLineMove.new(_character, group,
 						MoveNames.BALANCE if kind == "balance" else MoveNames.LEDGE_WALK)

@@ -100,6 +100,29 @@ func test_a_ledge_lets_the_runner_shuffle_in_both_directions_then_drop_without_r
 	_until(MoveNames.WALKING)
 	assert_almost_eq(c.footing.y, 0.0, 0.005)
 
+func test_a_jump_into_the_swing_carries_over_a_gap_on_a_timed_release() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(0, 2, -4), Vector3(6, 4, 12))
+	w.box(Vector3(0, 2, -20), Vector3(6, 4, 8))
+	_install([{kind = "swing", points = [Vector3(-1, 7, -12.2), Vector3(1, 7, -12.2)]}])
+	w.place(Vector3(0, 4, 0))
+	w.input.set_move(0, 1)
+	var i := 0
+	while i < 180 and c.footing.z > -9.0:
+		w.step(1)
+		i += 1
+	w.input.press_jump()
+	_until(MoveNames.SWING)
+	w.input.release_jump()
+	w.step(19)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	_until(MoveNames.WALKING)
+	assert_lt(c.footing.z, -16.0)
+	assert_almost_eq(c.footing.y, 4.0, 0.005)
+
 func test_ledge_view_switch_turns_in_place_and_keeps_held_travel_then_reads_strafe_in_the_new_facing() -> void:
 	_fresh()
 	var c := w.character
@@ -224,6 +247,50 @@ func test_a_solid_obstruction_across_a_narrow_line_stops_travel_without_ejecting
 
 ## A launch from the bar `side` (1: approached from +Z) after `frames` ticks with
 ## the mouse moved `look` pixels; the velocity it left with.
+func _swing_launch(lines: DfLines, side: float, frames: int, look: float) -> Vector3:
+	var c := w.character
+	w.place(Vector3(0, 5, side * 0.7), 0.0 if side == 1.0 else PI)
+	lines.reset()
+	w.input.release_jump()
+	w.input.set_move(0, 1)
+	c.velocity = Vector3(0, 0, -side * 6.0)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.SWING)
+	w.input.look(look, -look)
+	w.step(frames)
+	var limits := c.moves.look_limits
+	assert_lte(absf(c.yaw - (0.0 if side == 1.0 else PI)), limits.yaw_half_span + 1e-5)
+	assert_lte(c.pitch, limits.pitch_max)
+	var angle: float = c.moves.pose.swing_angle
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_gt(-side * c.velocity.z, 0.0)
+	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), angle, 0.005)
+	return c.velocity
+
+func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_on_the_arc_independent_of_aim() -> void:
+	_fresh()
+	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	var early := _swing_launch(lines, 1.0, 20, 0.0)
+	var turned := _swing_launch(lines, 1.0, 20, 3000.0)
+	assert_almost_eq(early.distance_to(turned), 0.0, 0.005)
+	var reverse := _swing_launch(lines, -1.0, 20, 3000.0)
+	assert_almost_eq(reverse.z, -early.z, 0.005)
+	var late := _swing_launch(lines, 1.0, 30, 0.0)
+	assert_gt(late.y, early.y)
+	assert_lt(absf(late.z), absf(early.z))
+
+func test_a_swing_ignores_a_passing_runner_a_retreat_and_a_backwards_approach() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	for case: Array in [[0.0, 5.0, 0.0], [0.0, 0.0, 5.0], [PI, 0.0, -5.0]]:
+		w.place(Vector3(0, 5, 0.6), case[0])
+		c.velocity = Vector3(case[1], 0, case[2])
+		w.step(1)
+		assert_ne(c.moves.current_name, MoveNames.SWING)
+
 func _phase_launch(lines: DfLines, returning: bool) -> Variant:
 	var c := w.character
 	w.place(Vector3(0, 5, 0.7))
@@ -245,6 +312,51 @@ func _phase_launch(lines: DfLines, returning: bool) -> Variant:
 		previous = angle
 	fail_test("bar never reached the requested swing phase")
 	return null
+
+func test_the_same_forward_swing_angle_launches_forward_on_the_outward_and_return_passes() -> void:
+	_fresh()
+	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	var outward: Variant = _phase_launch(lines, false)
+	var back: Variant = _phase_launch(lines, true)
+	if outward == null or back == null:
+		return
+	assert_lt((outward as Vector3).distance_to(back), 0.4)
+
+func test_turn_waits_for_the_bottom_holds_the_grip_and_ignores_look_and_jump_until_the_reversal_is_complete() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	w.place(Vector3(0, 5, 0.7))
+	w.input.set_move(0, 1)
+	c.velocity.z = -6.0
+	_until(MoveNames.SWING)
+	w.step(26)
+	w.input.press_turn()
+	w.step(1)
+	assert_true(is_nan(c.moves.pose.swing_turn))
+	var i := 0
+	while i < 100 and is_nan(c.moves.pose.swing_turn):
+		w.step(1)
+		i += 1
+	assert_false(is_nan(c.moves.pose.swing_turn))
+	var at := c.footing
+	assert_almost_eq(at.z, 0.0, 0.005)
+	i = 0
+	while i < 100 and not is_nan(c.moves.pose.swing_turn):
+		w.input.look(300, 300)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.SWING)
+		assert_almost_eq(c.pitch, 0.0, 0.005)
+		assert_almost_eq(c.footing.distance_to(at), 0.0, 0.005)
+		i += 1
+	assert_almost_eq(c.forward.z, 1.0, 0.005)
+	w.input.release_jump()
+	w.step(40)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_gt(c.velocity.z, 0.0)
 
 ## dfgk also catches the cable out of a DodgeJump from either side; those two
 ## cases run once DodgeJump is registered.
