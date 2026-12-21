@@ -47,6 +47,9 @@ bun tools/link_private.ts --install-hooks   # once per machine; also builds the 
 # Referential integrity: catches a .tres that silently lost an ext_resource
 <engine> --headless --script res://tools/check_references.gd
 
+# df player vs dfgk, tick by tick (needs the dfgk checkout): see tools/df_parity/README.md
+bun tools/df_parity/run.ts
+
 # Screenshot a scene without hijacking the desktop (note: NO --headless)
 <engine> --path . --resolution 960x540 --quit-after 300 \
     --script res://tools/capture.gd -- <scene_path> <output_png> [settle_frames]
