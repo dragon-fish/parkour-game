@@ -8,7 +8,7 @@
  *   bun tools/df_parity/run.ts slide_flat ...   only these
  *   bun tools/df_parity/run.ts --diff-only      re-compare the traces on disk
  */
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import type { Scenario, TraceRow } from "./shared.ts";
@@ -17,6 +17,22 @@ const HERE = import.meta.dir;
 const ROOT = join(HERE, "..", "..");
 const OUT = join(HERE, "out");
 const SCENARIOS = join(HERE, "scenarios.json");
+/** More scenario files, one per move family, read after scenarios.json in name order. */
+const SCENARIO_DIR = join(HERE, "scenarios");
+
+/** Every scenario: scenarios.json's, then each file's in scenarios/. A name must be unique across them. */
+function loadScenarios(): Scenario[] {
+  const extra = existsSync(SCENARIO_DIR)
+    ? readdirSync(SCENARIO_DIR).filter((f) => f.endsWith(".json")).sort().map((f) => join(SCENARIO_DIR, f))
+    : [];
+  const all: Scenario[] = [SCENARIOS, ...extra].flatMap((f) => JSON.parse(readFileSync(f, "utf8")).scenarios as Scenario[]);
+  const seen = new Set<string>();
+  for (const s of all) {
+    if (seen.has(s.name)) throw new Error(`scenario ${s.name} is named twice`);
+    seen.add(s.name);
+  }
+  return all;
+}
 
 /** Divergence worth a look: a centimetre, a centimetre a second, a tenth of a milliradian. */
 export const LIMITS = { position: 0.01, velocity: 0.01, angle: 1e-4, height: 0.01 };
@@ -86,7 +102,7 @@ if (import.meta.main) {
   const args = process.argv.slice(2);
   const diffOnly = args.includes("--diff-only");
   const names = args.filter((a) => !a.startsWith("--"));
-  const all: Scenario[] = JSON.parse(readFileSync(SCENARIOS, "utf8")).scenarios;
+  const all = loadScenarios();
   const scenarios = names.length ? all.filter((s) => names.includes(s.name)) : all;
   if (scenarios.length === 0) throw new Error(`no scenario named ${names.join(", ")}`);
   mkdirSync(OUT, { recursive: true });
@@ -98,8 +114,12 @@ if (import.meta.main) {
       writeFileSync(join(OUT, `${scenario.name}.dfgk.json`), JSON.stringify({ name: scenario.name, trace }));
       console.log(`dfgk_trace: ${scenario.name}, ${trace.length} ticks`);
     }
+    // df_trace.gd reads one file: hand it the scenarios being run, gathered.
+    const gathered = join(OUT, `scenarios.run.${process.pid}.json`);
+    writeFileSync(gathered, JSON.stringify({ scenarios }));
     const result = spawnSync(findGodot(), ["--headless", "--path", ROOT, "--script", "res://tools/df_parity/df_trace.gd", "--",
-      SCENARIOS, OUT, ...scenarios.map((s) => s.name)], { stdio: ["ignore", "inherit", "inherit"] });
+      gathered, OUT, ...scenarios.map((s) => s.name)], { stdio: ["ignore", "inherit", "inherit"] });
+    rmSync(gathered);
     if (result.status !== 0) throw new Error(`df_trace.gd exited with ${result.status}`);
   }
 

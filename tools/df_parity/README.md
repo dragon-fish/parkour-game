@@ -21,7 +21,7 @@ Traces and `report.md` go to `out/`, which is not tracked.
 
 | File | Does |
 |---|---|
-| `scenarios.json` | The scenarios, shared by both sides. |
+| `scenarios.json`, `scenarios/*.json` | The scenarios, shared by both sides: the ground and air moves in `scenarios.json`, one file per later move family in `scenarios/`. A name is unique across all of them. |
 | `shared.ts` | The schema, the trace row, and how a step drives scripted input. |
 | `dfgk_trace.ts` | dfgk's side: dfgk's test fixture world (`packages/parkour/test/world-fixture.ts`), `Character` ticked by hand at 1/60 s. |
 | `df_trace.gd` | The df side, the same world and the same steps on `DfCharacter`. Run by `run.ts` as `<engine> --headless --path . --script res://tools/df_parity/df_trace.gd -- <scenarios.json> <out dir> [names]`. |
