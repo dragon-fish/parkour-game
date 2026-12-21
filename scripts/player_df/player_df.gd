@@ -7,8 +7,8 @@ extends CharacterBody3D
 #
 # This node is the SHARED CONTRACT (scripts/player_shared/player_contract.gd)
 # and the wiring between the parts: DfCharacter (the simulation), DfLevelRules
-# (health and what a landing costs), DfViewRig and DfEye (the first-person
-# eye). It ticks them in the order dfgk's engine Player.tick() does, once per
+# (health and what a landing costs), DfViewRig and DfEye (the camera, which
+# also drives the figure's frame). It ticks them in the order dfgk's engine Player.tick() does, once per
 # physics frame at 60 Hz: the character, then the rules, then the view rig.
 # Nothing here moves the body: DfKinematicBody's own sweeps do, and this node
 # only mirrors where it ended up. DO NOT call move_and_slide() or
@@ -86,7 +86,8 @@ var _gate := _Gate.new()
 var _keyboard: DfKeyboardInputSource = null
 var _dying := false
 var _death_announced := false
-var _third_person := false
+## Seconds since the body died; zero alive. The death camera and grade read it.
+var death_time := 0.0
 var _shape := CylinderShape3D.new()
 var _synced_position := Vector3.INF
 ## The lines mod, once setup_for_level() has installed it.
@@ -111,7 +112,7 @@ func _ready() -> void:
 	rules = DfLevelRules.new(character)
 	rules.on_damage = _on_damage
 	view_rig = DfViewRig.new(character)
-	_view.player = self
+	_view.attach(self)
 	# The body goes where this node was put, but the node itself is left where
 	# it is until the first tick: whoever is placing it (PlayerSwap, a level)
 	# may read its transform back before then.
@@ -125,6 +126,10 @@ func setup_for_level(_me_config: Resource) -> void:
 	_keyboard = DfKeyboardInputSource.new()
 	_gate.source = _keyboard
 	apply_settings(SettingsStore.load_settings())
+	# A headless run (the tests) starts from the defaults: the chase view changes
+	# what some moves do, and a preference saved by play must not.
+	if DisplayServer.get_name() != "headless":
+		_view.restore_framing()
 	refresh_level_lines()
 	_mount_figure()
 	_place_here()
@@ -153,6 +158,8 @@ func use_input_source(source: DfInputSource) -> void:
 func respawn_reset() -> void:
 	rules.reset()
 	_death_announced = false
+	death_time = 0.0
+	_view.reset()
 	_place_here()
 
 func reset_to_walking() -> void:
@@ -169,10 +176,11 @@ func stop_ragdoll() -> void:
 func body_world_position() -> Vector3:
 	return global_position
 
-## The viewing preference. Kept for the chase camera; until it exists the view
-## stays in the eye, so the character is not told it is watched from outside.
+## The viewing preference: the chase view, or the eye. Not saved: a level
+## that starts in third person does not choose for the next one.
 func set_third_person(on: bool) -> void:
-	_third_person = on
+	_view.chase = on
+	_view.framing.on = on
 
 func set_dying(dying: bool) -> void:
 	_dying = dying
@@ -205,6 +213,7 @@ func current_move_holds_world_path() -> bool:
 
 func _on_move_changed(from: StringName, to: StringName) -> void:
 	move_changed.emit(from, to)
+	_view.nod.on_move_changed(from, to)
 
 # --- contract: input -----------------------------------------------------------
 
@@ -221,6 +230,12 @@ func is_input_locked() -> bool:
 func pending_look() -> Vector2:
 	return _gate.pending_look()
 
+## The turn input while dead, taken from the source whether or not input is
+## locked, so it cannot turn the next life or the next camera. The death camera
+## decides whether it turns anything.
+func dead_look() -> Vector2:
+	return _gate.source.poll().look
+
 ## Where the view looks on a frame `alpha` of the way between the last two
 ## ticks, [yaw, pitch]: the eye and the figure both draw from this.
 func frame_look(alpha: float) -> PackedFloat64Array:
@@ -235,6 +250,7 @@ func current_hp() -> float:
 func reset_health() -> void:
 	rules.reset()
 	_death_announced = false
+	death_time = 0.0
 
 func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> bool:
 	if rules == null or rules.dead:
@@ -254,7 +270,13 @@ func touch_fall_height_volume(fall_height_y: float) -> void:
 
 ## Announced once per life; reset_health() re-arms it. A fatal fall is
 ## died_from_fall, any other death died, as the ME player reports them.
-func _on_damage(_amount: float, cause: int, _impulse: Vector3) -> void:
+func _on_damage(_amount: float, cause: int, impulse: Vector3) -> void:
+	# dfgk Player: a killing blow clears the kicks; one survived kicks the view
+	# the way it pushed, measured against the view the body had then.
+	if rules.dead:
+		_view.damage.reset()
+	elif _view.damage_shake and impulse != Vector3.ZERO:
+		_view.damage.hit(false, impulse, 1.0, character.yaw, character.pitch)
 	if not rules.dead or _dying or _death_announced:
 		return
 	_death_announced = true
@@ -298,8 +320,8 @@ func first_person_body_layers() -> int:
 func third_person_body_layers() -> int:
 	return THIRD_PERSON_BODY_LAYERS
 
-func add_camera_shake(_amplitude: float, _frequency: float, _hold: float) -> void:
-	pass
+func add_camera_shake(amplitude: float, frequency: float, hold: float) -> void:
+	_view.shake.add(amplitude, frequency, hold)
 
 ## The settings page's sensitivity is dfgk's own unit, radians per pixel, and
 ## its FOV is the view's base FOV, vertical degrees.
@@ -325,8 +347,6 @@ func _mount_figure() -> void:
 	if figure != null or body_profile == null or character == null:
 		return
 	figure = DfFigure.mount(body_profile, character, self, FIRST_PERSON_BODY_LAYERS, THIRD_PERSON_BODY_LAYERS)
-	if figure != null:
-		figure.player = self
 
 func begin_direct_body_animation() -> AnimationPlayer:
 	return null
@@ -345,10 +365,40 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event as InputEventKey).physical_keycode == KEY_T:
 		toggle_noclip()
 		return
+	# dfgk debug tools: F9 draws the doll in the corner of the eye view.
+	if event is InputEventKey and event.pressed and not event.echo \
+			and (event as InputEventKey).physical_keycode == KEY_F9:
+		_view.show_doll = not _view.show_doll
+		return
+	if _presses(event, "toggle_view") and not is_input_locked():
+		_view.toggle_chase()
+		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
 			and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## dfgk browser shortcuts.ts onPress(): a press of one of `action`'s bindings.
+## A key not repeated and with no Alt, Meta or Ctrl held; a mouse button or the
+## wheel only while the mouse is captured.
+func _presses(event: InputEvent, action: String) -> bool:
+	var binding: Variant = null
+	if event is InputEventKey:
+		var key := event as InputEventKey
+		if not key.pressed or key.echo or key.alt_pressed or key.meta_pressed or key.ctrl_pressed:
+			return false
+		binding = DfBindings.key(DfBindings.code_of(key))
+	elif event is InputEventMouseButton:
+		var button := event as InputEventMouseButton
+		if not button.pressed or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			return false
+		var wheel := DfBindings.wheel_of(button.button_index)
+		var index := DfBindings.mouse_button_of(button.button_index)
+		if wheel != "":
+			binding = DfBindings.wheel(wheel)
+		elif index >= 0:
+			binding = DfBindings.mouse(index)
+	return binding != null and DfBindings.bound_to(DfBindings.current(), action, binding)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _keyboard != null:
@@ -362,6 +412,7 @@ func _physics_process(delta: float) -> void:
 	_take_external_shift()
 	if rules.dead:
 		character.tick_passive(delta)
+		death_time += delta
 	else:
 		character.tick(delta)
 		rules.tick(delta)

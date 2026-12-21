@@ -6,10 +6,11 @@ extends Node3D
 # direction, the view -- and never writes back: the logic moves the body, the
 # clips play in place, stretched to the logic's durations (spec decision 8).
 #
-# Once a rendered frame (frame(), from _process):
+# Once a rendered frame, driven by the view (DfEye), which knows where the
+# body is drawn and where it looks, dead or alive:
 #   update()     where the body faces, which clip is on screen and how fast it
 #                plays, the weights, the clip offset;
-#   the clips advance on their clocks and are sampled into `pose`;
+#   pose_frame() the clips advance on their clocks and are sampled into `pose`;
 #   _turn_head() the arm overlay, the vault bank, the hips, chest and head
 #                turned to the view, the corrective poses and the arm splay,
 #                the beam lean, the clip's own hip lift taken back out;
@@ -109,8 +110,6 @@ const HEAD_YAW_LIMIT := PI / 2.0
 const LOWER_TWIST_LIMIT := 50.0 * PI / 180.0
 ## [PKG] RATE: radians a second the head moves toward where it is asked to look.
 const HEAD_RATE := 10.0
-## dfgk first-person-motion.ts: seconds the slide's wing correction takes to let go.
-const SLIDE_WINGS_RELEASE := 0.2
 
 ## The simulation this figure is drawn for. Read only.
 var character: DfCharacter
@@ -163,9 +162,6 @@ var feet := Vector3.ZERO
 var velocity := Vector3.ZERO
 var grounded := false
 var on_foot := false
-
-## The PlayerDf this figure is drawn for: frame() reads its view.
-var player: Node = null
 
 var _bones := {}
 var _hips := -1
@@ -431,36 +427,20 @@ func reset() -> void:
 
 # --- the frame ---------------------------------------------------------------
 
-func _ready() -> void:
-	# Ahead of the eye, which reads what this frame posed.
-	process_priority = -10
-
-func _process(delta: float) -> void:
-	if player == null or character == null or pose == null:
-		return
-	frame(Engine.get_physics_interpolation_fraction(), delta)
-
-## Draws the body for a frame `alpha` of the way between the last two ticks,
-## `dt` game seconds after the last one.
-func frame(alpha: float, dt: float) -> void:
-	var look: PackedFloat64Array = player.frame_look(alpha)
-	var dead: bool = player.rules.dead
-	update(character.render_feet(alpha), look[0], look[1], dt)
-	# dfgk first-person-motion.ts: the wings held back while sliding, seen from
-	# the eye; let go over SLIDE_WINGS_RELEASE once the slide is over.
-	var move := character.moves.current_name
-	var sliding := move == &"Slide" or move == &"RampSlide" or clip == "Slide_Exit"
-	if dead or character.view_from_outside:
-		slide_wings = 0.0
-	elif sliding:
-		slide_wings = 1.0
-	else:
-		slide_wings = maxf(0.0, slide_wings - dt / SLIDE_WINGS_RELEASE)
-	worn.springs.slide_wings = slide_wings
-	worn.third_person = character.view_from_outside
+## Poses the figure for the frame update() set up, `dt` game seconds long: the
+## clips advanced and sampled, the head turned, the corrections, IK, the pose
+## written and copied onto the worn body, `posed` emitted. `outside` is the
+## view's: the worn body is drawn at its chase-view size.
+func pose_frame(dt: float, dead: bool, outside: bool) -> void:
+	worn.third_person = outside
 	_animate(dt)
 	_turn_head()
 	hold_eyes(dead)
+
+## The slide's wing hold for the worn body's springs, 0 to 1 (DfFirstPersonMotion).
+func set_slide_wings(value: float) -> void:
+	slide_wings = value
+	worn.springs.slide_wings = value
 
 ## Once a rendered frame: `p_feet` is where the frame draws the body, `p_view_yaw`
 ## and `p_view_pitch` where it looks, `p_seconds` the frame's length in game time.

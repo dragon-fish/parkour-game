@@ -63,8 +63,15 @@ static func parkour_actions() -> Array:
 		{id = "turn", drives = DfMovementChannels.TURN, label = "转身", description = "快速转身 180 度。", defaults = [key("KeyQ")]},
 	]
 
+## What dfgk's sandbox binds on top of the parkour body's: the view switch.
+## Drives no movement channel; PlayerDf reads it as a press.
+static func sandbox_actions() -> Array:
+	return [
+		{id = "toggle_view", label = "切换视角", description = "在第一人称与第三人称之间切换。", defaults = [key("KeyV")]},
+	]
+
 static func parkour_set() -> Dictionary:
-	return {actions = parkour_actions(), reserved = menu_keys()}
+	return {actions = parkour_actions() + sandbox_actions(), reserved = menu_keys()}
 
 ## The table in use. Empty until first asked for, then the defaults until use()
 ## puts another in.
