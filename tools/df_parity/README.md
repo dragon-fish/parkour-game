@@ -73,6 +73,14 @@ is closed):
 - **Positions are single precision in Godot** (`Vector3`), doubles in dfgk. A
   speed read back from a tick's displacement carries about 1e-4 m/s of
   rounding at tens of metres from the origin.
+- **Havok's cylinder is a 16-sided prism with its corners on the circle**;
+  Jolt's is round. Measured in dfgk by sweeping the body cylinder at a face
+  turned about Y: it stops on the radius at 0, 22.5 and 45 degrees, 7.4 mm
+  short of it at 11.25. This holds for the cylinder body and for static
+  pillars alike, and matters only against faces that are not square to the
+  axes: on a pillar the round surface is met a tick or two earlier, and on a
+  wall of turned faces the step from one face to the next falls a tick apart.
+  `DfShapeSweeper` does not reproduce it.
 - **A ray started exactly on a surface and going into it** hits at distance 0
   in Havok and misses in Jolt. No query here starts on a surface.
 
@@ -97,10 +105,41 @@ is closed):
 | uncontrolled_fall | 260 | Falling, FallUncontrolled, Landing, Walking | 0.00010 | 0.00019 | 0 / 0 |
 | soft_landing_pad | 190 | Falling, SoftLanding, FallUncontrolled, Landing | 0.00010 | 0.00019 | 0 / 0 |
 | wall_slide_angled | 240 | Walking along a wall met at an angle | 0.00005 | 0.00131 | 0 / 0 |
+| dodge_jump_left | 241 | DodgeJump with a look during it, Falling, Walking | 0.00012 | 0.00013 | 0 / 0 |
+| dodge_jump_right | 242 | DodgeJump twice (diagonal, then pure strafe) | 0.00006 | 0.00016 | 0 / 0 |
+| spring_board_tiers | 233 | SpringBoard from a run, Falling, Walking | 0.00012 | 0.00019 | 0 / 0 |
+| spring_board_standstill_look | 165 | SpringBoard from a standstill, with a look | 0.00001 | 0.00005 | 0 / 0 |
+| grab_hang_pull_up | 227 | Jump, WallClimb, IntoGrab, Grab (hang, look), pull-up, Walking | 0.00001 | 0.00004 | 0 / 0 |
+| grab_pull_up_turned_exit | 198 | Grab, pull-up with the view turned 80 degrees, Walking, Falling | 0.00003 | 0.00010 | 0 / 0 |
+| grab_shimmy_outside_corner | 517 | Grab, shimmy, outside corner, pull-up, Walking, Falling | 0.00002 | 0.00006 | 0 / 0 |
+| grab_shimmy_inside_corner | 377 | Grab, shimmy, inside corner, strafe back | 0.00000 | 0.00000 | 0 / 0 |
+| grab_wall_end_and_glance | 347 | Grab on a thin wall, shimmy stopped at its end, view closed back in | 0.00000 | 0.00000 | 0 / 0 |
+| grab_back_jump | 238 | Grab, turned 150 degrees, push-off, Falling, Walking | 0.00000 | 0.00000 | 0 / 0 |
+| grab_drop | 178 | Grab, crouch, Falling, Walking | 0.00000 | 0.00000 | 0 / 0 |
+| grab_hard_catch | 310 | Falling from 8.7 m, IntoGrab, Grab (lockout), pull-up, Walking | 0.00001 | 0.00003 | 0 / 0 |
+| vault_over_thin | 195 | Jump, SpeedVault over a 1.3 m wall, Walking | 0.00002 | 0.00005 | 0 / 0 |
+| vault_onto_deep | 175 | Jump, SpeedVault onto 1.0 m, Walking | 0.00002 | 0.00008 | 0 / 0 |
+| vault_step_up_at_speed | 175 | SpeedVault (step up) onto 0.7 m | 0.00089 | 0.00008 | 0 / 0 |
+| vault_over_high | 215 | SpeedVault (over high) past a 1.7 m wall | 0.00018 | 0.00036 | 0 / 0 |
+| vault_onto_high | 215 | SpeedVault (onto high) onto 1.7 m | 0.00013 | 0.00026 | 0 / 0 |
+| vault_air_rescue | 290 | Jump, Falling, SpeedVault rescue onto 1.0 m | 0.00063 | 0.00176 | 0 / 0 |
+| wallrun_flat | 241 | Jump, WallRun along a flat wall to the floor, Walking | 0.00002 | 0.00011 | 0 / 0 |
+| wallrun_pillar | 238 | Jump, WallRun round a pillar, Walking | 0.39752 | 4.30486 | 1 / 3 |
+| wallrun_curved_faces | 238 | Jump, WallRun round a ring of turned boxes, Walking | 0.06289 | 2.50866 | 0 / 0 |
+| wallrun_kick_at_once | 186 | WallRun, kick with the view still into the wall | 0.00004 | 0.00019 | 0 / 0 |
+| wallrun_kick_along | 202 | WallRun, kick looking along the wall | 0.00002 | 0.00011 | 0 / 0 |
+| wallrun_kick_off_45 | 202 | WallRun, kick looking 45 degrees off | 0.00004 | 0.00024 | 0 / 0 |
+| wallrun_kick_off_80 | 202 | WallRun, kick looking 80 degrees off | 0.00002 | 0.00013 | 0 / 0 |
+| wallrun_turn_key_kick | 200 | WallRun, turn key, kick square off | 0.00002 | 0.00007 | 0 / 0 |
+| wallclimb_turn_kick | 237 | WallClimb, Turn180 (wall), kick, Jump | 0.00008 | 0.00019 | 0 / 0 |
+| wallclimb_turn_drop | 232 | WallClimb, Turn180 (wall), no kick, Falling | 0.00008 | 0.00019 | 0 / 0 |
+| turn180_ground | 240 | Turn180 on the ground, Walking | 0.00035 | 0.00034 | 0 / 0 |
+| turn180_air | 223 | Jump, Turn180 in the air, LayOnGround | 0.00007 | 0.00005 | 0 / 0 |
+| turn180_air_standing | 93 | Jump, Turn180 in a standing jump, Walking | 0.00000 | 0.00000 | 0 / 0 |
 
-Look (yaw and pitch) agrees exactly in every scenario.
+Look (yaw and pitch) agrees exactly in every scenario but the two curved walls.
 
-The three past a limit, read with `inspect.ts`:
+The five past a limit, read with `inspect.ts`:
 
 - `coil_landing` and `step_up_stairs`: one tick each of 0.17 m/s, a body
   stopped against a wall creeping 2.78 mm into its 4 mm skin. dfgk does it too:
@@ -114,3 +153,11 @@ The three past a limit, read with `inspect.ts`:
 - `ramp_slide_chute`: 0.013 m/s for a few ticks after coming off the chute
   onto the floor, where the chute's lower end is buried in it: the junction of
   two rounded boxes, read 1.3 mm apart.
+- `wallrun_pillar` and `wallrun_curved_faces`: the faceted Havok cylinder
+  above. On the pillar Jolt's round surface is met two ticks earlier (WallRun
+  from tick 140 here, 142 in dfgk), and the rest of the run follows from
+  there. On the ring of boxes only the body's shape differs: the run's stick
+  leaves it 1 to 4 mm from each turned face, so the tracked ray steps onto the
+  next face a tick apart on the two sides, one tick of about 1.2 m/s each time
+  and some 2 cm of drift overall, with the same moves and ground states. Ray
+  hits on box edges were ruled out: both engines hit them sharp.
