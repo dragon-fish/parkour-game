@@ -53,6 +53,10 @@ bun tools/df_parity/run.ts
 # Screenshot a scene without hijacking the desktop (note: NO --headless)
 <engine> --path . --resolution 960x540 --quit-after 300 \
     --script res://tools/capture.gd -- <scene_path> <output_png> [settle_frames]
+
+# Screenshot the df figure through scripted arena scenarios (third person + eye)
+PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60 \
+    --script res://tools/capture_df_anim.gd -- <scenario|all> <output_dir>
 ```
 
 `tests/legacy/` is archived and deliberately outside the run.
