@@ -1,0 +1,214 @@
+class_name DfIntoGrabMove
+extends DfMove
+
+# dfgk into-grab-move.ts (PKG into_grab_move.gd): the reach between catching a
+# ledge and hanging from it. Taken out of the air, with no press: a ledge in the
+# band, near enough, and being closed on is caught.
+#
+# Two phases. Until a hand TOUCHES the face the body flies its own arc and
+# nothing pulls it: DO NOT start carrying it when the ledge is first seen, which
+# reads as a magnet. From contact it is carried straight to a FIXED hang pose at
+# a fixed SPEED, so every hang looks the same however it was caught; the
+# reach's duration is a consequence of the distance, which is why this is not a
+# DfScriptedMove.
+#
+# The view is the player's throughout: the hang is placed square to the face
+# from the face's normal, and the body's facing is never turned.
+
+## PKG SAFE_ZONE_SAMPLES: offsets tried on each side when sliding the grab off a
+## corner.
+const SAFE_ZONE_SAMPLES := 4
+
+## What offer() found, kept for enter().
+var _found: DfLedgeQuery.Ledge = null
+## The ledge handed to Grab: the found one, slid into its safe zone.
+var _ledge: DfLedgeQuery.Ledge = null
+var _target := Vector3.ZERO
+var _aborted := false
+var _touched := false
+var _reach_time := 0.0
+
+func _init(p_character) -> void:
+	super(p_character)
+	name = MoveNames.INTO_GRAB
+	group = HANDS
+	enters_grounded = false
+	cfg = character.config.move(DfIntoGrabMoveConfig)
+
+## The carry places the body overlapping the ledge, so the world lets go of it
+## from contact on.
+func collides() -> bool:
+	return not _touched
+
+func offer(_from: DfMove) -> bool:
+	var c = character
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	# PKG: gated on GRAB's cooldown, not this move's: Grab is what a drop leaves,
+	# and what must not be re-entered at once.
+	if not can_enter(MoveNames.GRAB):
+		return refuse("grab cooling down, %.2f s" % c.moves.cooldown_left(MoveNames.GRAB) if has(MoveNames.GRAB) else "no Grab to hand to")
+	var ledge := _query()
+	if ledge == null:
+		return refuse("no ledge in reach")
+	# Checked here, not in enter(): refused in the reach, a ledge merely in view
+	# would send the body in and out of it every tick.
+	if ledge.face_distance > reach_cfg.max_reach_distance:
+		return refuse("%.2f m too far" % (ledge.face_distance - reach_cfg.max_reach_distance))
+	# PKG: a reach that nothing will close burns its whole max duration and
+	# commits again on a ledge that has not moved: a soft lock.
+	if not closing_on(ledge.face_point):
+		return refuse("not closing on it")
+	# PKG: not onto the top of the wall just pushed off: the legs are on it.
+	if c.recent_wall_refuses_climb_onto(ledge.edge):
+		return refuse("behind the wall just left")
+	_found = ledge
+	return true
+
+func enter(_from: StringName, _payload: Variant = null) -> void:
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	var found := _found if _found != null else _query()
+	_found = null
+	_touched = false
+	_reach_time = 0.0
+	# PKG: NO velocity change here: nothing has been touched yet, and the body
+	# keeps its own arc until something is.
+	_aborted = found == null or found.face_distance > reach_cfg.max_reach_distance
+	if found == null or _aborted:
+		return
+	_ledge = _slid_into_safe_zone(found)
+	_target = _hanging_footing(_ledge)
+
+func exit(_to: StringName) -> void:
+	_touched = false
+
+func tick(dt: float) -> StringName:
+	var c = character
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	if _aborted:
+		return MoveNames.FALLING
+
+	# PKG: a reach cannot save a body that has already dropped too far. The
+	# approach measures horizontal distance only, so a body dropping down a face
+	# stays "approaching" all the way down without this.
+	if c.fall.fall_height >= c.config.landing.uncontrolled_height and can_enter(MoveNames.FALL_UNCONTROLLED):
+		set_grounded(c.body.fall(c.velocity, dt).landed)
+		return MoveNames.FALL_UNCONTROLLED
+
+	_reach_time += dt
+	var ledge := _ledge
+
+	if not _touched:
+		if _reach_time >= reach_cfg.max_duration:
+			return MoveNames.FALLING
+		if not touching(ledge.face_point):
+			carry_ballistically(dt)
+			# PKG: DO NOT drop this: the height band is measured from the feet,
+			# so a ledge in it stays valid from the floor forever, and a jump too
+			# weak to reach it would wait out the whole max duration on the
+			# floor. FALLING, not WALKING: the landing is Falling's to judge.
+			if c.grounded and c.velocity.y <= 0.0:
+				return MoveNames.FALLING
+			# PKG: committed while approaching is not still approaching: a tap
+			# toward the wall decays and would leave the reach waiting for
+			# nothing.
+			if not closing_on(ledge.face_point):
+				return MoveNames.FALLING
+			return &""
+		# CONTACT. The carry starts from wherever the body has got to.
+		_touched = true
+		_reach_time = 0.0
+
+	set_grounded(false)
+	c.velocity = Vector3.ZERO
+	var here: Vector3 = c.footing
+	var to_target := _target - here
+	var distance := to_target.length()
+	var step := reach_cfg.align_speed * dt
+	if distance <= reach_cfg.arrive_distance or step >= distance:
+		c.place_footing(_target)
+		return _settle()
+	# PKG: something is in the way and the reach will never land.
+	if _reach_time >= reach_cfg.max_duration:
+		return MoveNames.FALLING
+	c.place_footing(here + to_target * (step / distance))
+	return &""
+
+## The hand-over. Grab's cooldown was clear at the offer; if it is not now,
+## falling is the honest outcome.
+func _settle() -> StringName:
+	if not can_enter(MoveNames.GRAB):
+		return MoveNames.FALLING
+	character.telemetry.log_event("hanging %.2f m below the lip" % (_ledge.edge.y - _target.y))
+	return hand_to(MoveNames.GRAB, _ledge)
+
+func _query() -> DfLedgeQuery.Ledge:
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	return DfLedgeQuery.query(character.probes, reach_cfg.min_wall_height, reach_cfg.ledge_max_height, reach_cfg.ledge_find_distance)
+
+## PKG hanging_pose(), as a FOOTING: back from the edge along the WALL's normal,
+## not along the approach (that leaves the hang skewed by the angle it was
+## caught at), with the crown `crown_above_lip` over the lip.
+func _hanging_footing(ledge: DfLedgeQuery.Ledge) -> Vector3:
+	var c = character
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	var back := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z)
+	if back.length_squared() < 1e-4:
+		# No wall normal to work from: back along the approach.
+		back = Vector3(c.body.position.x - ledge.edge.x, 0.0, c.body.position.z - ledge.edge.z)
+	if back.length_squared() < 1e-4:
+		back = -c.forward
+	var stand_off: float = DfLedgeQuery.ANCHOR_MARGIN + c.body.shape_half_width - reach_cfg.face_overlap
+	var footing := ledge.edge + back.normalized() * stand_off
+	footing.y = ledge.edge.y + reach_cfg.crown_above_lip - c.standing_height
+	return footing
+
+## PKG _slid_into_the_safe_zone(): moves the caught edge along the wall, nearest
+## first and alternating sides, to the first place there is lip a radius either
+## side and a crouched body fits on top. Hands landing in a corner's bleed zone
+## hang half inside the wall, unable to pull up.
+##
+## The search reaches exactly one radius: the bleed zone's width. DO NOT widen
+## it: dragging a player who aimed at a corner into the middle reads as a
+## magnet. Finding nothing leaves the ledge as it was: an awkward hang beats a
+## refused one.
+func _slid_into_safe_zone(ledge: DfLedgeQuery.Ledge) -> DfLedgeQuery.Ledge:
+	var c = character
+	var normal := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z)
+	if normal.length_squared() < 1e-4:
+		return ledge
+	normal = normal.normalized()
+	# Along the ledge is across the wall.
+	var sideways := (-normal).cross(Vector3.UP)
+	var reach: float = c.body.shape_half_width
+	for offset in _search_offsets(reach, SAFE_ZONE_SAMPLES):
+		var candidate := ledge.edge + sideways * offset
+		if _hangable(candidate, sideways, normal, reach):
+			if offset == 0.0:
+				return ledge
+			var slid := DfLedgeQuery.Ledge.new()
+			slid.edge = candidate
+			slid.normal = ledge.normal
+			slid.face_point = ledge.face_point
+			slid.face_normal = ledge.face_normal
+			slid.face_distance = ledge.face_distance
+			return slid
+	return ledge
+
+func _hangable(edge: Vector3, sideways: Vector3, normal: Vector3, reach: float) -> bool:
+	var c = character
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	for side in [1.0, -1.0]:
+		if DfLedgeQuery.ledge_beside(c.probes, edge, sideways * (side * reach), normal, reach_cfg.probe_lift, reach_cfg.edge_tolerance) == null:
+			return false
+	return c.fits_at(edge, c.config.body.crouch_height)
+
+## PKG search_offsets(): 0, then +-step, +-2 step, ... out to `limit`.
+static func _search_offsets(limit: float, samples: int) -> Array[float]:
+	var out: Array[float] = [0.0]
+	if limit <= 0.0 or samples <= 0:
+		return out
+	var step := limit / samples
+	for i in range(1, samples + 1):
+		out.append(step * i)
+		out.append(-step * i)
+	return out

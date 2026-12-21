@@ -1,7 +1,7 @@
 class_name DfIntoGrabMoveConfig
 extends DfMoveConfig
 
-# dfgk into-grab-move.ts IntoGrabMoveConfig. The move itself is a later task.
+# dfgk into-grab-move.ts IntoGrabMoveConfig, read by DfIntoGrabMove.
 
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["min_wall_height", "ledge_max_height", "max_reach_distance", "probe_lift"])
