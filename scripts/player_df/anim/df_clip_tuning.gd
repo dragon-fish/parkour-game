@@ -23,8 +23,6 @@ var offsets := {}
 ## left is what gets fitted to the move's duration. The JSON's length half is
 ## not read: dfgk fits the rest to the move instead.
 var starts := {}
-## [PKG eye_forward] Metres the eye sits ahead of the body's axis for this body.
-var eye_forward := 0.0
 
 static func for_model(model_path: String) -> DfClipTuning:
 	var out := DfClipTuning.new()
@@ -41,5 +39,4 @@ static func for_model(model_path: String) -> DfClipTuning:
 			var pair: Variant = timings[clip]
 			if pair is Array and (pair as Array).size() >= 1:
 				out.starts[clip] = float(pair[0])
-	out.eye_forward = float(tuning.get("eye_forward", 0.0))
 	return out

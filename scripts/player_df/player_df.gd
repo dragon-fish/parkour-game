@@ -316,7 +316,7 @@ func adopt_body_profile(profile: Resource) -> void:
 	_mount_figure()
 
 func body_visual_root() -> Node3D:
-	return figure.model if figure != null else null
+	return figure.worn.model if figure != null else null
 
 ## Draws the body body_profile names, once. A profile the level scene named (or
 ## PlayerSwap carried over) is mounted when the level sets this player up; one

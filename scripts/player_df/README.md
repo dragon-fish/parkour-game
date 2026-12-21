@@ -34,7 +34,7 @@ A GDScript port of dfish-game-kit's parkour character (dfgk `master`,
 | `config/` | The config resources, one per dfgk config class, dfgk's numbers; `config/moves/` has every move's config, the lines mod's moves included. |
 | `input/` | dfgk's input: `DfMoveInput`, the scripted source tests and the parity harness drive, the keyboard source, dfgk's channels and its key map (`DfBindings`). |
 | `view/` | The camera. Now: `DfViewRig` (dfgk `view.ts`: eye height, step smoothing, crouch eye, landing dip, FOV) and `DfEye`, the first-person eye placed every frame between ticks, culling the body's whole or headless copy by view. To come: nod and roll, over-the-shoulder third person, hit and death cameras, the fps gait damping, pitch arc, collar and near-wall avoidance. |
-| `anim/` | The figure (dfgk `body/mannequin.ts`), drawn from the logic and never driving it. `DfFigure` mounts the body and runs the frame: body yaw and head look, clip choice and blending, one-shots, play rates, clip offsets, the lift cancel, the swing offset, the arm overlay, the vault bank. `DfClipPolicy` is dfgk's `clip-select.ts`, `DfClipTuning` its `clip-tuning.ts` read from PKG's tuning JSON, `DfBonePoses` its `bone-pose.ts`, `DfSprings` its `springs.ts` with the slide-time wing hold. `DfPoseBuffer` holds the frame's pose apart from the skeleton and writes it once; `DfClip` is one clip's clock and tracks. |
+| `anim/` | The figure (dfgk `body/mannequin.ts`), drawn from the logic and never driving it. `DfFigure` is dfgk's invisible UAL mannequin and runs the frame: body yaw and head look, clip choice and blending, one-shots, play rates, clip offsets, the lift cancel, the swing offset, the arm overlay, the vault bank. `DfClipPolicy` is dfgk's `clip-select.ts`, `DfClipTuning` its `clip-tuning.ts` read from PKG's tuning JSON, `DfBonePoses` its `bone-pose.ts`, `DfWornBody` is `beriul.ts`: the profile's model drawn in the figure's place, its pose copied from the figure's, its arm splay and springs. `DfSprings` is `springs.ts` with the slide-time wing hold. `DfPoseBuffer` holds the frame's pose apart from the skeleton and writes it once; `DfClip` is one clip's clock and tracks. |
 | `ik/` | The analytic two-bone solver on a `SkeletonModifier3D` and every contact IK built on it. |
 | `ragdoll/` | Ragdoll and ragdoll-taken death (optional in the spec). |
 
@@ -46,23 +46,38 @@ compares them tick by tick.
 ## The figure
 
 `PlayerDf.adopt_body_profile()` (or a profile the level scene named, at
-`setup_for_level()`) mounts `DfFigure` with the ME player's `BodyProfile`: its
-model, its clip packs, and the tracked tuning JSON for that model. Mounted
-dfgk's way, not with the profile's mount numbers: the model's neck at the
-body's eye height (`scale_factor`), its feet on the logic's feet, facing the
-body yaw. No profile, no figure; nothing in the simulation reads it.
+`setup_for_level()`) mounts `DfFigure` with the ME player's `BodyProfile`, as
+dfgk's sandbox draws its player:
+
+- **The figure** is the UAL mannequin (the first of the profile's clip packs
+  with a skeleton), its neck at the body's eye height (`scale_factor`, about
+  1.12), on the logic's feet, facing the body yaw. It plays the clips and takes
+  every turn and correction, and is never drawn. The eye follows ITS head.
+- **The worn body** (`DfWornBody`) is the profile's model, drawn in its place
+  as dfgk wears Beriul: each bone given the figure's change from rest, its hips
+  where the figure's are scaled by the two hips' heights. Its size: the
+  model's own tuning file's `mount_scale` times body height / 1.8 (beriul:
+  2.1, as dfgk); a model with no tuning file of its own falls back to the
+  figure's rule, its neck at the eye height. 0.9 of that while seen from
+  outside. Its own file's `eye_forward` (times height / 1.8) is the eye's
+  offset; without one, `eye_forward` is null. dfgk's per-model head scale
+  (beriul 0.85) is kept in `DfWornBody.HEAD_SCALES`.
+
+No profile, or no pack with a skeleton, no figure; nothing in the simulation
+reads it.
 
 What later tasks use, on `DfFigure`:
 
 | Member | Is |
 |---|---|
-| `head_displacement` | The head bone's place this frame against its rest on a body standing at the feet, in the world (dfgk `headDisplacement`). The clip offset is part of it (`clip_offset`). What a first-person eye riding the head adds. |
-| `collar()` | The neck and head joints in the world, this frame (dfgk `collar()`). |
+| `head_displacement` | The FIGURE's head bone's place this frame against its rest on a body standing at the feet, in the world (dfgk `headDisplacement`). The clip offset is part of it (`clip_offset`). What a first-person eye riding the head adds. |
+| `collar()` | The worn body's neck and head joints in the world, this frame (dfgk `collar()`). |
 | `vault_bank`, `pelvis_lean()` | The one-handed vault's pelvis swing, 0..1 signed by side, null off those clips; the pelvis lean measured now (dfgk `measureLean`/`pelvisLean`). |
 | `bone(name)`, `bone_world_position(i)`, `pose` | Bones by humanoid name; `pose` is the frame's `DfPoseBuffer`. |
+| `worn` | The `DfWornBody`: its `pose`, `skeleton`, `model`, `mount_scale`. dfgk's worn body re-reaches the figure's IK targets with its own limbs; that is the IK task's. |
 | `ik_pass` | Callables run with the figure after the clips, the head turn and the corrections, before anything is measured or written: IK writes into `pose` there. Batch the writes, then read: never read a global pose between writes in a loop. |
-| `posed` | Signal after the measurements, before the pose is written: the eye places itself here, and may `shift()` the figure. |
-| `body_yaw`, `clip`, `clip_time`, `scale_factor`, `mannequin_scale`, `eye_forward`, `pelvis` | As dfgk's mannequin. `mannequin_scale` is dfgk's own figure scale for this body (eye height over the UAL mannequin's neck): lengths dfgk authored on its figure are multiplied by it. |
+| `posed` | Signal after the figure's pose is written and copied onto the worn body: the eye places itself here, and may `shift()` both. |
+| `body_yaw`, `clip`, `clip_time`, `scale_factor`, `mannequin_scale`, `eye_forward`, `pelvis` | As dfgk's mannequin (`eye_forward` as its `wornEyeForward`). `mannequin_scale` equals `scale_factor`. |
 
 Not here yet, and left to the IK task: the stride warp's say in the play rate
 (`_stride_rate`), the hand grip's hang-turn swing of the body yaw, foot

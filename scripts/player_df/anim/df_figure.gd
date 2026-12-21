@@ -14,24 +14,27 @@ extends Node3D
 #                turned to the view, the corrective poses and the arm splay,
 #                the beam lean, the clip's own hip lift taken back out;
 #   ik_pass      where IK writes into `pose`;
-#   head_displacement and the collar measured; `posed` emitted (the eye);
-#   commit()     `pose` written to the skeleton, once.
-# The springs (DfSprings, a SkeletonModifier3D) then swing on top.
+#   head_displacement measured; commit() writes `pose` to the skeleton, once;
+#   the worn body (DfWornBody) copies the pose; `posed` emitted (the eye).
+# The worn body's springs (DfSprings, a SkeletonModifier3D) then swing on top.
 #
-# THE BODY is the ME player's BodyProfile -- the same model, the same clip
-# packs, the same tracked tuning JSON (BodyTuning) -- mounted dfgk's way rather
-# than with the profile's mount numbers: scaled so the figure's NECK lands at
-# the body's eye height, its feet on the logic's feet. Bone names are Godot's
-# humanoid profile, which PKG's import retargets the UAL packs onto; dfgk's
-# numbers are kept as they are.
+# THE FIGURE IS dfgk's: the UAL mannequin (the first of the profile's clip
+# packs that carries a skeleton), scaled so its NECK lands at the body's eye
+# height, its feet on the logic's feet -- and never drawn. What is drawn is the
+# ME player's body (the profile's model), worn over it as dfgk wears Beriul:
+# see DfWornBody for its size and how it copies the pose. The eye follows the
+# FIGURE's head (head_displacement), as dfgk's does; collar() is the worn
+# body's. Bone names are Godot's humanoid profile, which PKG's import
+# retargets the UAL packs onto; dfgk's numbers are kept as they are.
 #
 # This node is the figure's root (dfgk `root`): placed in the world every
 # frame, turned to face the body's yaw (the model faces +Z inside it), and
-# scaled by `scale_factor`. The model instance is its child.
+# scaled by `scale_factor`. The mannequin is its child.
 
 ## Emitted once a frame when the bones are in their final pose, before they are
-## written to the skeleton: what follows the head (the first-person eye) reads
-## head_displacement here. A handler may still shift() the figure.
+## written to the skeleton and copied onto the worn body: what follows the head
+## (the first-person eye) reads head_displacement and collar() here. A handler
+## may still shift() the figure.
 signal posed(figure: DfFigure)
 
 ## [PKG] body_animation_blend_time: seconds one clip takes to give way to the next.
@@ -108,30 +111,27 @@ const LOWER_TWIST_LIMIT := 50.0 * PI / 180.0
 const HEAD_RATE := 10.0
 ## dfgk first-person-motion.ts: seconds the slide's wing correction takes to let go.
 const SLIDE_WINGS_RELEASE := 0.2
-## The UAL mannequin's neck over its feet, metres as modelled: what dfgk's own
-## figure is scaled by, and so the unit of every length dfgk authored against
-## it (`mannequin_scale`).
-const UAL_NECK_HEIGHT := 1.4876
 
 ## The simulation this figure is drawn for. Read only.
 var character: DfCharacter
 var policy := DfClipPolicy.new()
 var tuning := DfClipTuning.new()
-## The body scene's instance, child of this node.
+## The UAL mannequin's instance, child of this node, never drawn.
 var model: Node3D
+## The body drawn in the figure's place.
+var worn: DfWornBody
 var skeleton: Skeleton3D
 ## This frame's pose, in the skeleton's space. IK writes here, in ik_pass.
 var pose: DfPoseBuffer
-var springs: DfSprings
 var poses := DfBonePoses.new()
 ## Every clip of the library, by name.
 var clips := {}
 ## The clip on screen.
 var clip := ""
-## The model's drawn scale: its neck at the body's eye height.
+## The mannequin's scale: its neck at the body's eye height.
 var scale_factor := 1.0
-## dfgk's own figure scale for this body (eye height over the UAL mannequin's
-## neck): lengths dfgk authored on that figure are multiplied by this.
+## The same as scale_factor, by the name dfgk's lengths authored on its figure
+## are multiplied by.
 var mannequin_scale := 1.0
 ## The yaw the figure faces; the view may be elsewhere.
 var body_yaw := NAN
@@ -176,9 +176,6 @@ var _head_rest := Vector3.ZERO
 var _pelvis_rest := 0.0
 ## The skeleton node's transform in this root's frame, unscaled by it.
 var _skeleton_in_root := Transform3D.IDENTITY
-var _blink: Node = null
-## Per BoneSplay of the body: {clips, degrees, bones: [[bone, side]], weight}.
-var _splays: Array = []
 var _playing: DfClip = null
 ## Clips with weight, or running: what is sampled and eased each frame.
 var _active: Array[DfClip] = []
@@ -220,8 +217,8 @@ var _touched := PackedInt32Array()
 static var _libraries := {}
 
 ## Builds the figure for `profile` (a BodyProfile) under `parent_node`. Null when
-## the profile names no scene or the scene has no humanoid skeleton: the body is
-## then drawn without one.
+## the profile names no scene, or none of its clip packs carries a humanoid
+## skeleton to be the figure, or its scene has none to wear.
 static func mount(profile: Resource, p_character: DfCharacter, parent_node: Node, first_layers: int, third_layers: int) -> DfFigure:
 	if profile == null or profile.get("scene") == null:
 		return null
@@ -237,26 +234,23 @@ static func mount(profile: Resource, p_character: DfCharacter, parent_node: Node
 
 func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	var scene: PackedScene = profile.get("scene")
-	var instance := scene.instantiate()
-	if not (instance is Node3D):
-		instance.free()
-		return false
-	model = instance
-	var tuned: Dictionary = BodyTuning.load_for(scene.resource_path)
 	tuning = DfClipTuning.for_model(scene.resource_path)
-	var mount_rotation: Vector3 = profile.get("mount_rotation_degrees")
-	if tuned.has("mount_rotation_degrees") and tuned["mount_rotation_degrees"] is Array:
-		var r: Array = tuned["mount_rotation_degrees"]
-		mount_rotation = Vector3(float(r[0]), float(r[1]), float(r[2]))
-	# The figure root faces +Z (dfgk's figure is modelled that way); a profile's
-	# mount rotation is what turns its model to face -Z, so the model sits here
-	# turned by that less a half turn.
-	var turn := mount_rotation - Vector3(0.0, 180.0, 0.0)
-	model.transform = Transform3D(Basis.from_euler(Vector3(deg_to_rad(turn.x), deg_to_rad(turn.y), deg_to_rad(turn.z))), Vector3.ZERO)
-	add_child(model)
-	skeleton = _find_skeleton(model)
-	if skeleton == null or skeleton.find_bone("Hips") < 0 or skeleton.find_bone("Neck") < 0:
+	for packed: PackedScene in profile.get("animation_libraries"):
+		if packed == null:
+			continue
+		var instance := packed.instantiate()
+		var found := _find_skeleton(instance)
+		if instance is Node3D and found != null and found.find_bone("Hips") >= 0 and found.find_bone("Neck") >= 0:
+			model = instance
+			break
+		instance.free()
+	if model == null:
 		return false
+	# The UAL mannequin faces +Z, as the root does.
+	add_child(model)
+	for mesh in model.find_children("*", "MeshInstance3D", true, false):
+		(mesh as MeshInstance3D).visible = false
+	skeleton = _find_skeleton(model)
 	_skeleton_in_root = Transform3D.IDENTITY
 	var n: Node = skeleton
 	while n != self and n is Node3D:
@@ -275,7 +269,6 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	for name in DfBonePoses.POSED_LIMBS:
 		if _bones.has(name):
 			_limbs.append([name, _bones[name]])
-	_take_over_body_nodes(first_layers, third_layers)
 
 	# [PKG] mount_scale: the figure is sized so that its NECK, not its eyes and
 	# not the top of its head, lands at the body's eye height. The eye then sits
@@ -286,7 +279,7 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	var eye_height: float = character.config.view.eye_height
 	var neck_height := _rest_in_root(_head[0]).y
 	scale_factor = eye_height / neck_height if neck_height > 1e-3 else 1.0
-	mannequin_scale = eye_height / UAL_NECK_HEIGHT
+	mannequin_scale = scale_factor
 	_pelvis_rest = _rest_in_root(_hips).y * scale_factor
 	_head_rest = _rest_in_root(_head[_head.size() - 1]) * scale_factor
 
@@ -328,7 +321,8 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 		_arm_overlay = {clip = overlay, tracks = tracks}
 		break
 	pose.reset()
-	return true
+	worn = DfWornBody.wear(profile, self, first_layers, third_layers)
+	return worn != null
 
 static func _find_skeleton(node: Node) -> Skeleton3D:
 	if node is Skeleton3D:
@@ -342,50 +336,6 @@ static func _find_skeleton(node: Node) -> Skeleton3D:
 ## A bone's rest place in this root's frame at the model's own size.
 func _rest_in_root(bone_index: int) -> Vector3:
 	return _skeleton_in_root * skeleton.get_bone_global_rest(bone_index).origin
-
-## The body scene's own presentation nodes, put to this player's use:
-## - HeadlessVariant's split (first-person headless copy on `first`, the whole
-##   body on `third`). Its own _ready() looks for the ME player and so never
-##   runs here; its split is called directly.
-## - SpringChains: their groups go to DfSprings, they are switched off.
-## - ClipScopedModifier (BoneSplay, BonePoseOffset): switched off. They read the
-##   clip from an AnimationPlayer this figure does not play. BoneSplay's data is
-##   applied by _splay() instead (dfgk beriul.ts SPLAYS, the same numbers);
-##   BonePoseOffset's poses are not used (see DfBonePoses).
-## - BlinkController keeps running on its own; hold_eyes() closes it.
-func _take_over_body_nodes(first_layers: int, third_layers: int) -> void:
-	var chains: Array = []
-	for node in skeleton.get_children():
-		if node is SpringChains:
-			chains.append(node)
-		elif node is BoneSplay:
-			var splay := node as BoneSplay
-			var bones: Array = []
-			for name in splay.bones:
-				var b := skeleton.find_bone(name)
-				if b >= 0:
-					var side := signf(skeleton.get_bone_global_rest(b).origin.x)
-					if side != 0.0:
-						bones.append([b, side])
-					pose.write_bone(b)
-			_splays.append({clips = splay.clips.duplicate(), degrees = splay.degrees,
-				blend = splay.blend_time, bones = bones, weight = 0.0})
-			splay.active = false
-		elif node is ClipScopedModifier:
-			(node as ClipScopedModifier).active = false
-	var split := HeadlessVariant.new()
-	var head_bones: Dictionary = split._head_bone_set(skeleton)
-	if not head_bones.is_empty():
-		split._run_split(skeleton, head_bones, first_layers, third_layers)
-	split.free()
-	springs = DfSprings.new()
-	springs.name = "DfSprings"
-	skeleton.add_child(springs)
-	springs.build(skeleton, chains)
-	springs.figure_root = self
-	_blink = model.find_child("Blink", true, false)
-	if _blink != null and not _blink.has_method("set_held_closed"):
-		_blink = null
 
 ## Every clip the profile's packs carry, the first pack naming a clip winning.
 func _load_clips(profile: Resource) -> void:
@@ -435,10 +385,11 @@ var body_height: float:
 	get:
 		return character.config.body.height
 
-## [PKG eye_forward] Metres the eye sits ahead of the body's axis for this body.
-var eye_forward: float:
+## [PKG eye_forward] Metres the eye sits ahead of the body's axis for the worn
+## body; null when it has no tuning of its own and the eye uses its own.
+var eye_forward: Variant:
 	get:
-		return tuning.eye_forward
+		return worn.eye_forward
 
 ## Where the hips are in the world, this frame.
 var pelvis: Vector3:
@@ -450,13 +401,10 @@ var clip_time: float:
 	get:
 		return _playing.clip_time if _playing != null else 0.0
 
-## The points a first-person eye keeps clear of looking down: the neck and the
-## head joints, in the world, this frame.
+## The points a first-person eye keeps clear of looking down: the WORN body's
+## neck and head joints, in the world, this frame (dfgk collar()).
 func collar() -> Array[Vector3]:
-	var out: Array[Vector3] = []
-	for b in _head:
-		out.append(pose.world_position(b))
-	return out
+	return worn.collar()
 
 ## The pelvis's lean across the figure, radians: its own up axis tilted about
 ## the figure's forward. Positive to the figure's left (its own +X).
@@ -471,15 +419,15 @@ func shift(by: Vector3) -> void:
 		return
 	global_position += by
 	pose.to_world = skeleton.global_transform
+	worn.shift(by)
 
 ## Closes the eyes (death) or lets them blink again.
 func hold_eyes(closed: bool) -> void:
-	if _blink != null:
-		_blink.set_held_closed(closed)
+	worn.hold_eyes(closed)
 
 ## Forgets motion, as after a teleport.
 func reset() -> void:
-	springs.reset()
+	worn.reset()
 
 # --- the frame ---------------------------------------------------------------
 
@@ -508,7 +456,8 @@ func frame(alpha: float, dt: float) -> void:
 		slide_wings = 1.0
 	else:
 		slide_wings = maxf(0.0, slide_wings - dt / SLIDE_WINGS_RELEASE)
-	springs.slide_wings = slide_wings
+	worn.springs.slide_wings = slide_wings
+	worn.third_person = character.view_from_outside
 	_animate(dt)
 	_turn_head()
 	hold_eyes(dead)
@@ -872,7 +821,7 @@ func _measure_lean(c: DfClip) -> Dictionary:
 	return {rest = rest, peak = peak} if absf(peak - rest) > 1e-3 else {}
 
 ## The bones turned to the view and corrected, IK given its turn, the head's
-## displacement measured, and the pose written. Turns the head, and the chest a
+## displacement measured, the pose written and copied onto the worn body. Turns the head, and the chest a
 ## little, to where the view points: the head ends at the whole angle, each
 ## bone's turn carrying everything above it, so the chest's share is taken out
 ## of what the neck and head add.
@@ -911,7 +860,6 @@ func _turn_head() -> void:
 	if poses.touches_limbs:
 		for limb in _limbs:
 			_turn_bone(limb[1], 0.0, 0.0, right, poses.turn(limb[0], _root_turn))
-	_splay()
 
 	# When balance is lost the spine carries both shoulders into the fall.
 	# Snapping it upright would jerk the hands despite the arm blend.
@@ -942,8 +890,9 @@ func _turn_head() -> void:
 	var skull := _head[_head.size() - 1]
 	var rest := Quaternion(Vector3.UP, facing) * _head_rest
 	head_displacement = pose.world_position(skull) - feet - rest
-	posed.emit(self)
 	pose.commit()
+	worn.follow(seconds, clip)
+	posed.emit(self)
 
 ## Turns one bone about its own joint, in the WORLD's axes whatever its rest
 ## pose is; then by `extra`, a world turn, when given. Everything a bone is
@@ -957,29 +906,6 @@ func _turn_bone(b: int, yaw: float, pitch: float, right: Vector3, extra: Variant
 	var turn: Quaternion = (extra as Quaternion) * look if extra != null else look
 	pose.turn_in_world(b, turn)
 
-## [PKG BoneSplay; dfgk beriul.ts SPLAYS] The upper arms swung out from the
-## body, about its forward axis, while the listed clips play: the clips were
-## authored on shoulders wider than the hips, and on a narrower body a copied
-## turn carries a hanging hand into the hips. Only the clips where the arms hang
-## against the body: at a run they swing clear on their own.
-func _splay() -> void:
-	if _splays.is_empty():
-		return
-	var by_bone := {}
-	for s in _splays:
-		var blend: float = s.blend
-		var step := seconds / blend if blend > 0.0 else INF
-		var wanted := 1.0 if clip in s.clips else 0.0
-		s.weight = float(s.weight) + clampf(wanted - float(s.weight), -step, step)
-		if s.weight <= 0.0:
-			continue
-		for pair in s.bones:
-			by_bone[pair] = float(by_bone.get(pair, 0.0)) + float(s.degrees) * float(s.weight)
-	var forward := _root_turn * Vector3(0, 0, 1)
-	for pair: Array in by_bone:
-		# About the forward axis a hanging arm swings toward the figure's +X: the
-		# left arm takes the angle, the right its negative.
-		pose.turn_in_world(pair[0], Quaternion(forward, deg_to_rad(float(by_bone[pair]) * float(pair[1]))))
 
 static func _ease(dt: float, time: float) -> float:
 	return 1.0 - exp(-dt / time)
