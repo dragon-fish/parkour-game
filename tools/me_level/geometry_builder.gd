@@ -10,6 +10,15 @@ const Common := preload("res://tools/me_level/me_level_common.gd")
 const MeLibrary := preload("res://tools/me_level/mesh_library.gd")
 const ENVIRONMENT_SCRIPT := preload("res://tools/me_level/me_environment.gd")
 const LIGHTS_SCRIPT := preload("res://tools/me_level/me_lights.gd")
+const TONE_SETTINGS := preload("res://tools/me_level/me_tone_settings.gd")
+const LIGHTMAPPED_SCRIPT := preload("res://tools/me_level/me_lightmapped.gd")
+const POST_PROCESS_VOLUME_SCRIPT := preload("res://tools/me_level/me_post_process_volume.gd")
+const SHADOW_LIGHT_SCRIPT := preload("res://tools/me_level/me_shadow_light.gd")
+## Metres from the camera the player's shadow is drawn to. It reaches at most
+## a few metres from the body (me_shadow_light.gd), and the third-person eye
+## sits a few metres behind it: past this there is nothing of it to draw, and
+## a shorter range is a finer shadow. A dial.
+const SHADOW_LIGHT_RANGE_M := 25.0
 
 ## Meshes a hand grips. InterestLine volumes drive those moves, so a solid mesh
 ## only stops the capsule short of the line it is reaching for.
@@ -72,6 +81,8 @@ const LIGHT_FADE_LENGTH := 20.0
 func build(manifest: Dictionary, root_name: String) -> Node3D:
 	var root := Node3D.new()
 	root.name = root_name
+	if lightmaps != null:
+		root.set_script(LIGHTMAPPED_SCRIPT)
 	var geometry := Node3D.new()
 	geometry.name = "Geometry"
 	root.add_child(geometry)
@@ -84,7 +95,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 	var names := Common.NameAllocator.new()
 	var mover_nodes := {}
 	var library := {}
-	var counts := {none = 0, simple = 0, per_poly = 0, grip = 0, stretched = 0, slide = 0}
+	var counts := {none = 0, simple = 0, per_poly = 0, grip = 0, stretched = 0, slide = 0, sun_occluder = 0}
 	_stretched_shapes.clear()
 	for placement: Dictionary in manifest["placements"]:
 		var mesh_name: String = placement["mesh"]
@@ -136,6 +147,16 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 			instance.visible = true
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 		_apply_overrides(instance, placement)
+		var baked := false
+		var plain: Array = []
+		if lightmaps != null and placement.has("lightmap") and not cloth:
+			for surface in instance.get_surface_override_material_count():
+				plain.append(instance.get_surface_override_material(surface))
+			baked = lightmaps.apply(instance, placement)
+		if baked:
+			instance.layers = Common.BAKED_LAYER
+			if plain.any(func(m: Material) -> bool: return m != null):
+				instance.set_meta(Common.MODERN_MATERIALS_META, plain)
 		if cloth:
 			_cloth_draws_both_sides(instance as SoftBody3D)
 		var rest: MeshInstance3D = _cloth_rest(mesh) if cloth else null
@@ -143,7 +164,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 			rest.visible = instance.visible
 			_apply_overrides(rest, placement)
 		if placement.has("runner_vision"):
-			node.add_child(_runner_vision_target(placement, mesh))
+			node.add_child(_runner_vision_target(placement, mesh, baked))
 		# Not drawn past VISIBLE_RANGE_PER_METRE its own size: 13,000 placements
 		# drew the whole chapter from inside a corridor.
 		var extent: float = (Common.transform_of(placement).basis * mesh.get_aabb().size).abs().length()
@@ -202,6 +223,22 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 				_add_shape(chute, _stretched(mesh.get_meta("slide_shape"), stretch), "Collision", offset)
 				node.add_child(chute)
 				counts.slide += 1
+		# What keeps the sun off a character (Common.SUN_OCCLUDER_LAYER): the
+		# colliding triangles of whatever casts a shadow, drawn or bake-only,
+		# hull or none. Not a hidden placement: designer collision with no
+		# picture throws no shadow in the bake either.
+		if not cloth and rigid.is_empty() and instance.visible and mesh.has_meta("per_poly_shape") \
+				and instance.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			if collision == "per_poly" and node is CollisionObject3D:
+				(node as CollisionObject3D).collision_layer |= Common.SUN_OCCLUDER_LAYER
+			else:
+				var occluder := StaticBody3D.new()
+				occluder.name = "SunOccluder"
+				occluder.collision_layer = Common.SUN_OCCLUDER_LAYER
+				occluder.collision_mask = 0
+				_add_shape(occluder, _stretched(mesh.get_meta("per_poly_shape"), stretch), "Collision", offset)
+				node.add_child(occluder)
+			counts.sun_occluder += 1
 		(movers if mover else geometry).add_child(node)
 	_nest_movers(mover_nodes, manifest["placements"])
 	print("[me_level] placements: ", counts)
@@ -221,7 +258,10 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 	root.add_child(movers)
 	var look = manifest.get("environment")
 	if look is Dictionary:
-		root.add_child(_environment(look, look_dials))
+		# A split chapter's look rides on its chapter-wide geometry, whose own
+		# placements may carry no bake: the whole chapter's do.
+		var whole := {placements = manifest.get("all_placements", manifest["placements"]), bsp = manifest["bsp"]}
+		root.add_child(_environment(look, look_dials, lightmaps != null and has_lightmaps(whole)))
 	var nodes_of := {}
 	for node: Node3D in geometry.get_children():
 		nodes_of.get_or_add(node.get_meta(Common.PACKAGE_META), []).append(node)
@@ -300,8 +340,10 @@ func _fall_height_volumes(manifest: Dictionary) -> Node3D:
 ## What the original marks for Runner Vision, as the node a level of our own
 ## would place by hand (scripts/level/runner_vision_target.gd). Its distances
 ## and delays are the level designer's, and so is the colour, which is the
-## material's own LOI_Color rather than one red for everything.
-func _runner_vision_target(placement: Dictionary, mesh: ArrayMesh) -> Node3D:
+## material's own LOI_Color rather than one red for everything. A baked
+## placement takes the paint in its lightmap material, as the original's
+## materials do; anything else gets the target's overlay.
+func _runner_vision_target(placement: Dictionary, mesh: ArrayMesh, baked: bool) -> Node3D:
 	var settings: Dictionary = placement["runner_vision"]
 	var target := Node3D.new()
 	target.set_script(RUNNER_VISION_SCRIPT)
@@ -310,6 +352,7 @@ func _runner_vision_target(placement: Dictionary, mesh: ArrayMesh) -> Node3D:
 	target.set("flat_distance", bool(settings["flat_distance"]))
 	target.set("proximity_delay", float(settings["proximity_delay"]))
 	target.set("min_duration", float(settings["min_duration"]))
+	target.set("paint_in_material", baked)
 	if mesh.has_meta("loi_color"):
 		target.set("paint", mesh.get_meta("loi_color"))
 	return target
@@ -379,9 +422,9 @@ static func _build_occluder(nodes: Array, bsp: Node3D) -> OccluderInstance3D:
 		if (xform.basis * instance.mesh.get_aabb().size).abs().length() < OCCLUDER_MIN_EXTENT:
 			continue
 		_add_occluding(instance, xform, vertices, indices)
-	var bsp_mesh := (bsp.get_node_or_null("Mesh") if bsp != null else null) as MeshInstance3D
-	if bsp_mesh != null:
-		_add_occluding(bsp_mesh, bsp.transform * bsp_mesh.transform, vertices, indices)
+	for child in (bsp.get_children() if bsp != null else []):
+		if child is MeshInstance3D:
+			_add_occluding(child, bsp.transform * (child as MeshInstance3D).transform, vertices, indices)
 	if indices.is_empty():
 		return null
 	var shape := ArrayOccluder3D.new()
@@ -400,6 +443,8 @@ static func _add_occluding(instance: MeshInstance3D, xform: Transform3D,
 			material = instance.mesh.surface_get_material(surface)
 		if material is BaseMaterial3D and (material as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 			continue
+		if material is ShaderMaterial and (material as ShaderMaterial).shader != MeLibrary.LIGHTMAP_SHADERS["opaque"]:
+			continue
 		var arrays := instance.mesh.surface_get_arrays(surface)
 		var positions: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 		var base := vertices.size()
@@ -414,10 +459,48 @@ static func _add_occluding(instance: MeshInstance3D, xform: Transform3D,
 
 
 ## The level's own look, applied at runtime to its Arena (me_environment.gd).
-static func _environment(look: Dictionary, dials: Dictionary) -> Node3D:
+## Whether any placement or BSP face of the manifest carries the original's bake.
+static func has_lightmaps(manifest: Dictionary) -> bool:
+	for p: Dictionary in manifest.get("placements", []):
+		if p.has("lightmap"):
+			return true
+	for f: Dictionary in manifest.get("bsp", []):
+		if f.has("lightmap"):
+			return true
+	return false
+
+
+static func _environment(look: Dictionary, dials: Dictionary, lightmapped := false) -> Node3D:
 	var node := Node3D.new()
 	node.name = "Environment"
 	node.set_script(ENVIRONMENT_SCRIPT)
+	node.set("lightmapped", lightmapped)
+	if look.has("tone_map"):
+		node.set("tone", TONE_SETTINGS.from_manifest(look["tone_map"]))
+	var volumes := Node3D.new()
+	volumes.name = "PostProcessVolumes"
+	var volume_names := Common.NameAllocator.new()
+	for entry: Dictionary in look.get("volumes", []):
+		var volume := Node3D.new()
+		volume.set_script(POST_PROCESS_VOLUME_SCRIPT)
+		volume.name = volume_names.take(str(entry["name"]))
+		volume.set("priority", float(entry["priority"]))
+		volume.set("enabled", bool(entry["enabled"]))
+		var planes: Array[Plane] = []
+		var sizes := PackedInt32Array()
+		for hull: Array in entry["planes"]:
+			sizes.append(hull.size())
+			for q: Array in hull:
+				planes.append(Plane(Vector3(q[0], q[1], q[2]), float(q[3])))
+		volume.set("planes", planes)
+		volume.set("hull_sizes", sizes)
+		volume.set("tone", TONE_SETTINGS.from_manifest(entry["tone_map"]))
+		volume.set_meta(Common.PACKAGE_META, Common.package_key(str(entry["package"])))
+		volumes.add_child(volume)
+	if volumes.get_child_count() > 0:
+		node.add_child(volumes)
+	else:
+		volumes.free()
 	if look.has("sun_direction"):
 		node.set("sun_direction", Common.v3(look["sun_direction"]))
 	var sun: Dictionary = look.get("sun", {})
@@ -461,7 +544,52 @@ static func _environment(look: Dictionary, dials: Dictionary) -> Node3D:
 		elif current is Vector3:
 			value = Common.v3(value)
 		node.set(key, value)
+	if lightmapped:
+		node.add_child(_shadow_light(look))
 	return node
+
+
+## The player's shadow on the baked world (me_shadow_light.gd): lights nothing
+## but BAKED_LAYER, and only CHARACTER_SHADOW_LAYER casts into it.
+static func _shadow_light(look: Dictionary) -> DirectionalLight3D:
+	var light := DirectionalLight3D.new()
+	light.name = "ShadowLight"
+	light.set_script(SHADOW_LIGHT_SCRIPT)
+	var to_sun := Common.v3(look.get("sun_direction", [0.0, 1.0, 0.0])).normalized()
+	var directions := PackedVector3Array()
+	var intensities := PackedVector3Array()
+	var traced: Array[bool] = []
+	var sky_upper := Vector3.ZERO
+	var sky_lower := Vector3.ZERO
+	for entry: Dictionary in look.get("character_shadow", []):
+		if entry["kind"] == "sun":
+			directions.append(Common.v3(entry["direction"]).normalized())
+			intensities.append(Common.v3(entry["intensity"]))
+			traced.append(bool(entry["traced"]))
+		else:
+			sky_upper += Common.v3(entry["upper"])
+			sky_lower += Common.v3(entry["lower"])
+	if not directions.is_empty():
+		to_sun = directions[0]
+	var up := Vector3.UP if absf(to_sun.y) < 0.99 else Vector3.FORWARD
+	light.transform = Transform3D(Basis.looking_at(-to_sun, up), Vector3.ZERO)
+	light.set("sun_directions", directions)
+	light.set("sun_intensities", intensities)
+	light.set("sun_traced", traced)
+	light.set("sky_upper", sky_upper)
+	light.set("sky_lower", sky_lower)
+	# Negative: the shadow light takes light away (me_lightmap.gdshaderinc).
+	light.light_energy = -1.0
+	light.light_specular = 0.0
+	light.light_volumetric_fog_energy = 0.0
+	light.light_bake_mode = Light3D.BAKE_DISABLED
+	light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
+	light.light_cull_mask = Common.BAKED_LAYER
+	light.shadow_caster_mask = Common.CHARACTER_SHADOW_LAYER
+	light.shadow_enabled = true
+	light.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	light.directional_shadow_max_distance = SHADOW_LIGHT_RANGE_M
+	return light
 
 
 static func _color(rgb: Array) -> Color:
@@ -474,6 +602,9 @@ var _stretched_shapes := {}
 var library = null
 ## The level's emitter builder (me_particles.gd), or null for none.
 var particles = null
+## The level's baked lighting (me_lightmaps.gd), or null to draw every surface
+## with its plain material under live light.
+var lightmaps = null
 ## The level config's "look" block: me_environment.gd dials by export name,
 ## plus LAMP_DIAL for the lights' energy_scale. Read from the config file the
 ## build was asked for, not from the manifest's copy of it, so a dial can be
@@ -830,10 +961,16 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 	# ceiling and air duct the same grey.
 	var body := StaticBody3D.new()
 	body.name = "BSP"
+	# [ME:CONFIRMED 0xff11e0] the sun trace takes the level's BSP as well
+	# (TRACE_Level): it keeps the sun off a character too.
+	body.collision_layer = 1 | Common.SUN_OCCLUDER_LAYER
 	var triangles := PackedVector3Array()
 	var tools := {}
 	var entries := {}
 	var order: Array[String] = []
+	# Faces lit by their lightmap, by the element that owns them: one mesh
+	# each, so the element's place in its atlas can ride on the instance.
+	var lit := {}
 	for face: Dictionary in faces:
 		var points: Array[Vector3] = []
 		for raw: Array in face["vertices"]:
@@ -846,7 +983,18 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 		# The original's mark for a face it never draws. It still blocks, so it
 		# joins the collision and not the mesh.
 		var tool: SurfaceTool = null
-		if material_name != BSP_UNDRAWN_MATERIAL:
+		var shadow_uvs: Array = face.get("lightmap_uvs", [])
+		if material_name != BSP_UNDRAWN_MATERIAL and lightmaps != null and face.has("lightmap"):
+			var group: Dictionary = lit.get_or_add(JSON.stringify(face["lightmap"]),
+					{lightmap = face["lightmap"], tools = {}, entries = {}, order = []})
+			if not group.tools.has(material_name):
+				var made := SurfaceTool.new()
+				made.begin(Mesh.PRIMITIVE_TRIANGLES)
+				group.tools[material_name] = made
+				group.entries[material_name] = face
+				group.order.append(material_name)
+			tool = group.tools[material_name]
+		elif material_name != BSP_UNDRAWN_MATERIAL:
 			if not tools.has(material_name):
 				var made := SurfaceTool.new()
 				made.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -864,6 +1012,8 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 					tool.set_normal(normal)
 					if k < uvs.size():
 						tool.set_uv(uvs[k])
+					if k < shadow_uvs.size():
+						tool.set_uv2(Vector2(shadow_uvs[k][0], shadow_uvs[k][1]))
 					tool.add_vertex(points[k])
 	if triangles.is_empty():
 		return body
@@ -875,23 +1025,62 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 			var material: Material = null
 			if library != null:
 				material = library.override_material(entries[order[i]])
-			if material == null:
-				# DefaultMaterial and anything whose bake failed: the family
-				# colour, as the whole BSP used to be drawn.
-				var flat := StandardMaterial3D.new()
-				flat.albedo_color = Common.MATERIAL_PALETTE[BSP_MATERIAL_FAMILY]
-				flat.roughness = 0.95
-				material = flat
-			mesh.surface_set_material(i, material)
+			mesh.surface_set_material(i, material if material != null else _bsp_flat_material())
 			mesh.surface_set_name(i, order[i])
 		var instance := MeshInstance3D.new()
 		instance.name = "Mesh"
 		instance.mesh = mesh
 		body.add_child(instance)
+	var lit_names := Common.NameAllocator.new()
+	for key: String in lit:
+		var lit_mesh := _bsp_lightmapped(lit[key])
+		if lit_mesh != null:
+			lit_mesh.name = lit_names.take("Lightmapped")
+			body.add_child(lit_mesh)
 	var shape := ConcavePolygonShape3D.new()
 	shape.set_faces(triangles)
 	_add_shape(body, shape, "Collision")
 	return body
+
+
+## DefaultMaterial and anything whose bake failed: the family colour, as the
+## whole BSP used to be drawn.
+static func _bsp_flat_material() -> StandardMaterial3D:
+	var flat := StandardMaterial3D.new()
+	flat.albedo_color = Common.MATERIAL_PALETTE[BSP_MATERIAL_FAMILY]
+	flat.roughness = 0.95
+	return flat
+
+
+## One element of the BSP drawn with its lightmap. Tangents from the faces'
+## own texture coordinates: the BSP carries none, and only the lightmap's
+## specular term reads them.
+func _bsp_lightmapped(group: Dictionary) -> MeshInstance3D:
+	var textures: Array = lightmaps.textures_of(group.lightmap)
+	if textures.is_empty():
+		return null
+	var mesh: ArrayMesh = null
+	for material_name: String in group.order:
+		var tool: SurfaceTool = group.tools[material_name]
+		tool.generate_tangents()
+		mesh = tool.commit(mesh)
+	var instance := MeshInstance3D.new()
+	instance.mesh = mesh
+	instance.layers = Common.BAKED_LAYER
+	# What modern lighting draws instead: the element's plain materials, as the
+	# BSP that has no lightmap is drawn.
+	var plain: Array = []
+	for i in group.order.size():
+		var entry: Dictionary = group.entries[group.order[i]]
+		mesh.surface_set_name(i, group.order[i])
+		var own: Material = library.override_material(entry) if library != null else null
+		plain.append(own if own != null else _bsp_flat_material())
+		var material: Material = library.lightmap_material(entry, textures) if library != null else null
+		mesh.surface_set_material(i, material if material != null else plain[i])
+	instance.set_meta(Common.MODERN_MATERIALS_META, plain)
+	lightmaps.set_parameters(instance, group.lightmap)
+	lightmaps.counts.texture += 1
+	return instance
 
 
 func _build_lights(lights: Array) -> Node3D:
@@ -940,6 +1129,12 @@ func _build_lights(lights: Array) -> Node3D:
 			# door lit a whole block from 60 m, then went dark as the player
 			# walked up and the fine cascades took over.
 			light.light_bake_mode = Light3D.BAKE_DISABLED
+		if lightmaps != null:
+			# The baked world takes no lamp: its light is in the bake. Modern
+			# lighting gives a world lamp the layer back (me_lights.gd).
+			light.light_cull_mask &= ~Common.BAKED_LAYER
+		if entry.get("character_only", false):
+			light.set_meta(Common.CHARACTER_ONLY_META, true)
 		light.set_meta("me_brightness", float(entry["brightness"]))
 		light.set_meta(Common.PACKAGE_META, Common.package_key(str(entry["package"])))
 		light.set_meta(Common.ACTOR_META, Common.actor_id(str(entry["package"]), str(entry["name"])))

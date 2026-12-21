@@ -36,17 +36,43 @@ extends Node3D
 #     screen-edge fade drew an oval of city on every large facade) and no sky
 #     fallback (clouds on floors indoors).
 #
+# A LIGHTMAPPED level (every one the extractor now writes) is graded with the
+# original's tone mapping and eye adaptation (me_tone_map.gd), and lit as the
+# lighting setting says (SettingsStore.LIGHTING_MODES):
+#   - classic: the static world is drawn with the original's own bake
+#     (me_lightmap.gdshaderinc); the sun and the lamps light only what moves,
+#     there is no SDFGI, and the shadow light (me_shadow_light.gd) casts the
+#     player's shadow onto the bake;
+#   - hybrid: drawn with the bake as classic, but the live sun, in the bake's
+#     own colour, lights the static world too and casts its shadows on it; the
+#     shader takes the sun's share out of the bake, which is left as the
+#     indirect light (me_lightmap.gdshaderinc). The lamps stay baked, there
+#     is no SDFGI, and the shadow light is dark: the sun's own shadow is the
+#     player's;
+#   - modern: the static world takes its plain materials (me_lightmapped.gd)
+#     under the live sun, lamps and SDFGI, as a level without a bake is lit,
+#     but in the bake's own units and exposed by the same eye adaptation.
+# The fixed exposure and the ControlPoint curves below are the older path's,
+# kept for a geometry scene built before the bake was read.
+#
 # The data fields below come from the manifest (environment.py). The dials
 # are judged against the owner's screenshots of the original
 # (.private/docs/me-reference-shots) and are overridden per level from the
 # level config's "look" block, by name.
 
+const Common := preload("res://tools/me_level/me_level_common.gd")
 const Lut := preload("res://tools/me_level/me_tone_curve.gd")
+const ToneMap := preload("res://tools/me_level/me_tone_map.gd")
+const VolumeScript := preload("res://tools/me_level/me_post_process_volume.gd")
 const SKY_SHADER := preload("res://tools/me_level/me_sky.gdshader")
 const DOME_SHADER := preload("res://tools/me_level/me_dome.gdshader")
 const CLOUD_PANORAMA := preload("res://assets/sky/kloofendal_48d_partly_cloudy_puresky_2k.hdr")
 ## Inside the camera's far plane (4000 m) and beyond every backdrop.
 const DOME_RADIUS_M := 2500.0
+## The shader globals hybrid lighting is drawn by (me_lightmap.gdshaderinc).
+const HYBRID_GLOBAL := &"me_lighting_hybrid"
+const HYBRID_SUN_DIRECTION_GLOBAL := &"me_hybrid_sun_direction"
+const HYBRID_SUN_COLOR_GLOBAL := &"me_hybrid_sun_color"
 
 # ---- data: the original's, read from its packages ----
 
@@ -72,6 +98,12 @@ const DOME_RADIUS_M := 2500.0
 @export var curve_b := PackedVector2Array()
 @export var curve_a := PackedVector2Array()
 @export var midtones := Vector3.ONE
+## Whether the level's static geometry is drawn with the original's lightmaps.
+## Data, not a dial: the geometry builder sets it when the manifest has them.
+@export var lightmapped := false
+## The world's tone mapping settings (me_tone_settings.gd). Inside one of the
+## PostProcessVolumes children, that volume's replace them.
+@export var tone: Resource = null
 
 # ---- dials ----
 
@@ -93,7 +125,9 @@ const NOMINAL_SUN_BRIGHTNESS := 2.0
 @export var sun_energy_scale := 1.0
 ## How much of the baked sun's colour the live sun keeps, 0 white to 1 all
 ## of it. The bake mixed its warm sun with a blue sky light into whites that
-## read neutral; the live sun alone reads yellow at 1.
+## read neutral; the live sun alone reads yellow at 1. Not under hybrid
+## lighting, where the bake's sky light is still there: the sun takes its
+## whole colour.
 @export var sun_tint := 0.2
 ## Soft edge of the sun's shadows, degrees of sun disc. [ME:CONFIRMED] the
 ## bake's SoftShadowAngle is 2.0, but DO NOT raise this above 0: Godot's
@@ -114,8 +148,13 @@ const NOMINAL_SUN_BRIGHTNESS := 2.0
 @export var ambient_color := Color(0.64, 0.70, 0.85)
 @export var ambient_ground_energy := 0.1
 @export var ambient_ground_color := Color(0.74, 0.63, 0.45)
-## How much bounced light SDFGI adds, sun and lamps alike.
-@export var bounce_energy := 1.0
+## How much bounced light SDFGI adds, sun and lamps alike. Measured against
+## the bake's irradiance in the tutorial's sunlit spots (white albedo): at 1
+## the shade got 1.8 to 3.6 times less light than the bake gives it, sunlit
+## ground and walls as much; at 2, 0.9 to 2 times less in the shade and the lit
+## parts within 0.7 to 1.2. Beast bounces the sun off the city's near-white
+## roofs far more than SDFGI does. A dial.
+@export var bounce_energy := 2.0
 ## The dome's own brightness in the frame.
 @export var sky_energy := 1.0
 ## The dome's colours, linear, at the brightness the frame should show them.
@@ -150,7 +189,19 @@ const NOMINAL_SUN_BRIGHTNESS := 2.0
 @export var volumetric_density := 0.0
 @export var volumetric_distance_m := 64.0
 
+## The lighting the level is drawn with now (SettingsStore.LIGHTING_MODES).
+## Only a lightmapped level has more than one.
+var lighting := "classic"
+
 var _dome: MeshInstance3D
+var _env: Environment
+var _sun: DirectionalLight3D
+var _tone_effect: CompositorEffect
+var _tone_now: Resource
+var _tone_target: Resource
+var _volumes: Array[Node] = []
+var _blend_start := 0.0
+var _blend_last := 0.0
 
 
 func _ready() -> void:
@@ -162,24 +213,44 @@ func _ready() -> void:
 	var world := arena.get_node_or_null("WorldEnvironment") as WorldEnvironment
 	if world != null and world.environment != null:
 		var env: Environment = world.environment.duplicate()
+		_env = env
 		_apply_sky(env)
 		_apply_light(env)
-		_apply_post(env)
+		if lightmapped and tone != null:
+			_apply_tone_map(env, world)
+		else:
+			_apply_post(env)
 		world.environment = env
 		# The base level's auto exposure would undo the fixed exposure above.
 		world.camera_attributes = null
 	_apply_haze(arena)
 	_apply_sun(arena)
 	_add_dome()
+	if lightmapped:
+		SettingsStore.follow_lighting(self)
+
+
+func use_lighting(mode: String) -> void:
+	lighting = mode
+	if _env != null:
+		_apply_light(_env)
+	_apply_sun_mode()
+
+
+## The globals outlive the level: the next one would be drawn with this one's
+## sun taken out of its bake until its own Environment set them.
+func _exit_tree() -> void:
+	if lightmapped:
+		RenderingServer.global_shader_parameter_set(HYBRID_GLOBAL, false)
 
 
 ## The dome rides with the camera: what it shows depends on direction only.
-func _process(_delta: float) -> void:
-	if _dome == null:
-		return
+func _process(delta: float) -> void:
 	var camera := get_viewport().get_camera_3d()
-	if camera != null:
+	if camera != null and _dome != null:
 		_dome.global_position = camera.global_position
+	if camera != null and _tone_effect != null:
+		_update_tone(camera.global_position, delta)
 
 
 func _sky_parameters(material: ShaderMaterial, energy: float) -> void:
@@ -205,7 +276,10 @@ func _apply_sky(env: Environment) -> void:
 	# The sky light, not the dome: the bake's colours from above and below,
 	# relative to the sun, so undoing the exposure keeps the share whatever
 	# the sun is worth. No clouds, no glare.
-	_sky_parameters(material, 1.0 / _exposure())
+	# A lightmapped level is exposed as the original exposes it, so its sky
+	# light is in the bake's own units: the share times the sun it is a share
+	# of. The older path undid its fixed exposure instead.
+	_sky_parameters(material, sun_brightness if lightmapped else 1.0 / _exposure())
 	var above := ambient_color * ambient_energy
 	var below := ambient_ground_color * ambient_ground_energy
 	material.set_shader_parameter("zenith_color", Vector3(above.r, above.g, above.b))
@@ -248,7 +322,27 @@ func _add_dome() -> void:
 	add_child(_dome)
 
 
+## Whether the static world is drawn from its bake right now.
+func baked() -> bool:
+	return lightmapped and lighting != "modern"
+
+
+## Whether the live sun takes the bake's sunlight over right now.
+func hybrid() -> bool:
+	return lightmapped and lighting == "hybrid"
+
+
 func _apply_light(env: Environment) -> void:
+	if baked():
+		# The bake is the world's light, and its occlusion: nothing static takes
+		# live light but hybrid's sun, which brings its shadows, so neither GI
+		# nor SSAO has anything left to do.
+		env.sdfgi_enabled = false
+		env.ssao_enabled = false
+		env.ssil_enabled = false
+		env.ssr_enabled = false
+		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
+		return
 	env.sdfgi_enabled = true
 	# Eight cascades, not four: the reflections SDFGI gives end where its
 	# cascades do, and at four that edge drew a sphere on every tower's
@@ -285,6 +379,70 @@ func _apply_post(env: Environment) -> void:
 	env.adjustment_contrast = 1.0
 	env.adjustment_saturation = 1.0
 	env.adjustment_color_correction = Lut.texture(curve_r, curve_g, curve_b, curve_a, midtones)
+
+
+## The original's eye adaptation and tone mapping, on the HDR frame
+## (me_tone_map.gd). Godot's own tone mapper is left linear at exposure 1 and
+## everything after the original's pass is off: its output is what the screen
+## shows. [ME:CONFIRMED TM1] bloom is added before the original's pass
+## (DOFAndBloom, modded); not reproduced, and Godot's glow, which runs after
+## this pass on its output, would not stand in for it.
+func _apply_tone_map(env: Environment, world: WorldEnvironment) -> void:
+	env.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+	env.tonemap_exposure = 1.0
+	env.tonemap_white = 1.0
+	env.glow_enabled = false
+	env.adjustment_enabled = false
+	_tone_effect = ToneMap.new()
+	var settings := SettingsStore.load_settings()
+	_tone_effect.set("display_gamma", display_gamma(float(settings.brightness)))
+	_tone_effect.set("contrast", contrast(float(settings.contrast)))
+	var compositor := Compositor.new()
+	compositor.compositor_effects = [_tone_effect]
+	world.compositor = compositor
+	_tone_now = tone.duplicate()
+	_tone_target = tone
+	_tone_now.apply(_tone_effect)
+	for node in find_children("*", "Node3D", true, false):
+		if node.get_script() == VolumeScript and node.get("enabled"):
+			_volumes.append(node)
+	_volumes.sort_custom(func(a: Node, b: Node) -> bool: return a.get("priority") > b.get("priority"))
+
+
+## [ME:CONFIRMED TM1] the Brightness slider, 0..10 (SettingsStore):
+## SetGamma(Brightness / 10) makes DisplayGamma g * 1.5 + 1.25.
+static func display_gamma(brightness: float) -> float:
+	return brightness / 10.0 * 1.5 + 1.25
+
+
+## [ME:CONFIRMED TM1] the Contrast slider, 0..10: c * 0.6 + 0.7, added less one
+## to every curve segment's slope.
+static func contrast(slider: float) -> float:
+	return slider / 10.0 * 0.6 + 0.7
+
+
+## [ME:CONFIRMED TM1 0x00c15ee0, 0x00b3e810] the settings in force are those of
+## the first enabled volume by priority that holds the view, the world's
+## otherwise, and the view blends toward them: each frame by dT over the time
+## left of the new settings' Scene_InterpolationDuration since they were chosen.
+func _update_tone(at: Vector3, delta: float) -> void:
+	var wanted: Resource = tone
+	for volume in _volumes:
+		if volume.contains(at):
+			wanted = volume.get("tone")
+			break
+	var now := Time.get_ticks_msec() / 1000.0
+	if wanted != _tone_target:
+		_tone_target = wanted
+		_blend_start = now
+	var elapsed := maxf(_blend_last - _blend_start, 0.0)
+	var remaining := maxf(float(wanted.get("interpolation_s")) - elapsed, 0.0)
+	var dt := maxf(now - _blend_last, 0.0) if _blend_last > 0.0 else 0.0
+	var fade := clampf(dt / remaining, 0.0, 1.0) if remaining > dt else 1.0
+	_blend_last = now
+	_tone_now.blend_toward(wanted, fade)
+	_tone_now.apply(_tone_effect)
+	_tone_effect.set("delta", delta)
 
 
 ## The haze as Arena's FogConfig, which Arena writes into the Environment
@@ -324,7 +482,6 @@ func _apply_sun(arena: Arena) -> void:
 	var up := Vector3.UP if absf(sun_direction.normalized().y) < 0.99 else Vector3.FORWARD
 	sun.global_basis = Basis.looking_at(-sun_direction.normalized(), up)
 	sun.visible = true
-	sun.light_color = _sun_color()
 	sun.light_energy = sun_brightness * sun_energy_scale
 	sun.light_angular_distance = sun_softness_deg
 	sun.shadow_enabled = true
@@ -335,6 +492,28 @@ func _apply_sun(arena: Arena) -> void:
 	sun.directional_shadow_split_2 = 0.15
 	sun.directional_shadow_split_3 = 0.4
 	sun.directional_shadow_fade_start = 0.9
+	_sun = sun
+	_apply_sun_mode()
+
+
+func _apply_sun_mode() -> void:
+	var hybrid_on := hybrid() and _sun != null
+	if lightmapped:
+		RenderingServer.global_shader_parameter_set(HYBRID_GLOBAL, hybrid_on)
+	if hybrid_on:
+		# The sun as the bake has it, which is what the shader takes out.
+		var bake_sun := sun_color * sun_brightness
+		RenderingServer.global_shader_parameter_set(HYBRID_SUN_DIRECTION_GLOBAL, sun_direction.normalized())
+		RenderingServer.global_shader_parameter_set(HYBRID_SUN_COLOR_GLOBAL, Vector3(bake_sun.r, bake_sun.g, bake_sun.b))
+	if _sun == null:
+		return
+	_sun.light_color = sun_color if hybrid_on else _sun_color()
+	if baked() and not hybrid_on:
+		# What moves only: the classic bake has this sun in it already, and
+		# its shadow light (me_shadow_light.gd) is the only light it takes.
+		_sun.light_cull_mask &= ~Common.BAKED_LAYER
+	else:
+		_sun.light_cull_mask |= Common.BAKED_LAYER
 
 
 func _sun_color() -> Color:
@@ -347,9 +526,11 @@ func _exposure() -> float:
 
 
 ## The level's exposure, for what is built to be seen at a brightness of its
-## own whatever the exposure is (the particle sprites; me_particles.gd).
+## own whatever the exposure is (the particle sprites; me_particles.gd). 1 for
+## a lightmapped level: its frame is in the original's own units and exposed
+## as the original exposes it, sprites included.
 func exposure() -> float:
-	return _exposure()
+	return 1.0 if lightmapped else _exposure()
 
 
 func _arena() -> Arena:

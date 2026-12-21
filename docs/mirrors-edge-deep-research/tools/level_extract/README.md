@@ -119,7 +119,10 @@ original and sees nothing here.
 MaterialInstance parents to the root Material for `BlendMode` and
 `LightingModel`; the mesh library maps additive, translucent, modulate and
 unlit surfaces to distinct materials. Masked surfaces (gratings) are drawn
-solid until textures exist.
+solid until textures exist. A translucent material whose Opacity is a constant
+0 (or a masked one whose mask is a constant under its clip) covers nothing:
+the surface carries `invisible` and collides without being drawn. The
+tutorial's `BlankBsp` boxes under the slide duct are the case that showed it.
 
 **Two-sided means the material says so.** `TwoSided` is read from the root
 Material; masked and translucent are not two-sided by themselves, and drawing
@@ -301,6 +304,55 @@ sometimes through a static switch; facade materials sample set 1. When a graph
 samples several coordinates, the first sample with an explicit coordinate
 decides: an unconnected sample is usually a tiling-1 variation mask, and taking
 its tiling turned the chain-link fence into one knot per panel.
+
+## Baked lighting: the original's lightmaps
+
+`lightmaps.py` reads the Beast bake the original draws its static world with,
+and the builder draws it the same way (`tools/me_level/me_lightmap.gdshaderinc`).
+A placed StaticMeshComponent ends in its LODData; LOD0's `FLightMapRef` is a
+texture lightmap (three coefficient atlases, a ScaleVector each, a coordinate
+scale and bias), a vertex lightmap (three FColors per vertex of the LOD) or
+none. A ModelComponent's elements each carry one for the BSP nodes they own,
+sampled at the nodes' own `ShadowTexCoord`s.
+
+- **The bias is x then y.** The vertex shader adds `ShadowCoordinateScaleBias.wz`,
+  which the engine fills so the result is (x, y). Read the other way, the
+  tutorial's allocations overlap 285 times; read this way, never
+  (`test_lightmaps.py`).
+- **The 4th texture is a placeholder.** Each ref carries four textures and four
+  scales; the fourth is the cooked-out simple lightmap, a 1x1 white.
+- **The coordinate set is the mesh's `LightMapCoordinateIndex`** (class default
+  0), not a guess from the spans. The library puts it in UV2 for every surface.
+- **The atlases are written, not decoded.** Each `LightMapTexture2D` becomes a
+  DDS around its own DXT1 blocks and mips. The 2x2 and 1x1 mips record 4x4,
+  the one block they take.
+- **A mover or a rigid body has none.** InterpActors and KActors carry no
+  LODData: the original lights them live (DynamicLightEnvironment), and so does
+  the level here. Static geometry takes no live light at all: its one light is
+  the shadow light, which only darkens it where the player's body blocks the sun.
+
+**The player's shadow is the character light environment's, not the bake's.**
+`environment.character_shadow_lights()` writes the manifest's
+`environment.character_shadow`: the lights a pawn's DynamicLightEnvironment
+casts its modulated shadow from. Only through the CompositeDynamic channel (the
+pawn's meshes are on Dynamic alone), and only with bCastCompositeShadow (by
+default the directional and sky lights). A sun counts its live Brightness *
+LightColor ^ 2.2 -- not BakerBrightness -- and whether the pawn traces it; a sky
+light its two hemispheres. In the tutorial that is DirectionalLight_0 (1.95, not
+the bake's 2.5) and SkyLight_0; the PhysXOnly lights reach no one.
+`tools/me_level/me_shadow_light.gd` builds the shadow from them.
+- **Tangent space is the original's.** The directional weights need only the
+  material's tangent-space normal, so the baked normal map's green is flipped
+  back. The specular term needs the frame too: `static_mesh.godot_tangent()`
+  turns the binormal sign round for the axis map, which is a reflection.
+
+**The grade is the original's tone mapping, fed as the game feeds it.**
+`environment.tone_map()` resolves what the pass receives (`_local/me-re/findings/TM1.md`):
+a settings block over the PostProcessSettings struct defaults, the PC modifier
+added on (Ms one less), the curves as their 16 stored Ms/Bs segments --
+ControlPoints are an editor's, never read at runtime. A PostProcessVolume
+REPLACES the world's settings inside its brush: the tutorial's corridor is one,
+with its own exposure limits and an identity curve.
 
 ## Particle emitters: the rooftop vapour
 

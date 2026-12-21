@@ -78,6 +78,42 @@ const ACTOR_META := &"me_actor"
 ## On a Matinee node, the sequence it plays, as the extractor names it.
 const MATINEE_META := &"me_matinee"
 
+## Render layers of a lightmapped level and its shadow light (me_shadow_light.gd).
+## BAKED: the static world drawn from its bake (me_lightmap.gdshaderinc),
+## reached under classic lighting by no light but the shadow light, whose only
+## job there is to darken it where a character blocks the sun; under hybrid by
+## the live sun instead (me_environment.gd). CHARACTER_SHADOW: what casts into that
+## light -- the player's body, tagged at runtime -- and nothing else. Not the
+## static world: the bake already holds every shadow it throws, and casting
+## them again drew each one twice as dark. Not the level's movers, rigid bodies
+## or props either: [ME:CONFIRMED TdGame.u, Engine scripts] their light
+## environments are disabled by default (DynamicSMActor, SkeletalMeshActor:
+## bEnabled=false), so in the original only characters cast the modulated
+## shadow.
+const BAKED_LAYER := 1 << 10
+const CHARACTER_SHADOW_LAYER := 1 << 11
+
+## On a baked instance, what modern lighting draws it with
+## (SettingsStore.LIGHTING_MODES; me_lightmapped.gd): per surface, the override
+## material, null for the mesh's own. The mesh's own are the plain, live-lit
+## materials. Absent: every surface its mesh's own.
+const MODERN_MATERIALS_META := &"me_modern_materials"
+## On a lamp that lights only what moves, whichever the lighting.
+const CHARACTER_ONLY_META := &"me_character_only"
+
+## PHYSICS layer of what keeps the sun off a character: the only layer the
+## shadow light's sun trace (me_shadow_light.gd) reads, and nothing masks it.
+## [ME:CONFIRMED MirrorsEdge.exe 0xff11e0, 0xdbaef0] the original's light
+## visibility test is a line check with TRACE_ShadowCast (flags 0x2397), and a
+## static mesh answers that one with the triangles of its colliding elements,
+## never its hulls. So the meshes the runner passes through (hull-less props,
+## the far shells, the pipes a hand grips) keep the sun off her, and the
+## invisible blocking volumes and air walls (TRACE_Volumes is not in the
+## flags) do not. DO NOT point the sun trace back at the movement collision:
+## a fifth of the tutorial's rooftops then stood in a sun the bake has them
+## out of, and the shadow swung from straight down to the sun's slant there.
+const SUN_OCCLUDER_LAYER := 1 << 21
+
 
 static func actor_id(package: String, actor: String) -> String:
 	return "%s.%s" % [package_key(package), actor]
