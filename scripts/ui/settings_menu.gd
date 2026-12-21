@@ -48,6 +48,14 @@ const ANTIALIASING_LABELS := {
 ## lighting row's labels, in SettingsStore.LIGHTING_MODES order.
 const LIGHTING_LABELS := {"classic": "经典 ME 光照", "hybrid": "混合光照", "modern": "现代光照"}
 
+## player_model row's labels, in SettingsStore.PLAYER_MODELS order.
+const PLAYER_MODEL_LABELS := {"me": "ME 原味", "df": "DF"}
+
+## Whether the player_model row is built. ON ONLY FROM THE MAIN MENU, which
+## sets it before adding the page: a level runs one player from load to exit,
+## and the pause menu's copy of this page must not offer to change it.
+var show_player_model := false
+
 ## Stepper rows that are an on/off switch.
 const _SWITCH_KEYS := ["small_third_person_body", "physics_props"]
 
@@ -67,6 +75,7 @@ const _ROWS := [
 	{"key": "small_third_person_body", "label": "第三人称小体型", "desc": "第三人称下把角色模型缩小到 85%，人物与场景的比例会更舒服。只影响观感，不改变碰撞与动作，因此部分手部动作可能碰不到或穿过物体。"},
 	{"key": "physics_props", "label": "物理模拟", "desc": "布料会随风飘动、被人推开，纸箱可以撞开。关闭后布料停在原本的形状，纸箱不再移动，能提高帧数。"},
 	{"key": "lighting", "label": "光照", "desc": "只对镜之边缘的关卡生效。经典 ME 光照使用原版烘焙的光照贴图，还原原作的画面，开销也小。混合光照保留烘焙的灯光与环境光，太阳换成实时的，场景投下实时阴影，开销略高于经典。现代光照改用实时的太阳与灯光，加上全局光照，一切物体都投下实时阴影，但更吃性能。"},
+	{"key": "player_model", "label": "动作模型", "desc": "进入关卡时使用的角色动作。ME 原味是对原版《镜之边缘》动作逻辑的移植；DF 是 dfish-game-kit 版的动作与手感。只能在主菜单里切换，从下一次进入关卡起生效。"},
 	{"key": "replay_tutorial", "label": "新手教程", "desc": "回到开场画面重玩一次新手教程。这不会清除任何已保存的进度。"},
 ]
 
@@ -201,6 +210,8 @@ func _build_ui() -> void:
 		var key: String = row["key"]
 		if key == "replay_tutorial" and not ProgressStore.tutorial_enabled:
 			continue
+		if key == "player_model" and not show_player_model:
+			continue
 		var desc: String = row["desc"]
 		var line := HBoxContainer.new()
 		line.add_theme_constant_override("separation", 18.0)
@@ -219,7 +230,8 @@ func _build_ui() -> void:
 
 		if key in _ACTION_KEYS:
 			_build_action(line, key, desc)
-		elif key in ["window_mode", "window_size", "antialiasing", "lighting"] or key in _SWITCH_KEYS:
+		elif key in ["window_mode", "window_size", "antialiasing", "lighting", "player_model"] \
+				or key in _SWITCH_KEYS:
 			_build_stepper(line, key, desc)
 		else:
 			_build_slider(line, key, desc)
@@ -655,6 +667,10 @@ func _on_stepper_step(key: String, delta: int) -> void:
 		var modes := SettingsStore.LIGHTING_MODES
 		var index := maxi(modes.find(_working.lighting), 0)
 		_working.lighting = modes[wrapi(index + delta, 0, modes.size())]
+	elif key == "player_model":
+		var models := SettingsStore.PLAYER_MODELS
+		var index := maxi(models.find(_working.player_model), 0)
+		_working.player_model = models[wrapi(index + delta, 0, models.size())]
 	elif key in _SWITCH_KEYS:
 		_working[key] = not bool(_working[key])
 	_refresh_controls()
@@ -818,9 +834,9 @@ func _apply_to_live_player() -> void:
 	if current == null or not ("player" in current):
 		return
 	var player = current.player
-	if not is_instance_valid(player) or not ("config" in player) or player.config == null:
+	if not is_instance_valid(player) or not player.has_method("apply_settings"):
 		return
-	SettingsStore.apply_to_config(_working, player.config)
+	player.apply_settings(_working)
 
 func _window_size_index(size: Vector2i) -> int:
 	var index := WINDOW_SIZES.find(size)
@@ -833,6 +849,9 @@ func _refresh_controls() -> void:
 		_stepper_value_labels[key].text = "开启" if bool(_working[key]) else "关闭"
 	_stepper_value_labels["antialiasing"].text = 			ANTIALIASING_LABELS.get(_working.antialiasing, _working.antialiasing)
 	_stepper_value_labels["lighting"].text = LIGHTING_LABELS.get(_working.lighting, _working.lighting)
+	if _stepper_value_labels.has("player_model"):
+		_stepper_value_labels["player_model"].text = \
+			PLAYER_MODEL_LABELS.get(_working.player_model, _working.player_model)
 
 	for key in ["sensitivity", "fov", "volume"]:
 		(_sliders[key] as HSlider).set_value_no_signal(_working[key])

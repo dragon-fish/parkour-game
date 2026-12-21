@@ -50,6 +50,8 @@ static var physics_props_on := true
 ## the sun, which is live and casts live shadows; or "modern", live sun and
 ## lamps with SDFGI. Levels of our own have nothing this switches.
 const LIGHTING_MODES := ["classic", "hybrid", "modern"]
+## player_model's values, in the settings page's stepper order.
+const PLAYER_MODELS := ["me", "df"]
 ## What follows the lighting setting; each joins it itself: see follow_lighting().
 const LIGHTING_GROUP := "me_lighting"
 ## lighting as last applied, for a level or section loaded afterwards.
@@ -90,6 +92,10 @@ static func defaults() -> Dictionary:
 		# action -> its two bindings. See InputBindings for the shape; the
 		# defaults are the keys this project read before bindings existed.
 		bindings = InputBindings.defaults(),
+		# Which player levels run with: "me", the port of the original, or
+		# "df", the port of dfish-game-kit. Chosen in the main menu only; see
+		# PlayerSwap (scripts/player_shared/player_swap.gd).
+		player_model = "me",
 	}
 
 
@@ -150,6 +156,9 @@ static func apply_global(s: Dictionary) -> void:
 	(Engine.get_main_loop() as SceneTree).call_group(PHYSICS_PROPS_GROUP, "simulate", physics_props_on)
 	lighting_mode = s.lighting if s.lighting in LIGHTING_MODES else LIGHTING_MODES[0]
 	(Engine.get_main_loop() as SceneTree).call_group(LIGHTING_GROUP, "use_lighting", lighting_mode)
+	# For the next level loaded, never the one running: the settings page
+	# shows the row only from the main menu.
+	PlayerSwap.use_model(StringName(s.get("player_model", "me")))
 
 	# Headless has no window; the editor-embedded game has one it is not
 	# allowed to touch ("Embedded window can't be resized"). Same guard as

@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 WindowMemory="*res://scripts/debug/window_memory.gd"
 PauseUi="*res://scripts/ui/pause_ui.gd"
 PlaytestSpawn="*res://scripts/debug/playtest_spawn.gd"
+PlayerSwap="*res://scripts/player_shared/player_swap.gd"
 
 [display]
 

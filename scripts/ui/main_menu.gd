@@ -457,6 +457,8 @@ func _build_menu_list() -> void:
 
 func _build_settings_menu() -> void:
 	_settings_menu = MeSettingsMenu.new()
+	# Only here, never from pause: the player model is picked before a level.
+	_settings_menu.show_player_model = true
 	_settings_menu.visible = false
 	add_child(_settings_menu)
 	_settings_menu.closed.connect(_on_settings_closed)

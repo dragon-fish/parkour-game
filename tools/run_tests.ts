@@ -146,5 +146,13 @@ if (filters.length === 0) {
   for (const name of unique) gutArgs.push(`-gtest=res://tests/${name}`);
 }
 
-const result = spawnSync(godot, gutArgs, { stdio: "inherit" });
+// The suite is written against the ME player. PlayerSwap would otherwise read
+// the machine's own settings file, and an owner who plays df would see every
+// test that loads a level run against the other player. An environment
+// variable, not an argument: GUT rejects every command-line argument it does
+// not know, including those after "--".
+const result = spawnSync(godot, gutArgs, {
+  stdio: "inherit",
+  env: { ...process.env, PARKOUR_PLAYER_MODEL: "me" },
+});
 process.exit(result.status ?? 1);

@@ -490,6 +490,8 @@ func test_the_settings_page_still_builds_every_row() -> void:
 	# bucket cannot see that; only checking a row landed in EXACTLY the one
 	# bucket its own key implies can.
 	var page := MeSettingsMenu.new()
+	# The main menu's page, which is the one that builds every row.
+	page.show_player_model = true
 	add_child_autofree(page)
 	await step(1)
 	for row in MeSettingsMenu._ROWS:
@@ -499,12 +501,42 @@ func test_the_settings_page_still_builds_every_row() -> void:
 		if key in MeSettingsMenu._ACTION_KEYS:
 			assert_false(in_slider, "action row %s was ALSO built as a slider" % key)
 			assert_false(in_stepper, "action row %s was ALSO built as a stepper" % key)
-		elif key in ["window_mode", "window_size", "antialiasing", "lighting"] or key in MeSettingsMenu._SWITCH_KEYS:
+		elif key in ["window_mode", "window_size", "antialiasing", "lighting", "player_model"] \
+				or key in MeSettingsMenu._SWITCH_KEYS:
 			assert_true(in_stepper, "stepper row %s was not built as a stepper" % key)
 			assert_false(in_slider, "stepper row %s was ALSO built as a slider" % key)
 		else:
 			assert_true(in_slider, "slider row %s was not built as a slider" % key)
 			assert_false(in_stepper, "slider row %s was ALSO built as a stepper" % key)
+
+## A level runs one player from load to exit, so only the main menu may offer
+## the choice. The pause menu builds the same page.
+func test_the_player_model_row_is_offered_from_the_main_menu_only() -> void:
+	var paused := MeSettingsMenu.new()
+	add_child_autofree(paused)
+	var menu := MainMenu.new()
+	add_child_autofree(menu)
+	await step(1)
+	assert_false(paused._stepper_value_labels.has("player_model"),
+		"a settings page opened from pause offers the player model")
+	assert_true(menu._settings_menu._stepper_value_labels.has("player_model"),
+		"the main menu's settings page does not offer the player model")
+
+func test_the_player_model_steps_between_me_and_df_and_saves() -> void:
+	var page := MeSettingsMenu.new()
+	page.show_player_model = true
+	add_child_autofree(page)
+	await step(1)
+	assert_eq(page._working.player_model, "me", "the default is not ME")
+	page._on_stepper_step("player_model", 1)
+	assert_eq(page._working.player_model, "df")
+	assert_eq((page._stepper_value_labels["player_model"] as Label).text, "DF")
+	page._on_stepper_step("player_model", 1)
+	assert_eq(page._working.player_model, "me", "the stepper does not wrap back to ME")
+	page._on_stepper_step("player_model", -1)
+	page._on_save_pressed()
+	assert_eq(SettingsStore.load_settings().player_model, "df", "the choice was not saved")
+	PlayerSwap.force_model_for_test(PlayerContract.MODEL_ME)
 
 
 # ---------------------------------------------------------------------------
