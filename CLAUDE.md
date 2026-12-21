@@ -124,17 +124,19 @@ branches in the state.
 | `scripts/player/character_animator.gd` | Reads movement state, puts a clip on screen. Every mapping is a **priority list**, because `body_scene` is optional and no clip may be assumed to exist. |
 | `scripts/player/body_profile.gd` + `body_tuning.gd` | A body is described by one `BodyProfile` resource. The *binding* (which .vrm/.glb) is machine-local and untracked; the *tuning* (mount offsets, clip offsets/timings) is tracked as JSON in `scenes/player/tuning/`, keyed by model filename with `default.json` as fallback. |
 | `scripts/player/input/` | `InputSource` seam: `KeyboardInputSource` reads physical keycodes (no InputMap actions exist); `ScriptedInputSource` is what tests drive. |
+| `scripts/player_shared/` | `PlayerContract` (the only surface code outside a player may use on one), `MoveNames`, and the `PlayerSwap` autoload that puts the df player (`scripts/player_df/`) where a level placed the ME one when settings choose df. Tests are pinned to ME via `PARKOUR_PLAYER_MODEL=me` in `tools/run_tests.ts`. |
 | `scripts/level/arena.gd` | Owns the config instance, respawn, checkpoints, fog. `DeathSequence` is a level concern, not a Move. |
 | `scripts/ui/` | UI is **built in code**, not laid out in `.tscn` (`pause_ui.gd` is an autoload, so every level including debug whiteboxes gets pause for free). |
 
 ### Generated vs. hand-authored scenes
 
-`scenes/main.tscn`, `scenes/player/player.tscn` and
-`scenes/generated/calibration_course.tscn` are **generated** by `tools/build_*.gd`
+`scenes/main.tscn`, `scenes/player/player.tscn`,
+`scenes/generated/calibration_course.tscn` and `scenes/generated/df_arena.tscn` are **generated** by `tools/build_*.gd`
 from `tools/arena_builder.gd` / `player_builder.gd`. For the first two,
 `tests/test_generated_scenes.gd` re-runs the builder in memory and compares
 node-by-node against the committed file — change a builder without re-running its
-script and the suite fails. (It compares in memory on purpose: re-running the
+script and the suite fails. `scenes/generated/df_arena.tscn` (`tools/build_df_arena.gd`, from
+`tools/df_arena_builder.gd`) has its own guard in `tests/test_df_arena_scene.gd`. (It compares in memory on purpose: re-running the
 generator would repair the drift as a side effect of measuring it.) `templates/base_level.tscn` is hand-authored and outside that
 pipeline (see `docs/level-templates.md`).
 
