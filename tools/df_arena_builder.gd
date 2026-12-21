@@ -375,6 +375,10 @@ func _box(p: Part, centre: Vector3, size: Vector3, material: Variant = DEFAULT_H
 		shape.name = "Collision"
 		var box_shape := BoxShape3D.new()
 		box_shape.size = size
+		# Havok rounds every box by about 0.015 m at its outer size; dfgk's feel
+		# (edge catches, landings on thin tops) depends on it. DO NOT leave Godot's
+		# default 0.04, which makes df diverge from dfgk on edges.
+		box_shape.margin = 0.015
 		shape.shape = box_shape
 		body.add_child(shape)
 		if mesh != null:
