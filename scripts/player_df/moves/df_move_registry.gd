@@ -14,8 +14,12 @@ extends RefCounted
 static func parkour() -> Dictionary:
 	return {
 		moves = [
-			DfWalkingMove, DfFallingMove, DfJumpMove, DfCrouchMove,
-			DfSlideMove, DfRampSlideMove,
+			DfWalkingMove, DfFallingMove, DfJumpMove, DfCrouchMove, DfCoilMove,
+			DfSlideMove, DfLandingMove, DfSoftLandingMove, DfFallUncontrolledMove,
+			DfLayOnGroundMove, DfSkillRollMove, DfRampSlideMove,
+			# Ported in later tasks, in dfgk's order:
+			# DfWallClimbMove, DfWallRunMove, DfSpeedVaultMove, DfIntoGrabMove,
+			# DfGrabMove, DfDodgeJumpMove, DfSpringBoardMove, DfTurn180Move,
 		],
 		transitions = transitions(),
 	}
