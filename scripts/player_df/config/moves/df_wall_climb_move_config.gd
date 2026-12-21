@@ -1,8 +1,7 @@
 class_name DfWallClimbMoveConfig
 extends DfMoveConfig
 
-# dfgk wall-climb-move.ts WallClimbMoveConfig. The move itself is a later task;
-# the numbers are here so it only has to read them.
+# dfgk wall-climb-move.ts WallClimbMoveConfig, read by DfWallClimbMove.
 
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["min_wall_height", "chest_above_centre", "climb_height", "climb_height_running"])

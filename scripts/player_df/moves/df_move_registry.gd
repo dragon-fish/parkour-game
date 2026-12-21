@@ -16,10 +16,8 @@ static func parkour() -> Dictionary:
 		moves = [
 			DfWalkingMove, DfFallingMove, DfJumpMove, DfCrouchMove, DfCoilMove,
 			DfSlideMove, DfLandingMove, DfSoftLandingMove, DfFallUncontrolledMove,
-			DfLayOnGroundMove, DfSkillRollMove, DfRampSlideMove,
-			# Ported in later tasks, in dfgk's order:
-			# DfWallClimbMove, DfWallRunMove, DfSpeedVaultMove, DfIntoGrabMove,
-			# DfGrabMove, DfDodgeJumpMove, DfSpringBoardMove, DfTurn180Move,
+			DfLayOnGroundMove, DfSkillRollMove, DfRampSlideMove, DfWallClimbMove,
+			DfWallRunMove, DfTurn180Move,
 		],
 		transitions = transitions(),
 	}

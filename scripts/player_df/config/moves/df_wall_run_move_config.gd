@@ -1,7 +1,7 @@
 class_name DfWallRunMoveConfig
 extends DfMoveConfig
 
-# dfgk wall-run-move.ts WallRunMoveConfig. The move itself is a later task.
+# dfgk wall-run-move.ts WallRunMoveConfig, read by DfWallRunMove.
 
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["side_ray_height", "foot_contact_height", "initial_height"])

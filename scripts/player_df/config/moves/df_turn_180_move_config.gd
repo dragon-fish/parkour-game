@@ -1,7 +1,7 @@
 class_name DfTurn180MoveConfig
 extends DfMoveConfig
 
-# dfgk turn-180-move.ts Turn180MoveConfig. The move itself is a later task.
+# dfgk turn-180-move.ts Turn180MoveConfig, read by DfTurn180Move.
 
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["ray_above_centre"])
