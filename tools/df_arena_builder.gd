@@ -432,17 +432,16 @@ func _stairs(p: Part, from: Vector3, steps: int, rise: float, run: float, width:
 	_ramp(p, from, rad_to_deg(atan2(rise, run)), Vector3(rise * steps, run * steps, 0.0).length(),
 		width, DEFAULT_HEX, "collider", turn)
 
-## LevelKit.cylinder, 48 sides as dfgk tessellates it. Pillars are always solid.
+## LevelKit.cylinder: drawn with 48 sides as dfgk tessellates it, collided as
+## Havok's cylinder (DfHavokCylinder). Pillars are always solid.
 func _cylinder(p: Part, centre: Vector3, radius: float, height: float, hex: String) -> Node3D:
 	var body := StaticBody3D.new()
 	body.name = _next("Pillar")
 	body.transform = Transform3D(Basis(Vector3.UP, p.yaw), p.point(centre))
 	var shape := CollisionShape3D.new()
 	shape.name = "Collision"
-	var cylinder := CylinderShape3D.new()
-	cylinder.radius = radius
-	cylinder.height = height
-	shape.shape = cylinder
+	# Havok's 16-sided cylinder, its facets turning with the pillar as dfgk's do.
+	shape.shape = DfHavokCylinder.collider(radius, height)
 	body.add_child(shape)
 	var mesh := MeshInstance3D.new()
 	mesh.name = "Mesh"

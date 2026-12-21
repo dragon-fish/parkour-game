@@ -130,6 +130,9 @@ func _shape(shape: Shape3D) -> String:
 	if shape is CylinderShape3D:
 		var c := shape as CylinderShape3D
 		return "CylinderShape(r=%s h=%s)" % [_f(c.radius), _f(c.height)]
+	if shape is ConvexPolygonShape3D:
+		var hull := shape as ConvexPolygonShape3D
+		return "ConvexPolygonShape(margin=%s points=%s)" % [_f(hull.margin), _value(Array(hull.points))]
 	return "shape=%s" % (shape.get_class() if shape != null else "none")
 
 func _material(material: Material) -> String:
