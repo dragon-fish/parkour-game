@@ -1,0 +1,253 @@
+class_name DfShapeSweeper
+extends RefCounted
+
+# dfgk packages/core/src/physics/sweep.ts: the geometric queries everything
+# above is built on -- sweep a shape, cast a ray, measure penetration -- on
+# Godot's Jolt instead of Havok. Shapes are queried with identity rotation: a
+# body's collision never turns with its facing.
+#
+# WHAT JOLT GIVES AND WHAT dfgk NEEDS, and how the gap is closed here:
+#
+# - cast_motion() answers only [safe, unsafe] fractions, found by a binary
+#   search to about a millimetre, with no normal, point or body. dfgk's sweep
+#   reports the exact time of impact; the body backs off a 4 mm skin from it
+#   and rebuilds its velocity from the distance it really moved, so a
+#   millimetre of slack is 0.06 m/s of speed on every contact tick. The contact
+#   is therefore read with get_rest_info() at the unsafe placement (overlapping
+#   by at most the search's slack), and the time refined from the safe
+#   placement: the gap there along the contact normal, between the body's
+#   surface plane and this shape's support plane, divided by how squarely the
+#   motion closes it. Exact for flat contacts, which is every face of a box
+#   level. DO NOT use the safe fraction as the time of impact.
+# - cast_motion() ignores whatever the shape starts inside, moving into it or
+#   not. Havok hits it at time 0 when the motion goes INTO it and ignores it
+#   otherwise; sweep() asks for an initial overlap first to keep that.
+# - Jolt has no per-body proximity query. proximity() collects bodies one at a
+#   time with get_rest_info(), excluding each one found, and measures each from
+#   its contact the same way the time of impact is refined.
+# - Rays are cast with hit_from_inside and hit_back_faces off, which is
+#   Havok's behaviour: a ray started inside a body sees nothing of it, neither
+#   where it starts nor on the way out. One difference stays: Havok reports a
+#   ray started exactly ON a surface and going into it as a hit at distance 0;
+#   Jolt misses it.
+#
+# Query shapes must have margin 0 (see shape_margin()): Jolt turns a convex
+# shape's margin into rounded edges, and the body is flat-bottomed by design.
+
+class Hit:
+	extends RefCounted
+	var hit := false
+	## Fraction of the way along the sweep at which contact is made; 1 when
+	## nothing is hit.
+	var time := 1.0
+	## Surface normal of what was hit, pointing back at the swept shape.
+	var normal := Vector3.ZERO
+	## Contact point on what was hit, world space.
+	var point := Vector3.ZERO
+	## The collision object hit; surface tags are read off it.
+	var body: Object = null
+
+	func copy() -> Hit:
+		var out := Hit.new()
+		out.hit = hit
+		out.time = time
+		out.normal = normal
+		out.point = point
+		out.body = body
+		return out
+
+class Contact:
+	extends RefCounted
+	## Signed: negative when penetrating.
+	var distance := 0.0
+	## Pointing from the body met toward the shape.
+	var normal := Vector3.ZERO
+	var point := Vector3.ZERO
+	var body: Object = null
+
+## How much of the measured penetration one recovery iteration takes back.
+const RECOVERY_AMOUNT := 0.5
+const RECOVERY_ITERATIONS := 4
+## The most bodies proximity() collects around one placement.
+const PROXIMITY_LIMIT := 16
+## A start this far inside something counts as overlapping it for sweep()'s
+## time-0 rule. Jolt's own collision tolerance is about this.
+const OVERLAP_EPSILON := 1e-5
+
+## Collision objects never reported (the character's own body).
+var exclude: Array[RID] = []
+## Layers the queries see.
+var collision_mask := 1
+
+var _world: World3D
+var _shape_params := {}
+var _ray := PhysicsRayQueryParameters3D.new()
+
+func _init(world: World3D) -> void:
+	_world = world
+	_ray.hit_from_inside = false
+	_ray.hit_back_faces = false
+
+static func no_hit() -> Hit:
+	return Hit.new()
+
+## Margin a query shape must be built with. See the header.
+static func shape_margin() -> float:
+	return 0.0
+
+## Moves `shape` from `from` by `delta` and reports the first thing it meets.
+## A shape that starts out touching or inside something it is moving INTO hits
+## at time 0; moving along or away from it does not hit.
+func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
+	if delta.length_squared() == 0.0:
+		return no_hit()
+	var space := _world.direct_space_state
+	var params := _params(shape, from, 0.0)
+	var start := space.get_rest_info(params)
+	if not start.is_empty():
+		var contact := _contact(shape, from, start)
+		if contact.distance < -OVERLAP_EPSILON and delta.dot(contact.normal) < 0.0:
+			var at_start := Hit.new()
+			at_start.hit = true
+			at_start.time = 0.0
+			at_start.normal = contact.normal
+			at_start.point = contact.point
+			at_start.body = contact.body
+			return at_start
+	params.motion = delta
+	var fractions := space.cast_motion(params)
+	params.motion = Vector3.ZERO
+	var safe: float = fractions[0]
+	var unsafe: float = fractions[1]
+	if safe >= 1.0 and unsafe >= 1.0:
+		return no_hit()
+	params.transform.origin = from + delta * unsafe
+	var info := space.get_rest_info(params)
+	if info.is_empty():
+		params.margin = 0.002
+		info = space.get_rest_info(params)
+		params.margin = 0.0
+	if info.is_empty():
+		return no_hit()
+	var out := Hit.new()
+	out.hit = true
+	out.normal = info["normal"]
+	out.point = info["point"]
+	out.body = instance_from_id(info["collider_id"])
+	var length := delta.length()
+	var approach := -(delta / length).dot(out.normal)
+	out.time = unsafe
+	if approach > 1e-3:
+		var gap := _gap(shape, from + delta * safe, out.normal, out.point)
+		if gap >= 0.0:
+			out.time = clampf(safe + gap / approach / length, safe, unsafe)
+	return out
+
+## The first surface a ray from `from` to `to` meets.
+func raycast(from: Vector3, to: Vector3) -> Hit:
+	var length := from.distance_to(to)
+	if length == 0.0:
+		return no_hit()
+	_ray.from = from
+	_ray.to = to
+	_ray.collision_mask = collision_mask
+	_ray.exclude = exclude
+	var found := _world.direct_space_state.intersect_ray(_ray)
+	if found.is_empty():
+		return no_hit()
+	var out := Hit.new()
+	out.hit = true
+	out.point = found["position"]
+	out.normal = found["normal"]
+	out.body = found["collider"]
+	out.time = from.distance_to(out.point) / length
+	return out
+
+## Whether `shape` placed at `position` is inside anything. Touching is clear.
+func overlaps(shape: Shape3D, position: Vector3) -> bool:
+	for contact in proximity(shape, position, 0.0):
+		if contact.distance < 0.0:
+			return true
+	return false
+
+## The displacement that takes `shape` at `position` out of everything it is
+## inside of, leaving `margin` of clearance; zero when it is already clear.
+func depenetration(shape: Shape3D, position: Vector3, margin: float = 0.0) -> Vector3:
+	var total := Vector3.ZERO
+	var at := position
+	for i in RECOVERY_ITERATIONS:
+		var step := Vector3.ZERO
+		for contact in proximity(shape, at, margin):
+			# What this iteration has already recovered counts against the rest.
+			var depth := margin - contact.distance - contact.normal.dot(step)
+			if depth > 0.0:
+				step += contact.normal * (depth * RECOVERY_AMOUNT)
+		if step.length_squared() < 1e-12:
+			break
+		total += step
+		at += step
+	return total
+
+## Every body within `max_distance` of the shape, one contact each; distance
+## is negative when penetrating.
+func proximity(shape: Shape3D, position: Vector3, max_distance: float) -> Array[Contact]:
+	var out: Array[Contact] = []
+	var space := _world.direct_space_state
+	var params := _params(shape, position, max_distance)
+	var skip: Array[RID] = exclude.duplicate()
+	for i in PROXIMITY_LIMIT:
+		params.exclude = skip
+		var info := space.get_rest_info(params)
+		if info.is_empty():
+			break
+		var contact := _contact(shape, position, info)
+		if contact.distance <= max_distance:
+			out.append(contact)
+		skip.append(info["rid"])
+	params.exclude = exclude
+	return out
+
+func _contact(shape: Shape3D, position: Vector3, info: Dictionary) -> Contact:
+	var contact := Contact.new()
+	contact.normal = info["normal"]
+	contact.point = info["point"]
+	contact.body = instance_from_id(info["collider_id"])
+	contact.distance = _gap(shape, position, contact.normal, contact.point)
+	return contact
+
+## How far `shape` at `position` is from the plane through `point` with
+## `normal` (the surface met, pointing toward the shape): positive clear of
+## it, negative into it.
+static func _gap(shape: Shape3D, position: Vector3, normal: Vector3, point: Vector3) -> float:
+	return (position.dot(normal) - support(shape, -normal)) - point.dot(normal)
+
+## How far `shape`, centred at the origin and unrotated, reaches along the unit
+## direction `u`.
+static func support(shape: Shape3D, u: Vector3) -> float:
+	if shape is CylinderShape3D:
+		var cylinder := shape as CylinderShape3D
+		return cylinder.radius * sqrt(u.x * u.x + u.z * u.z) + cylinder.height * 0.5 * absf(u.y)
+	if shape is BoxShape3D:
+		var half := (shape as BoxShape3D).size * 0.5
+		return half.x * absf(u.x) + half.y * absf(u.y) + half.z * absf(u.z)
+	if shape is SphereShape3D:
+		return (shape as SphereShape3D).radius
+	push_error("DfShapeSweeper: no support function for %s" % shape.get_class())
+	return 0.0
+
+func _params(shape: Shape3D, position: Vector3, margin: float) -> PhysicsShapeQueryParameters3D:
+	var params: PhysicsShapeQueryParameters3D = _shape_params.get(shape)
+	if params == null:
+		params = PhysicsShapeQueryParameters3D.new()
+		params.shape = shape
+		_shape_params[shape] = params
+	params.transform = Transform3D(Basis.IDENTITY, position)
+	params.motion = Vector3.ZERO
+	params.margin = margin
+	params.collision_mask = collision_mask
+	params.exclude = exclude
+	return params
+
+## Forgets the query parameters kept for `shape`; call when a shape is dropped.
+func forget(shape: Shape3D) -> void:
+	_shape_params.erase(shape)

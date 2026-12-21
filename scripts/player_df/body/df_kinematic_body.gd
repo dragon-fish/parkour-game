@@ -1,0 +1,340 @@
+class_name DfKinematicBody
+extends RefCounted
+
+# dfgk packages/core/src/physics/kinematic-body.ts: a body moved through static
+# geometry by sweeps alone -- sweep, step up, probe the floor. No solver, no
+# velocity of its own: the caller says how far to go and reads back how far it
+# got. Nothing here calls move_and_slide() or move_and_collide(), and nothing
+# may: dfgk's steps, edges and slopes all come out of this sequence of sweeps.
+#
+# The shape is FLAT-BOTTOMED, a box or an upright cylinder. DO NOT make it a
+# capsule: a rounded foot rolls off every edge it stands near and reads a
+# step's top edge as something between a wall and a floor.
+
+const SHAPE_BOX := &"box"
+const SHAPE_CYLINDER := &"cylinder"
+
+class MoveHit:
+	extends DfShapeSweeper.Hit
+	## The fraction of the move actually made, short of `time` by the skin.
+	var moved := 1.0
+
+class WalkReport:
+	extends RefCounted
+	## Still standing on a walkable floor after the move.
+	var on_floor := false
+	## Height gained by stepping up this move, metres; 0 when no step was taken.
+	var stepped := 0.0
+	## Horizontal normal of the wall that stopped or turned the move, if any.
+	var wall: Variant = null
+	## Why a step-up was attempted and refused, for the trace; empty otherwise.
+	var step_refusal := ""
+
+class FallReport:
+	extends RefCounted
+	var contact: DfShapeSweeper.Hit = null
+	## Came down on a walkable floor.
+	var landed := false
+	## Normal of the last non-floor surface met, if any.
+	var wall: Variant = null
+	## The velocity handed in, with what a surface stopped taken out of it.
+	var velocity := Vector3.ZERO
+
+## Clearance a move stops short of a surface by, metres. DO NOT set to zero: a
+## body left touching a surface hits it at time 0 on any later move into it,
+## and floating-point noise decides which moves those are.
+const SKIN := 0.004
+## How far in from an edge, and above it, a top's own normal is read; metres.
+const EDGE_INSET := 0.02
+## A contact this far above the base's plane or lower is on the base, not the
+## side; metres.
+const EDGE_UNDER_BASE := 0.01
+## The height the body hovers above its floor, and the band it is left alone in.
+const FLOOR_DIST := 0.02
+const FLOOR_DIST_MIN := 0.015
+const FLOOR_DIST_MAX := 0.028
+
+## Centre of the shape, world space.
+var position := Vector3.ZERO
+
+## Surfaces at least this upright (normal.y) can be stood on. 0.71 is 45 degrees.
+var walkable_floor_y := 0.71
+var max_step_height := 0.4
+## How far below the feet a floor is still walked down onto rather than fallen to.
+var max_step_down_height := 0.35
+
+var floor_hit: DfShapeSweeper.Hit = null
+var on_floor := false
+var floor_normal := Vector3.UP
+## Gap under the feet at the last floor probe, metres; INF with no floor in reach.
+var floor_distance := INF
+
+var sweeper: DfShapeSweeper
+
+var _shape: Shape3D
+var _kind: StringName = SHAPE_BOX
+var _half_width := 0.3
+var _height := 1.8
+## Alternate dimensions, kept for fits_at(); thrown away when the shape changes.
+var _fit_shapes := {}
+
+func _init(p_sweeper: DfShapeSweeper) -> void:
+	sweeper = p_sweeper
+	_shape = _build_shape(_height)
+
+var shape_kind: StringName:
+	get:
+		return _kind
+var shape_half_width: float:
+	get:
+		return _half_width
+var shape_height: float:
+	get:
+		return _height
+## The gap the body is held at above a floor it stands on, metres.
+var floor_gap: float:
+	get:
+		return FLOOR_DIST
+## The query shape as it is now. Read-only: replaced whenever the body changes size.
+var shape: Shape3D:
+	get:
+		return _shape
+
+## Middle of the base of the SHAPE, which rides `floor_gap` above the floor.
+var feet: Vector3:
+	get:
+		return Vector3(position.x, position.y - _height / 2.0, position.z)
+
+## `half_width` is the box's half side or the cylinder's radius. The feet stay
+## where they are.
+func set_shape(kind: StringName, half_width: float, height: float) -> void:
+	var feet_y := position.y - _height / 2.0
+	_kind = kind
+	_half_width = half_width
+	_height = height
+	position.y = feet_y + height / 2.0
+	sweeper.forget(_shape)
+	_shape = _build_shape(height)
+	_forget_fit_shapes()
+
+## Makes the body `height` tall. Anchored at the feet, the base stays where it
+## is and the top moves: a crouch. Anchored at the centre, both ends pull in and
+## the base LEAVES the floor: a tuck in the air. Growing is not checked for
+## room; ask fits_at() first.
+func set_height(height: float, anchor: StringName = &"feet") -> void:
+	if height == _height:
+		return
+	if anchor == &"feet":
+		position.y += (height - _height) / 2.0
+	_height = height
+	sweeper.forget(_shape)
+	_shape = _build_shape(height)
+
+## Whether a body of this shape, `height` tall, is clear of everything with the
+## middle of its base at `base`. Touching is clear; a caller testing a spot ON a
+## surface lifts `base` off it first.
+func fits_at(base: Vector3, height: float, half_width: float = -1.0) -> bool:
+	if half_width < 0.0:
+		half_width = _half_width
+	var key := "%s/%s" % [height, half_width]
+	var fit: Shape3D = _fit_shapes.get(key)
+	if fit == null:
+		fit = _build_shape(height, half_width)
+		_fit_shapes[key] = fit
+	return not sweeper.overlaps(fit, Vector3(base.x, base.y + height / 2.0, base.z))
+
+func _forget_fit_shapes() -> void:
+	for fit in _fit_shapes.values():
+		sweeper.forget(fit)
+	_fit_shapes.clear()
+
+func _build_shape(height: float, half_width: float = -1.0) -> Shape3D:
+	if half_width < 0.0:
+		half_width = _half_width
+	if _kind == SHAPE_CYLINDER:
+		var cylinder := CylinderShape3D.new()
+		cylinder.radius = half_width
+		cylinder.height = height
+		cylinder.margin = DfShapeSweeper.shape_margin()
+		return cylinder
+	var box := BoxShape3D.new()
+	box.size = Vector3(half_width * 2.0, height, half_width * 2.0)
+	box.margin = DfShapeSweeper.shape_margin()
+	return box
+
+## What moving by `delta` from the current position (or `from`) would meet.
+## Moves nothing.
+func sweep(delta: Vector3, from: Variant = null) -> DfShapeSweeper.Hit:
+	return sweeper.sweep(_shape, position if from == null else from, delta)
+
+func overlaps_at(at: Vector3) -> bool:
+	return sweeper.overlaps(_shape, at)
+
+## Moves by `delta`, stopping a skin short of whatever is in the way.
+func move(delta: Vector3) -> MoveHit:
+	var out := MoveHit.new()
+	var length := delta.length()
+	if length < 1e-9:
+		out.moved = 1.0
+		return out
+	var hit := sweep(delta)
+	out.hit = hit.hit
+	out.time = hit.time
+	out.normal = hit.normal
+	out.point = hit.point
+	out.body = hit.body
+	if not hit.hit:
+		position += delta
+		out.moved = 1.0
+		return out
+	# Back off along the motion far enough to leave SKIN of clearance along
+	# the NORMAL: a glancing approach needs more of it than a square one.
+	var approach := maxf(-delta.dot(hit.normal) / length, 0.05)
+	out.moved = maxf(hit.time - SKIN / approach / length, 0.0)
+	position += delta * out.moved
+	return out
+
+## Pushes the body out of anything it has ended up inside of.
+func resolve_penetration() -> void:
+	position += sweeper.depenetration(_shape, position)
+
+## One tick on the floor: `delta` is horizontal. Blocked, the body tries the
+## obstacle as a step, then slides along it as a wall; afterwards the floor is
+## probed and the body set at its hover height. Slopes are climbed by the same
+## step-up as stairs.
+func walk(delta: Vector3) -> WalkReport:
+	var report := WalkReport.new()
+	if delta.length_squared() > 1e-12:
+		var hit := move(delta)
+		if hit.hit:
+			var rest := delta * (1.0 - hit.moved)
+			var refusal := _step_up(rest, report)
+			if refusal != "":
+				report.step_refusal = refusal
+				report.wall = _slide_along(rest, hit.normal)
+	probe_floor(true)
+	report.on_floor = on_floor
+	return report
+
+## Up one step, forward, and back down. Returns "" when taken, else why not;
+## the body is put back.
+func _step_up(rest: Vector3, report: WalkReport) -> String:
+	var start := position
+	var rise := max_step_height
+	move(Vector3.UP * rise)
+	var risen := position.y - start.y
+	if risen < 0.01:
+		position = start
+		return "no room overhead"
+	var forward := move(rest)
+	if forward.hit and forward.moved * rest.length() < 0.002:
+		position = start
+		return "blocked above the step too: a wall"
+	# Whatever stopped the forward move part-way is slid along, so a step taken
+	# at an angle into a corner still makes its progress.
+	if forward.hit:
+		_slide_along(rest * (1.0 - forward.moved), forward.normal)
+
+	var down := sweep(Vector3(0.0, -(risen + max_step_down_height), 0.0))
+	if not down.hit:
+		# Nothing under the far side within a step: a rail, a lip, a parapet
+		# over a drop. Not a step; whether to go over it is a move's decision.
+		position = start
+		return "nothing to stand on beyond"
+	down.normal = _standing_normal(down)
+	if down.normal.y < walkable_floor_y:
+		position = start
+		return "lands on a slope too steep to stand on (n.y=%.2f)" % down.normal.y
+	position.y -= (risen + max_step_down_height) * down.time - FLOOR_DIST
+	report.stepped = position.y - start.y
+	return ""
+
+## The part of `rest` that runs along a wall with horizontal normal taken from
+## `normal`. Returns that horizontal normal, or null for a floor or a ceiling.
+func _slide_along(rest: Vector3, normal: Vector3) -> Variant:
+	var flat := Vector3(normal.x, 0.0, normal.z)
+	if flat.length_squared() < 1e-8:
+		return null
+	flat = flat.normalized()
+	var along := rest - flat * rest.dot(flat)
+	along.y = 0.0
+	if along.length_squared() > 1e-10 and along.dot(rest) > 0.0:
+		move(along)
+	return flat
+
+## The normal to judge a surface met from above by. Where the base's rim comes
+## down on the EDGE of a flat top, the sweep reports a normal leaning off the
+## edge, which reads as a slope too steep to stand on though the top is level.
+## There the top's own normal is asked for, just in from the edge. DO NOT judge
+## standing by the sweep's normal alone: a body running down stairs meets an
+## edge like this every few steps and is thrown into a fall.
+func _standing_normal(hit: DfShapeSweeper.Hit) -> Vector3:
+	if hit.normal.y >= walkable_floor_y:
+		return hit.normal
+	var inward := Vector3(-hit.normal.x, 0.0, -hit.normal.z)
+	if inward.length_squared() < 1e-8:
+		return hit.normal
+	var from := hit.point + inward.normalized() * EDGE_INSET
+	from.y += EDGE_INSET
+	var top := sweeper.raycast(from, Vector3(from.x, from.y - 2.0 * EDGE_INSET, from.z))
+	return top.normal if top.hit and top.normal.y >= walkable_floor_y else hit.normal
+
+## Looks for a walkable floor within one step down. With `settle`, the body is
+## then put at its hover height above it.
+func probe_floor(settle: bool) -> bool:
+	var reach := max_step_down_height + FLOOR_DIST
+	var hit := sweep(Vector3(0.0, -reach, 0.0))
+	floor_hit = hit if hit.hit else null
+	if hit.hit:
+		hit.normal = _standing_normal(hit)
+	if not hit.hit or hit.normal.y < walkable_floor_y:
+		on_floor = false
+		floor_distance = reach * hit.time if hit.hit else INF
+		floor_normal = hit.normal if hit.hit else Vector3.UP
+		return false
+	on_floor = true
+	floor_normal = hit.normal
+	floor_distance = reach * hit.time
+	if settle and (floor_distance < FLOOR_DIST_MIN or floor_distance > FLOOR_DIST_MAX):
+		position.y += FLOOR_DIST - floor_distance
+		floor_distance = FLOOR_DIST
+	return true
+
+## One tick in the air. The velocity handed in comes back in the report with
+## what a surface stopped taken out of it. Lands on any walkable floor it meets.
+func fall(velocity: Vector3, dt: float) -> FallReport:
+	var report := FallReport.new()
+	var delta := velocity * dt
+	var i := 0
+	while i < 3 and delta.length_squared() > 1e-12:
+		i += 1
+		var hit := move(delta)
+		if not hit.hit:
+			break
+		report.contact = hit
+		# Meeting a walkable surface IS a landing, whichever way the body is
+		# moving vertically: a jump up a slope comes down on it while still
+		# rising. DO NOT require a downward velocity here: the slope is then a
+		# wall the body slides up in the air, shedding speed until it stops.
+		#
+		# An EDGE counts only when it is the base that met it. The sweep here
+		# is not straight down, so the body's side can meet the lip of a top it
+		# is still below; that is a wall, and calling it a landing leaves the
+		# body flickering between landed and falling against the lip.
+		var under_base := hit.point.y <= feet.y + EDGE_UNDER_BASE
+		if (_standing_normal(hit) if under_base else hit.normal).y >= walkable_floor_y:
+			report.landed = true
+			on_floor = true
+			floor_normal = hit.normal
+			probe_floor(true)
+			report.velocity = velocity
+			return report
+		report.wall = hit.normal
+		var rest := delta * (1.0 - hit.moved)
+		delta = rest - hit.normal * rest.dot(hit.normal)
+		var into := velocity.dot(hit.normal)
+		if into < 0.0:
+			velocity -= hit.normal * into
+	on_floor = false
+	report.velocity = velocity
+	return report
