@@ -75,7 +75,7 @@ func _main() -> void:
 # --- scenarios -----------------------------------------------------------------
 
 func _s_idle() -> void:
-	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
+	await _hub()
 	await _ticks(90)
 	await _snap(Vector3(1.6, 0.4, -2.6))
 	await _snap(Vector3(-2.6, 0.3, 0.8))
@@ -87,7 +87,7 @@ func _s_idle() -> void:
 	await _snap(Vector3(2.4, 0.3, -1.6))
 
 func _s_run() -> void:
-	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
+	await _hub()
 	_input.set_move(0, 1)
 	await _ticks(40)
 	await _snap(Vector3(2.6, 0.2, -0.8))
@@ -95,7 +95,7 @@ func _s_run() -> void:
 	await _snap(Vector3(2.6, 0.2, -0.8))
 
 func _s_sprint() -> void:
-	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
+	await _hub()
 	_input.set_move(0, 1)
 	await _ticks(170)
 	await _snap(Vector3(2.8, 0.2, -0.6))
@@ -103,7 +103,7 @@ func _s_sprint() -> void:
 	await _snap(Vector3(-2.2, 0.6, -2.4))
 
 func _s_slide() -> void:
-	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
+	await _hub()
 	_input.set_move(0, 1)
 	await _ticks(150)
 	_input.press_crouch()
@@ -202,7 +202,7 @@ func _s_duct() -> void:
 ## The player's own eye: the headless copy drawn, the head not, looking down
 ## standing and while sliding (the wings held back).
 func _s_eye() -> void:
-	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
+	await _hub()
 	var eye: Camera3D = _player.get_camera()
 	eye.make_current()
 	_input.look(0.0, 260.0)
@@ -228,6 +228,12 @@ func _place(feet: Vector3, yaw: float) -> void:
 	_arena.teleport_player(Transform3D(Basis(Vector3.UP, yaw), feet))
 	_start = feet
 	await _ticks(3)
+
+## The hub, with no course in the world: open floor ahead of the start.
+func _hub() -> void:
+	_arena.select_courses(PackedStringArray())
+	await _ticks(3)
+	await _place(Vector3(0.0, 0.0, -8.0), 0.0)
 
 func _station(index: int) -> void:
 	# Only the selected course is in the world.
