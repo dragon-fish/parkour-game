@@ -123,6 +123,47 @@ func test_a_jump_into_the_swing_carries_over_a_gap_on_a_timed_release() -> void:
 	assert_lt(c.footing.z, -16.0)
 	assert_almost_eq(c.footing.y, 4.0, 0.005)
 
+func test_a_zipline_accelerates_through_a_bend_and_releases_along_the_last_segment() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "zipline", points = [Vector3(0, 10, 0), Vector3(0, 8, -5), Vector3(3, 5, -18)]}])
+	w.place(Vector3(0, 8, 0))
+	w.input.set_move(0, 1)
+	_until(MoveNames.ZIPLINE)
+	w.step(30)
+	var speed := c.velocity.length()
+	var start_heading := c.moves.look_limits.yaw_centre
+	w.input.look(3000, 3000)
+	w.step(1)
+	assert_almost_eq(c.pitch, c.moves.look_limits.pitch_min, 0.005)
+	assert_almost_eq(absf(c.yaw - start_heading), c.moves.look_limits.yaw_half_span, 0.005)
+	w.step(50)
+	assert_gt(absf(c.moves.look_limits.yaw_centre - start_heading), 0.005)
+	_until(MoveNames.FALLING)
+	assert_gt(c.velocity.length(), speed)
+	assert_gt(c.velocity.x, 0.0)
+	assert_lt(c.velocity.y, 0.0)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.FALLING)
+
+func test_releasing_a_cable_inside_its_reach_cannot_reattach_until_a_fresh_attempt() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "zipline", points = [Vector3(0, 10, 0), Vector3(0, 8, -10)]}])
+	w.place(Vector3(0, 8, 0))
+	w.input.set_move(0, 1)
+	_until(MoveNames.ZIPLINE)
+	w.step(12)
+	w.input.press_crouch()
+	w.step(1)
+	w.input.release_crouch()
+	w.step(2)
+	assert_eq(c.moves.current_name, MoveNames.FALLING)
+	w.place(Vector3(0, 8, 0))
+	lines.reset()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.ZIPLINE)
+
 func test_ledge_view_switch_turns_in_place_and_keeps_held_travel_then_reads_strafe_in_the_new_facing() -> void:
 	_fresh()
 	var c := w.character
@@ -179,6 +220,23 @@ func test_a_ladder_ignores_a_forward_jump_releases_along_the_turned_view_and_nar
 	assert_lt(c.velocity.x, 0.0)
 	assert_gt(c.velocity.y, 0.0)
 	assert_almost_eq(c.velocity.z, 0.0, 0.005)
+
+func test_balance_and_zipline_discard_jump_without_arming_one_on_the_next_move() -> void:
+	for kind in ["balance", "zipline"]:
+		_fresh()
+		var c := w.character
+		var zip: bool = kind == "zipline"
+		var y := 7.0 if zip else 0.0
+		_install([{kind = kind, points = [Vector3(0, y, 0), Vector3(0, y - (2.0 if zip else 0.0), -12)]}])
+		w.place(Vector3(0, 5.0 if zip else 0.0, -1))
+		w.input.set_move(0, 1)
+		var move_name := MoveNames.ZIPLINE if zip else MoveNames.BALANCE
+		_until(move_name)
+		w.step(10)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, move_name)
+		assert_false(c.consume_buffered_jump())
 
 func test_ledge_release_checks_the_swept_body_and_pushes_horizontally_away_from_the_wall_in_either_view() -> void:
 	_fresh()
@@ -360,3 +418,27 @@ func test_turn_waits_for_the_bottom_holds_the_grip_and_ignores_look_and_jump_unt
 
 ## dfgk also catches the cable out of a DodgeJump from either side; those two
 ## cases run once DodgeJump is registered.
+func test_a_cable_admits_a_vertical_jump_and_dodge_from_the_middle_by_facing_not_approach_velocity() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "zipline", points = [Vector3(0, 6, 8), Vector3(0, 3, 0), Vector3(0, 1, -8)]}])
+	var cases: Array = [[0.0, 0.0]]
+	if c.moves.has(MoveNames.DODGE_JUMP):
+		cases.append_array([[-1.4, 1.0], [1.4, -1.0]])
+	for case: Array in cases:
+		var strafe: float = case[1]
+		w.place(Vector3(case[0], 0, 0))
+		lines.reset()
+		w.input.set_move(strafe, 0)
+		w.input.press_jump()
+		w.step(1)
+		w.input.release_jump()
+		assert_eq(c.moves.current_name, MoveNames.DODGE_JUMP if strafe != 0.0 else MoveNames.JUMP)
+		_until(MoveNames.ZIPLINE)
+		assert_lt(absf((c.moves.pose.anchor as Vector3).z), 1.0)
+	w.place(Vector3(0, 1, 0), PI)
+	lines.reset()
+	w.input.set_move(0, -1)
+	c.velocity.z = -5.0
+	w.step(1)
+	assert_ne(c.moves.current_name, MoveNames.ZIPLINE)
