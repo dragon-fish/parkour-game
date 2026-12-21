@@ -1,0 +1,13 @@
+{"scenarios": [
+  {"name": "dodge_jump_left", "start": {"feet": [0, 0, 0], "yaw": 0},
+   "steps": [{"ticks": 120, "move": [0, 1]}, {"ticks": 1, "move": [-1, 1], "jump": "press"}, {"ticks": 30, "jump": "release", "look": [-4, 0]}, {"ticks": 90}]},
+  {"name": "dodge_jump_right", "start": {"feet": [0, 0, 0], "yaw": 0},
+   "steps": [{"ticks": 90, "move": [1, 1]}, {"ticks": 1, "jump": "press"}, {"ticks": 60, "jump": "release", "move": [0, 0]},
+             {"ticks": 1, "move": [1, 0], "jump": "press"}, {"ticks": 90, "jump": "release"}]},
+  {"name": "spring_board_tiers", "start": {"feet": [0, 0, 5], "yaw": 0},
+   "boxes": [{"centre": [0, 0.32, -3.5], "size": [4, 0.64, 1]}, {"centre": [0, 0.62, -5], "size": [4, 1.24, 2]}],
+   "steps": [{"ticks": 2}, {"ticks": 80, "move": [0, 1]}, {"ticks": 1, "jump": "press"}, {"ticks": 150, "jump": "release"}]},
+  {"name": "spring_board_standstill_look", "start": {"feet": [0, 0, -1.8], "yaw": 0},
+   "boxes": [{"centre": [0, 0.32, -3.5], "size": [4, 0.64, 1]}, {"centre": [0, 0.62, -5], "size": [4, 1.24, 2]}],
+   "steps": [{"ticks": 2}, {"ticks": 12, "jump": "press"}, {"ticks": 1, "jump": "release", "look": [500, 0]}, {"ticks": 150}]}
+]}

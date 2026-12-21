@@ -1,8 +1,8 @@
 class_name DfSpeedVaultMoveConfig
 extends DfMoveConfig
 
-# dfgk speed-vault-move.ts SpeedVaultMoveConfig and its vault tables. The move
-# itself is a later task.
+# dfgk speed-vault-move.ts SpeedVaultMoveConfig and its vault tables, read by
+# DfSpeedVaultMove.
 #
 # A ROW of a vault table (the original's TdMove_SpeedVault.VaultTypes, PKG's
 # SpeedVaultConfig.variants). The first row whose bounds all admit the approach

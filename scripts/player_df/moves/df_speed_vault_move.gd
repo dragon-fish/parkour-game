@@ -1,0 +1,221 @@
+class_name DfSpeedVaultMove
+extends DfScriptedMove
+
+# dfgk speed-vault-move.ts (PKG speed_vault_move.gd): over or onto a
+# waist-to-chest obstacle out of the air. Offered the body by an airborne move
+# that looks for vaults; Walking never asks.
+#
+# It commits up to a row's max_distance_time BEFORE contact, and the body is
+# not moved by the vault until it touches the face: until then it flies on its
+# own momentum. On contact one path carries it from where it actually is to
+# where it lands. DO NOT begin the path at the commit: at a sprint that drags
+# the body a metre through open air to the obstacle.
+#
+# The table rows and the choice between them are DfSpeedVaultMoveConfig's.
+
+## What offer() decided, kept for enter(): {hit: DfVaultQuery.VaultHit,
+## variant: Dictionary}, or null.
+var _plan: Variant = null
+## The table row this vault is running, or "" when it found none.
+var _row := ""
+## The body ends ON the obstacle rather than past it.
+var _lands_on_top := false
+var _aborted := false
+var _touched := false
+var _face_point := Vector3.ZERO
+## Where the face meets the top, and the face's normal back at the body: the
+## ledge a hand is planted on.
+var _lip := Vector3.ZERO
+var _face_normal := Vector3.ZERO
+var _landing := Vector3.ZERO
+var _exit_direction := Vector3.ZERO
+var _exit_speed := 0.0
+var _path_time := 0.0
+var _apex_y := 0.0
+var _control_bias := 0.0
+
+func _init(p_character) -> void:
+	super(p_character)
+	name = MoveNames.SPEED_VAULT
+	group = HANDS
+	enters_grounded = false
+	cfg = character.config.move(DfSpeedVaultMoveConfig)
+
+## "step" for a row that is a leg up, "onto" for one the hands carry the body up
+## onto the obstacle, "over" for one that carries it clean past. Onto and over
+## are DIFFERENT bodies: a hand planted on a rail the legs swing past has
+## nothing under it when the body is climbing to a higher floor.
+func pose() -> DfMovePose:
+	var step := _row.contains("step_up")
+	var out := DfMovePose.of("step" if step else ("onto" if _lands_on_top else "over"), 0, _path_time)
+	out.ledge = {lip = _lip, face_normal = _face_normal}
+	return out
+
+## The table row this vault is running, or "" when it found none. For a move
+## built on this one.
+var variant_name: String:
+	get:
+		return _row
+
+## The horizontal speed this vault leaves with, m/s. For a move built on this one.
+var leaving_speed: float:
+	get:
+		return _exit_speed
+
+func offer(_from: DfMove) -> bool:
+	var refusal := _detect()
+	return true if refusal == "" else refuse(refusal)
+
+## Runs the vault's detection and keeps the plan; "" when it would vault, else
+## why not.
+func _detect() -> String:
+	var c = character
+	var vault: DfSpeedVaultMoveConfig = cfg
+	_plan = null
+	var falling: bool = c.velocity.y < 0.0
+	var limits := DfVaultQuery.Limits.new()
+	limits.reach = vault.vault_reach
+	limits.max_edge_above_feet = vault.max_edge_above_feet
+	limits.table_ceiling = vault.table_ceiling()
+	limits.surface_origin_height = vault.surface_origin_height
+	limits.over_probe_distance = vault.over_probe_distance
+	limits.fall_drop = -c.velocity.y * c.tick_seconds if falling else 0.0
+	var hit := DfVaultQuery.query(c.probes, limits)
+	if hit == null:
+		return "nothing to vault"
+	if c.recent_wall_refuses_climb_onto(hit.top):
+		return "behind the wall just left"
+	var speed: float = c.horizontal_speed
+	if falling:
+		var refusal := _met_in_the_air(hit, speed)
+		if refusal != "":
+			return refusal
+	var variant := vault.pick_variant(hit.height, hit.over, c.velocity.y, speed)
+	if variant.is_empty():
+		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
+	# Every vault carries the body through the space over the top, landing there
+	# or beyond: a slab over the top is no vault at all.
+	if not c.fits_standing_at(hit.top):
+		return "no room over the top"
+	# Committed ahead of contact by time, or already touching on the way up (a
+	# climb topping out has no speed to divide by). DO NOT drop the rise: a body
+	# merely resting against a face would vault from a standstill, end where it
+	# began, fall, and vault again every few ticks.
+	var closing := speed > 0.01 and hit.distance / speed <= float(variant.max_distance_time)
+	var rising_contact: bool = c.velocity.y > 0.0 and touching(hit.face_point)
+	if not closing and not rising_contact:
+		return "%.2f m short" % (hit.distance - contact_reach())
+	_plan = {hit = hit, variant = variant}
+	return ""
+
+## "" when a falling body will meet this face with its side, below the top and
+## still in the air: the edge it would otherwise bounce off, which is what the
+## rescue row is for. Else why not, from where the body is predicted to be when
+## its side reaches the face.
+##
+## DO NOT rescue a body that comes down on the top by itself, nor one that lands
+## short on a floor the top is within a step of: the first is a landing at full
+## speed and the second the body layer's step-up, and either is better than a
+## row that caps the speed at 3 m/s.
+func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
+	var c = character
+	# PKG _vault_speed_z: a rescue, not a second way to play. A fall about to
+	# hurt is not one to rescue, and the player has to be pushing INTO the
+	# obstacle: falling past a ledge without asking for it is a fall. DO NOT
+	# drop the push: the query looks along the facing, so a body backing off a
+	# ledge faces the face it just left and vaults back up onto it.
+	if c.fall.fall_height >= c.config.landing.hard_height:
+		return "falling too far to rescue"
+	if c.wish_direction().dot(c.forward) <= 0.0:
+		return "not pushing into it"
+	if speed <= 0.01:
+		return "falling with no speed toward it"
+	var t := maxf(hit.distance - c.body.shape_half_width, 0.0) / speed
+	var feet_at_contact: float = c.footing.y + c.velocity.y * t - 0.5 * c.effective_gravity * t * t
+	var vault: DfSpeedVaultMoveConfig = cfg
+	if feet_at_contact >= hit.top.y - vault.edge_catch:
+		return "comes down on top of it"
+	var floor_before: Variant = hit.floor_before
+	if floor_before != null and floor_before.y >= feet_at_contact and hit.top.y - floor_before.y <= c.body.max_step_height:
+		return "lands short of it, a step below the top"
+	return ""
+
+func enter(_from: StringName, _payload: Variant = null) -> void:
+	var c = character
+	var vault: DfSpeedVaultMoveConfig = cfg
+	_aborted = false
+	_touched = false
+	_row = ""
+	# Entered by name rather than through an offer: detect afresh.
+	if _plan == null and _detect() != "":
+		_aborted = true
+		return
+	var hit: DfVaultQuery.VaultHit = _plan.hit
+	var variant: Dictionary = _plan.variant
+	_plan = null
+	_row = variant.name
+	_lands_on_top = variant.onto
+
+	# The body keeps its standing height throughout. DO NOT shorten it for the
+	# tuck: the path runs with collision off and ends where a standing body was
+	# checked to fit, so the short body bought nothing and took the eye down and
+	# up again with it.
+
+	var horizontal := Vector3(c.velocity.x, 0.0, c.velocity.z)
+	var speed := horizontal.length()
+	# The sweet spot pays: it gives back speed lost since the body was last at
+	# its limit, never speed beyond it. The high rows are held down.
+	var limit: float = c.config.speed.ground_speed * vault.speed_modifier
+	var clamp_max: float = limit if variant.clamp_speed_max == null else float(variant.clamp_speed_max)
+	var top_speed := minf(clamp_max, limit)
+	_exit_speed = minf(maxf(speed + float(variant.speed_addition), float(variant.clamp_speed_min)), top_speed)
+	_exit_direction = horizontal * (1.0 / speed) if speed > 0.01 else c.forward
+
+	# An over lands on the far side, not on the obstacle: its path never gets on
+	# top. With no floor within reach beyond, it is let go past the far face at
+	# the top's height, and falls.
+	if not hit.over:
+		_landing = hit.top + _exit_direction * vault.exit_forward
+	elif hit.far_point != null:
+		_landing = (hit.far_point as Vector3) + _exit_direction * vault.exit_forward
+	else:
+		_landing = hit.top + _exit_direction * (vault.over_probe_distance + vault.exit_forward)
+
+	var by_travel: float = (c.footing as Vector3).distance_to(_landing) / maxf(speed, 0.5)
+	var duration := float(variant.duration)
+	_path_time = minf(maxf(by_travel, duration * vault.duration_floor_pct), duration)
+	_apex_y = hit.top.y + (vault.over_apex_above_top if hit.over else vault.onto_apex_above_top)
+	_control_bias = vault.over_control_bias if hit.over else vault.onto_control_bias
+	_face_point = hit.face_point
+	_lip = Vector3(hit.face_point.x, hit.top.y, hit.face_point.z)
+	_face_normal = Vector3(hit.face_normal.x, 0.0, hit.face_normal.z).normalized()
+	c.telemetry.log_event("vault %s, %.2f m %s" % [variant.name, hit.height, "over" if hit.over else "onto"])
+
+func tick(dt: float) -> StringName:
+	var c = character
+	var vault: DfSpeedVaultMoveConfig = cfg
+	if _aborted:
+		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
+
+	if not _touched:
+		if not touching(_face_point):
+			# The contact the commit predicted never came: jumped short, or the
+			# obstacle was elsewhere. Hand back rather than wait in the air.
+			if c.moves.time >= vault.approach_timeout:
+				return MoveNames.WALKING if c.grounded else MoveNames.FALLING
+			carry_ballistically(dt)
+			return &""
+		# From where the body actually is at contact.
+		_touched = true
+		begin(c.footing, _landing, _path_time, {apex_y = _apex_y, control_bias = _control_bias, ease = vault.path_ease})
+
+	if not advance(dt):
+		return &""
+	c.velocity = _exit_direction * _exit_speed
+	# Not declared grounded here: past a thin obstacle the end may be over open
+	# air. The floor is asked for, not assumed.
+	return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
+
+func exit(to_name: StringName) -> void:
+	super.exit(to_name)
+	_plan = null

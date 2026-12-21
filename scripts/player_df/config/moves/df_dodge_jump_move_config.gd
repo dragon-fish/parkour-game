@@ -1,7 +1,7 @@
 class_name DfDodgeJumpMoveConfig
 extends DfMoveConfig
 
-# dfgk dodge-jump-move.ts DodgeJumpMoveConfig. The move itself is a later task.
+# dfgk dodge-jump-move.ts DodgeJumpMoveConfig, read by DfDodgeJumpMove.
 # The affordance flags stay false: a dodge reaches for nothing. DO NOT set
 # check_for_grab etc. to make it "feel like a jump".
 

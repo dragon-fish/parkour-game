@@ -1,8 +1,8 @@
 class_name DfSpringBoardMoveConfig
 extends DfMoveConfig
 
-# dfgk spring-board-move.ts SpringBoardMoveConfig. The move itself is a later
-# task; DfSpringBoardQuery already reads these.
+# dfgk spring-board-move.ts SpringBoardMoveConfig, read by DfSpringBoardMove and
+# DfSpringBoardQuery.
 
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["plant_1_height", "plant_2_min_height", "plant_2_max_height",
