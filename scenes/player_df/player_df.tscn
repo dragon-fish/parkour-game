@@ -1,0 +1,30 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/player_df/player_df.gd" id="1_df"]
+[ext_resource type="Script" path="res://scripts/camera/screen_effects.gd" id="2_fx"]
+[ext_resource type="Script" path="res://scripts/ui/toast.gd" id="3_toast"]
+[ext_resource type="Script" path="res://scripts/ui/subtitle.gd" id="4_sub"]
+
+[sub_resource type="CylinderShape3D" id="CylinderShape3D_body"]
+height = 1.8
+radius = 0.4
+
+[node name="Player" type="CharacterBody3D"]
+collision_layer = 3
+script = ExtResource("1_df")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+shape = SubResource("CylinderShape3D_body")
+
+[node name="View" type="Node3D" parent="."]
+
+[node name="Camera3D" type="Camera3D" parent="View"]
+
+[node name="ScreenEffects" type="CanvasLayer" parent="."]
+script = ExtResource("2_fx")
+
+[node name="Subtitle" type="CanvasLayer" parent="."]
+script = ExtResource("4_sub")
+
+[node name="Toast" type="CanvasLayer" parent="."]
+script = ExtResource("3_toast")
