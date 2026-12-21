@@ -1,0 +1,444 @@
+extends ParkourTest
+
+# dfgk packages/parkour/test/lines.test.ts: the lines mod's moves on the fixture
+# world, installed as the mod installs them (DfLines.install).
+
+var w: DfWorld
+
+func before_each() -> void:
+	w = null
+
+func _fresh() -> DfWorld:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder")
+	return w
+
+func _install(records: Array) -> DfLines:
+	return DfLines.install(w.character, records)
+
+func _until(move: StringName) -> void:
+	var i := 0
+	while i < 720 and w.character.moves.current_name != move:
+		w.step(1)
+		i += 1
+	assert_eq(w.character.moves.current_name, move)
+
+func test_arc_length_and_closest_offset_agree_on_a_bent_line_with_unequal_segments() -> void:
+	var p := DfLinePath.new({kind = "zipline", points = [Vector3(0, 5, 0), Vector3(0, 5, -2), Vector3(3, 1, -2)]})
+	var closest := p.nearest(Vector3(1.5, 3, -4))
+	assert_almost_eq(closest, 4.5, 1e-4)
+	assert_almost_eq(p.at(closest).position.distance_to(Vector3(1.5, 3, -2)), 0.0, 1e-4)
+
+func test_a_ladder_only_catches_from_the_front_descends_and_steps_out_onto_the_deck() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 5, -4)]}])
+	w.place(Vector3(0, 0, -4.5))
+	w.input.set_move(0, 1)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.WALKING)
+	w.box(Vector3(0, 2.5, -7), Vector3(5, 5, 6))
+	w.place()
+	_until(MoveNames.LADDER)
+	w.step(40)
+	w.input.set_move(0, -1)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 0.0, 0.005)
+	w.place(Vector3(0, 0, -3.55))
+	lines.reset()
+	w.input.set_move(0, 1)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.LADDER)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 5.0, 0.005)
+	assert_lt(c.footing.z, -4.0)
+
+func test_falling_off_a_beam_clears_the_physical_deck_correcting_the_lean_reaches_the_far_side() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
+	w.box(Vector3(0, 2, -12), Vector3(5, 4, 4))
+	var lines := _install([{kind = "balance", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)]}])
+	w.place(Vector3(0, 4, -1))
+	_until(MoveNames.BALANCE)
+	_until(MoveNames.FALLING)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 0.0, 0.005)
+	w.place(Vector3(0, 4, -1))
+	lines.reset()
+	_until(MoveNames.BALANCE)
+	var previous := 0.0
+	var i := 0
+	while i < 600 and c.moves.current_name == MoveNames.BALANCE:
+		var lean: float = c.moves.pose.lean
+		var rate := (lean - previous) * 60.0
+		w.input.set_move(-4.0 * lean - 2.0 * rate, 1)
+		previous = lean
+		w.step(1)
+		i += 1
+	assert_eq(c.moves.current_name, MoveNames.WALKING)
+	assert_almost_eq(c.footing.z, -10.0, 0.005)
+
+func test_a_ledge_lets_the_runner_shuffle_in_both_directions_then_drop_without_reattaching() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(0, 2, -5), Vector3(1, 4, 10))
+	_install([{kind = "ledge", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)], front = Vector3(1, 0, 0)}])
+	w.place(Vector3(0, 4, -5))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	w.step(30)
+	var forward := c.footing.z
+	assert_lt(forward, -5.0)
+	w.input.set_move(0, -1)
+	w.step(10)
+	assert_gt(c.footing.z, forward)
+	w.input.press_crouch()
+	w.step(1)
+	w.input.release_crouch()
+	_until(MoveNames.FALLING)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 0.0, 0.005)
+
+func test_a_jump_into_the_swing_carries_over_a_gap_on_a_timed_release() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(0, 2, -4), Vector3(6, 4, 12))
+	w.box(Vector3(0, 2, -20), Vector3(6, 4, 8))
+	_install([{kind = "swing", points = [Vector3(-1, 7, -12.2), Vector3(1, 7, -12.2)]}])
+	w.place(Vector3(0, 4, 0))
+	w.input.set_move(0, 1)
+	var i := 0
+	while i < 180 and c.footing.z > -9.0:
+		w.step(1)
+		i += 1
+	w.input.press_jump()
+	_until(MoveNames.SWING)
+	w.input.release_jump()
+	w.step(19)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	_until(MoveNames.WALKING)
+	assert_lt(c.footing.z, -16.0)
+	assert_almost_eq(c.footing.y, 4.0, 0.005)
+
+func test_a_zipline_accelerates_through_a_bend_and_releases_along_the_last_segment() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "zipline", points = [Vector3(0, 10, 0), Vector3(0, 8, -5), Vector3(3, 5, -18)]}])
+	w.place(Vector3(0, 8, 0))
+	w.input.set_move(0, 1)
+	_until(MoveNames.ZIPLINE)
+	w.step(30)
+	var speed := c.velocity.length()
+	var start_heading := c.moves.look_limits.yaw_centre
+	w.input.look(3000, 3000)
+	w.step(1)
+	assert_almost_eq(c.pitch, c.moves.look_limits.pitch_min, 0.005)
+	assert_almost_eq(absf(c.yaw - start_heading), c.moves.look_limits.yaw_half_span, 0.005)
+	w.step(50)
+	assert_gt(absf(c.moves.look_limits.yaw_centre - start_heading), 0.005)
+	_until(MoveNames.FALLING)
+	assert_gt(c.velocity.length(), speed)
+	assert_gt(c.velocity.x, 0.0)
+	assert_lt(c.velocity.y, 0.0)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.FALLING)
+
+func test_releasing_a_cable_inside_its_reach_cannot_reattach_until_a_fresh_attempt() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "zipline", points = [Vector3(0, 10, 0), Vector3(0, 8, -10)]}])
+	w.place(Vector3(0, 8, 0))
+	w.input.set_move(0, 1)
+	_until(MoveNames.ZIPLINE)
+	w.step(12)
+	w.input.press_crouch()
+	w.step(1)
+	w.input.release_crouch()
+	w.step(2)
+	assert_eq(c.moves.current_name, MoveNames.FALLING)
+	w.place(Vector3(0, 8, 0))
+	lines.reset()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.ZIPLINE)
+
+func test_ledge_view_switch_turns_in_place_and_keeps_held_travel_then_reads_strafe_in_the_new_facing() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ledge", points = [Vector3(0, 0, 0), Vector3(0, 0, -20)], front = Vector3(1, 0, 0)}])
+	w.place(Vector3(0, 0, -5))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	w.step(40)
+	assert_eq(c.moves.pose.variant, "outward")
+	var eye := c.moves.look_limits
+	assert_lte(absf(c.yaw - eye.yaw_centre), eye.yaw_half_span + 1e-5)
+	var before := c.footing.z
+	c.view_from_outside = true
+	w.step(12)
+	assert_eq(c.moves.pose.variant, "turn")
+	assert_almost_eq(c.footing.z, before, 0.005)
+	w.step(35)
+	assert_eq(c.moves.pose.variant, "inward")
+	assert_gt(c.moves.look_limits.yaw_half_span, eye.yaw_half_span)
+	assert_lt(c.footing.z, before)
+	w.input.set_move(0, 0)
+	w.step(2)
+	var at_rest := c.footing.z
+	assert_lt(float(c.moves.pose.head.yaw), 0.0)
+	w.input.set_move(1, 0)
+	w.step(5)
+	assert_lt(c.footing.z, at_rest)
+	c.view_from_outside = false
+	w.step(45)
+	assert_gt(c.footing.z, at_rest)
+	assert_null(c.moves.pose.head)
+
+func test_a_ladder_ignores_a_forward_jump_releases_along_the_turned_view_and_narrows_the_fan_while_moving() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 0, -0.45), Vector3(0, 9, -0.45)]}])
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.step(50)
+	var climbing := c.moves.look_limits.yaw_half_span
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.LADDER)
+	w.input.release_jump()
+	w.input.set_move(0, 0)
+	w.step(1)
+	assert_gt(c.moves.look_limits.yaw_half_span, climbing)
+	w.input.look(-PI / 2.0 / w.config.view.mouse_sensitivity, 0)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.LADDER)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.FALLING)
+	assert_lt(c.velocity.x, 0.0)
+	assert_gt(c.velocity.y, 0.0)
+	assert_almost_eq(c.velocity.z, 0.0, 0.005)
+
+func test_balance_and_zipline_discard_jump_without_arming_one_on_the_next_move() -> void:
+	for kind in ["balance", "zipline"]:
+		_fresh()
+		var c := w.character
+		var zip: bool = kind == "zipline"
+		var y := 7.0 if zip else 0.0
+		_install([{kind = kind, points = [Vector3(0, y, 0), Vector3(0, y - (2.0 if zip else 0.0), -12)]}])
+		w.place(Vector3(0, 5.0 if zip else 0.0, -1))
+		w.input.set_move(0, 1)
+		var move_name := MoveNames.ZIPLINE if zip else MoveNames.BALANCE
+		_until(move_name)
+		w.step(10)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, move_name)
+		assert_false(c.consume_buffered_jump())
+
+func test_ledge_release_checks_the_swept_body_and_pushes_horizontally_away_from_the_wall_in_either_view() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "ledge", points = [Vector3(0, 4, 0), Vector3(0, 4, -12)], front = Vector3(1, 0, 0)}])
+	w.box(Vector3(0, 2, -6), Vector3(0.32, 4, 12))
+	# Only the middle of the sweep intersects this post. The end position is clear.
+	w.box(Vector3(0.5, 5, -3), Vector3(0.1, 2, 1))
+	for outside in [false, true]:
+		c.view_from_outside = outside
+		w.place(Vector3(0, 4, -3))
+		lines.reset()
+		_until(MoveNames.LEDGE_WALK)
+		w.input.press_jump()
+		w.step(25)
+		assert_eq(c.moves.current_name, MoveNames.LEDGE_WALK)
+		assert_almost_eq(c.footing.x, 0.0, 0.005)
+		w.input.release_jump()
+		w.place(Vector3(0, 4, -8))
+		lines.reset()
+		_until(MoveNames.LEDGE_WALK)
+		w.input.press_jump()
+		_until(MoveNames.FALLING)
+		assert_almost_eq(c.velocity.y, 0.0, 0.005)
+		assert_gt(c.footing.x, 0.9)
+		w.input.release_jump()
+
+func test_a_slot_retains_blocking_and_refuses_to_expand_at_an_obstructed_exit_then_lets_the_runner_back_out() -> void:
+	_fresh()
+	var c := w.character
+	var radius := c.body.shape_half_width
+	_install([{kind = "ledge", narrowSpace = true, points = [Vector3(0, 0, 0), Vector3(0, 0, -4)], front = Vector3(1, 0, 0)}])
+	for side in [-1.0, 1.0]:
+		w.box(Vector3(side * 0.8, 1, -3), Vector3(1, 2, 4))
+	w.place(Vector3(0, 0, 1))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	assert_lt(c.body.shape_half_width, 0.3)
+	w.step(120)
+	w.input.press_jump()
+	w.input.press_crouch()
+	w.step(180)
+	assert_eq(c.moves.current_name, MoveNames.LEDGE_WALK)
+	assert_almost_eq(c.footing.z, -4.0, 0.005)
+	w.input.release_jump()
+	w.input.release_crouch()
+	w.input.set_move(0, -1)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.z, 0.0, 0.005)
+	assert_eq(c.body.shape_half_width, radius)
+
+func test_a_solid_obstruction_across_a_narrow_line_stops_travel_without_ejecting_the_runner() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ledge", narrowSpace = true, points = [Vector3(0, 0, 0), Vector3(0, 0, -5)], front = Vector3(1, 0, 0)}])
+	w.box(Vector3(0, 1, -2), Vector3(1, 2, 0.2))
+	w.place(Vector3(0, 0, 1))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	w.step(240)
+	assert_eq(c.moves.current_name, MoveNames.LEDGE_WALK)
+	assert_gt(c.footing.z, -1.9)
+	w.input.set_move(0, -1)
+	_until(MoveNames.WALKING)
+	assert_eq(c.body.shape_half_width, w.config.body.half_width)
+
+## A launch from the bar `side` (1: approached from +Z) after `frames` ticks with
+## the mouse moved `look` pixels; the velocity it left with.
+func _swing_launch(lines: DfLines, side: float, frames: int, look: float) -> Vector3:
+	var c := w.character
+	w.place(Vector3(0, 5, side * 0.7), 0.0 if side == 1.0 else PI)
+	lines.reset()
+	w.input.release_jump()
+	w.input.set_move(0, 1)
+	c.velocity = Vector3(0, 0, -side * 6.0)
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.SWING)
+	w.input.look(look, -look)
+	w.step(frames)
+	var limits := c.moves.look_limits
+	assert_lte(absf(c.yaw - (0.0 if side == 1.0 else PI)), limits.yaw_half_span + 1e-5)
+	assert_lte(c.pitch, limits.pitch_max)
+	var angle: float = c.moves.pose.swing_angle
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_gt(-side * c.velocity.z, 0.0)
+	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), angle, 0.005)
+	return c.velocity
+
+func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_on_the_arc_independent_of_aim() -> void:
+	_fresh()
+	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	var early := _swing_launch(lines, 1.0, 20, 0.0)
+	var turned := _swing_launch(lines, 1.0, 20, 3000.0)
+	assert_almost_eq(early.distance_to(turned), 0.0, 0.005)
+	var reverse := _swing_launch(lines, -1.0, 20, 3000.0)
+	assert_almost_eq(reverse.z, -early.z, 0.005)
+	var late := _swing_launch(lines, 1.0, 30, 0.0)
+	assert_gt(late.y, early.y)
+	assert_lt(absf(late.z), absf(early.z))
+
+func test_a_swing_ignores_a_passing_runner_a_retreat_and_a_backwards_approach() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	for case: Array in [[0.0, 5.0, 0.0], [0.0, 0.0, 5.0], [PI, 0.0, -5.0]]:
+		w.place(Vector3(0, 5, 0.6), case[0])
+		c.velocity = Vector3(case[1], 0, case[2])
+		w.step(1)
+		assert_ne(c.moves.current_name, MoveNames.SWING)
+
+func _phase_launch(lines: DfLines, returning: bool) -> Variant:
+	var c := w.character
+	w.place(Vector3(0, 5, 0.7))
+	lines.reset()
+	w.input.release_jump()
+	w.input.set_move(0, 1)
+	c.velocity.z = -6.0
+	_until(MoveNames.SWING)
+	var previous := 0.0
+	for i in 140:
+		w.step(1)
+		var angle: float = c.moves.pose.swing_angle
+		if (previous > 0.9 and angle <= 0.9) if returning else (previous < 0.9 and angle >= 0.9):
+			w.input.press_jump()
+			w.step(1)
+			assert_eq(c.moves.current_name, MoveNames.JUMP)
+			assert_lt(c.velocity.z, 0.0)
+			return c.velocity
+		previous = angle
+	fail_test("bar never reached the requested swing phase")
+	return null
+
+func test_the_same_forward_swing_angle_launches_forward_on_the_outward_and_return_passes() -> void:
+	_fresh()
+	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	var outward: Variant = _phase_launch(lines, false)
+	var back: Variant = _phase_launch(lines, true)
+	if outward == null or back == null:
+		return
+	assert_lt((outward as Vector3).distance_to(back), 0.4)
+
+func test_turn_waits_for_the_bottom_holds_the_grip_and_ignores_look_and_jump_until_the_reversal_is_complete() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
+	w.place(Vector3(0, 5, 0.7))
+	w.input.set_move(0, 1)
+	c.velocity.z = -6.0
+	_until(MoveNames.SWING)
+	w.step(26)
+	w.input.press_turn()
+	w.step(1)
+	assert_true(is_nan(c.moves.pose.swing_turn))
+	var i := 0
+	while i < 100 and is_nan(c.moves.pose.swing_turn):
+		w.step(1)
+		i += 1
+	assert_false(is_nan(c.moves.pose.swing_turn))
+	var at := c.footing
+	assert_almost_eq(at.z, 0.0, 0.005)
+	i = 0
+	while i < 100 and not is_nan(c.moves.pose.swing_turn):
+		w.input.look(300, 300)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.SWING)
+		assert_almost_eq(c.pitch, 0.0, 0.005)
+		assert_almost_eq(c.footing.distance_to(at), 0.0, 0.005)
+		i += 1
+	assert_almost_eq(c.forward.z, 1.0, 0.005)
+	w.input.release_jump()
+	w.step(40)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_gt(c.velocity.z, 0.0)
+
+## dfgk also catches the cable out of a DodgeJump from either side; those two
+## cases run once DodgeJump is registered.
+func test_a_cable_admits_a_vertical_jump_and_dodge_from_the_middle_by_facing_not_approach_velocity() -> void:
+	_fresh()
+	var c := w.character
+	var lines := _install([{kind = "zipline", points = [Vector3(0, 6, 8), Vector3(0, 3, 0), Vector3(0, 1, -8)]}])
+	var cases: Array = [[0.0, 0.0]]
+	if c.moves.has(MoveNames.DODGE_JUMP):
+		cases.append_array([[-1.4, 1.0], [1.4, -1.0]])
+	for case: Array in cases:
+		var strafe: float = case[1]
+		w.place(Vector3(case[0], 0, 0))
+		lines.reset()
+		w.input.set_move(strafe, 0)
+		w.input.press_jump()
+		w.step(1)
+		w.input.release_jump()
+		assert_eq(c.moves.current_name, MoveNames.DODGE_JUMP if strafe != 0.0 else MoveNames.JUMP)
+		_until(MoveNames.ZIPLINE)
+		assert_lt(absf((c.moves.pose.anchor as Vector3).z), 1.0)
+	w.place(Vector3(0, 1, 0), PI)
+	lines.reset()
+	w.input.set_move(0, -1)
+	c.velocity.z = -5.0
+	w.step(1)
+	assert_ne(c.moves.current_name, MoveNames.ZIPLINE)

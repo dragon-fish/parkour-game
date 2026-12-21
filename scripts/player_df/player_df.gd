@@ -87,6 +87,12 @@ var _death_announced := false
 var _third_person := false
 var _shape := CylinderShape3D.new()
 var _synced_position := Vector3.INF
+## The lines mod, once setup_for_level() has installed it.
+var lines: DfLines = null
+## What DfLines reads: refilled in place by refresh_level_lines().
+var _level_lines: Array = []
+## ME InterestLine node -> the record made from it (DfLevelLines.read()).
+var _line_records := {}
 
 func _ready() -> void:
 	add_to_group(PlayerContract.GROUP)
@@ -117,7 +123,23 @@ func setup_for_level(_me_config: Resource) -> void:
 	_keyboard = DfKeyboardInputSource.new()
 	_gate.source = _keyboard
 	apply_settings(SettingsStore.load_settings())
+	refresh_level_lines()
 	_place_here()
+
+## The lines mod (DfLines), on as dfgk's sandbox has it: installed on the first
+## call, and the level's lines read again on every call. A level that changes
+## which lines are in the world calls this, as dfgk's mod rereads them on
+## level/changed.
+func refresh_level_lines() -> void:
+	if character == null:
+		return
+	_level_lines.clear()
+	_level_lines.append_array(DfLevelLines.read(get_tree(), _line_records))
+	if lines == null:
+		lines = DfLines.install(character, _level_lines)
+		character.on_reset(lines.reset)
+	else:
+		lines.refresh()
 
 ## Drives the body from `source` instead of the keyboard: tests and the parity
 ## harness.

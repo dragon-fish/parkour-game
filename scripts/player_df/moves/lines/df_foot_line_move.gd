@@ -1,0 +1,196 @@
+class_name DfFootLineMove
+extends DfAlongLineMove
+
+# dfgk mods/lines/index.ts FootLine: a line walked on, at sole height. One class,
+# two moves by name:
+#   Balance    a beam: forward and back along it, and a lean that has to be
+#              corrected by stepping toward the high side, or the body falls
+#              off sideways.
+#   LedgeWalk  a shelf along a wall: shuffled sideways, facing out (or in,
+#              watched from outside); dropped from with crouch or jump. A
+#              narrowSpace ledge is a slot: the body is thin while in it, keeps
+#              to it, and leaves only at an end with room to stand.
+
+var _sign := 1.0
+var _drop: Variant = null
+var _drop_time := 0.0
+var _lean := 0.0
+var _rate := 0.0
+var _direction := Vector3.ZERO
+var _side := 0
+var _last_side := 0
+var _outside := false
+var _turn_left := 0.0
+var _turn_arc := 0.0
+## The W/S travel latched at key-down: -1, 0 or 1; NAN while no key is held.
+var _assist := NAN
+
+func _init(p_character, p_paths: Array, p_name: StringName) -> void:
+	super(p_character, p_paths)
+	name = p_name
+	group = LEGS
+
+func _contact() -> Vector3:
+	return character.footing
+
+func _accepts(p_path: DfLinePath, point: Vector3, tangent: Vector3, p_offset: float) -> bool:
+	var c = character
+	if c.velocity.y > 0.0 or absf(point.y - c.footing.y) > 0.35 or c.fall.fall_height >= c.config.landing.hard_height:
+		return false
+	var along: float = c.approach_direction().dot(tangent)
+	if p_offset == 0.0:
+		return along > 0.2
+	if p_offset == p_path.length:
+		return along < -0.2
+	return true
+
+func _attach() -> void:
+	var tangent := path.at(offset).tangent
+	_sign = -1.0 if tangent.dot(character.forward) < 0.0 else 1.0
+	_direction = DfLinePath.flat(tangent) * _sign
+	_lean = 0.0
+	_rate = 0.0
+	_side = 0
+	_outside = character.view_from_outside
+	_last_side = 0
+	_turn_left = 0.0
+	_turn_arc = 0.0
+	_assist = NAN
+	_drop = null
+	_drop_time = 0.0
+	if path.narrow_space:
+		var body = character.body
+		body.set_shape(body.shape_kind, 0.1, body.shape_height)
+
+func exit(to: StringName) -> void:
+	if path.narrow_space:
+		var c = character
+		c.body.set_shape(c.body.shape_kind, c.config.body.half_width, c.body.shape_height)
+	super(to)
+
+func _ledge_facing() -> float:
+	return DfLinePath.yaw_of(path.front) + (PI if _outside else 0.0)
+
+func look_limits() -> DfLookLimits:
+	if name == MoveNames.BALANCE:
+		return null
+	var narrow := path.narrow_space
+	var centre := DfLinePath.yaw_of(_direction) if narrow and _outside else _ledge_facing()
+	var half: float = (12.0 if _outside else 90.0) if narrow else (line_cfg.ledge_chase_yaw if _outside else line_cfg.ledge_eye_yaw)
+	return DfLookLimits.yaw(centre, deg_to_rad(half)).with_pitch(deg_to_rad(-33.0 if narrow else -76.9), PI / 2.0)
+
+func _turning_yaw() -> float:
+	return _ledge_facing() - _turn_arc * _turn_left
+
+# W/S is latched at key-down. Turning the camera across the ledge while holding
+# forward must not reverse the runner's travel.
+func _shuffle(dt: float) -> float:
+	var c = character
+	var x: float = c.input.move.x
+	var y: float = c.input.move.y
+	if y == 0.0:
+		_assist = NAN
+	elif is_nan(_assist):
+		var dot: float = c.forward.dot(_direction)
+		_assist = signf(dot) if absf(dot) > sqrt(0.5) else 0.0
+	if _outside != c.view_from_outside:
+		var from := _turning_yaw()
+		_outside = c.view_from_outside
+		_turn_arc = DfCharacter.wrap_angle(_ledge_facing() - from)
+		if absf(_turn_arc) > PI - 1e-5:
+			var toward := DfCharacter.wrap_angle(c.yaw - from)
+			_turn_arc = PI * (signf(toward) if absf(toward) > deg_to_rad(5.0) else (1.0 if _last_side < 0 else -1.0))
+		_last_side *= -1
+		_turn_left = 1.0
+	if _turn_left > 0.0:
+		_turn_left = maxf(0.0, _turn_left - dt / maxf(dt, line_cfg.ledge_turn_time))
+		_side = 0
+		return 0.0
+	var body_right := DfLinePath.right_of(path.front) * (-1.0 if _outside else 1.0)
+	var across := signf(body_right.dot(_direction))
+	var along := clampf(across * x + (0.0 if is_nan(_assist) else _assist) * y, -1.0, 1.0)
+	_side = int(signf(along * across))
+	if _side != 0:
+		_last_side = _side
+	return along * line_cfg.shuffle_speed
+
+func pose() -> DfMovePose:
+	if name == MoveNames.BALANCE:
+		var reverse: bool = character.velocity.dot(_direction) < -0.01
+		var balance := DfMovePose.of("back" if reverse else "")
+		balance.facing = DfLinePath.yaw_of(_direction)
+		balance.lean = _lean * PI / 10.0
+		return balance
+	var corridor_yaw := DfLinePath.yaw_of(_direction) if path.narrow_space else NAN
+	if _turn_left > 0.0:
+		var turn := DfMovePose.of("turn", -1 if _turn_arc > 0.0 else 1, line_cfg.ledge_turn_time)
+		turn.corridor_yaw = corridor_yaw
+		turn.facing = _turning_yaw()
+		return turn
+	var anchor: Vector3 = character.footing - path.front * path.wall_distance
+	anchor.y += character.standing_height * (0.8 if _outside else 0.66)
+	var out := DfMovePose.of("inward" if _outside else "outward", _side)
+	out.corridor_yaw = corridor_yaw
+	out.facing = _ledge_facing()
+	out.anchor = anchor
+	if _outside:
+		out.head = {yaw = -_last_side * deg_to_rad(40.0), pitch = deg_to_rad(-10.0)}
+	return out
+
+func tick(dt: float) -> StringName:
+	var c = character
+	var balance := name == MoveNames.BALANCE
+	var lateral := DfLinePath.right_of(_direction)
+	var outward := lateral * (-1.0 if _lean < 0.0 else 1.0) if balance else path.front
+	# Consume disallowed presses here, including the last tick on the line.
+	var jump: bool = c.consume_buffered_jump()
+	var crouch: bool = c.consume_down()
+	var narrow := path.narrow_space
+	var drop_duration := 0.25
+	if _drop != null:
+		var step := minf(dt, drop_duration - _drop_time)
+		_drop_time += step
+		c.velocity = _drop
+		if c.body.move((_drop as Vector3) * step).hit or _drop_time >= drop_duration - 1e-8:
+			return MoveNames.FALLING
+		return &""
+	if not narrow and (crouch or (not balance and jump)):
+		# Push out from the wall even when the chase model faces inward. Check
+		# the whole sweep before committing, not just the landing spot.
+		var delta := outward * (4.0 * drop_duration)
+		if not c.body.sweep(delta).hit and not c.body.overlaps_at(c.body.position + delta):
+			_drop = outward * 4.0
+			return &""
+	var wish: Vector3 = c.wish_direction()
+	if balance:
+		# Unstable equilibrium: move into the high side to cancel accumulated
+		# angular velocity. A periodic gust keeps a motionless runner tipping.
+		var correction := wish.dot(lateral)
+		var gust: float = 0.32 * sin(2.6 * c.moves.time)
+		_rate += (_lean / 0.8 ** 2 + correction * (2.5 + 5.5 * absf(_lean) ** 3) + gust) * dt
+		_lean += _rate * dt
+		if absf(_lean) >= 1.0:
+			_drop = lateral * (4.0 * signf(_lean))
+			return &""
+	var speed := wish.dot(_direction) * line_cfg.balance_speed if balance else _shuffle(dt)
+	offset += _sign * speed * dt
+	var sample := path.at(offset)
+	var position := sample.position
+	_direction = DfLinePath.flat(sample.tangent) * _sign
+	if balance:
+		position += lateral * (_lean * 0.15)
+	if not _place(position, dt):
+		if not narrow:
+			return MoveNames.FALLING
+		offset = path.nearest(c.footing)
+		c.velocity = Vector3.ZERO
+		return &""
+	if offset > 0.0 and offset < path.length:
+		return &""
+	if narrow and not c.body.fits_at(c.body.feet, c.body.shape_height, c.config.body.half_width):
+		# An end can be obstructed. Let the player reverse from the end rather
+		# than accumulating distance off the path or expanding inside a wall.
+		offset = clampf(offset, 0.0, path.length)
+		c.velocity = Vector3.ZERO
+		return &""
+	return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING

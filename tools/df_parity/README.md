@@ -21,10 +21,10 @@ Traces and `report.md` go to `out/`, which is not tracked.
 
 | File | Does |
 |---|---|
-| `scenarios.json`, `scenarios/*.json` | The scenarios, shared by both sides: the ground and air moves in `scenarios.json`, one file per later move family in `scenarios/`. A name is unique across all of them. |
+| `scenarios.json`, `scenarios/*.json` | The scenarios, shared by both sides: the ground and air moves in `scenarios.json`, one file per later move family in `scenarios/` (`lines.json` holds the lines mod's). A name is unique across all of them. |
 | `shared.ts` | The schema, the trace row, and how a step drives scripted input. |
 | `dfgk_trace.ts` | dfgk's side: dfgk's test fixture world (`packages/parkour/test/world-fixture.ts`), `Character` ticked by hand at 1/60 s. |
-| `df_trace.gd` | The df side, the same world and the same steps on `DfCharacter`. Run by `run.ts` as `<engine> --headless --path . --script res://tools/df_parity/df_trace.gd -- <scenarios.json> <out dir> [names]`. |
+| `df_trace.gd` | The df side, the same world and the same steps on `DfCharacter`. Run by `run.ts` as `<engine> --headless --path . --script res://tools/df_parity/df_trace.gd -- <scenarios file> <out dir> [names]`. |
 | `run.ts` | Runs both, compares, prints and writes the table. |
 | `inspect.ts` | Reads one scenario's two traces around a tick, and lists the moves each went through. |
 
@@ -38,10 +38,15 @@ Traces and `report.md` go to `out/`, which is not tracked.
   "boxes": [{"centre": [x, y, z], "size": [w, h, d], "tilt_x": 0, "turn_y": 0, "tags": ["soft_landing"]}],
   "ramps": [{"foot": z, "degrees": 25, "length": 12, "width": 40, "x": 0, "tags": []}],   // world-fixture's ramp()
   "pillars": [{"x": 0, "z": 0, "radius": 1, "height": 4}],
+  "lines": [{"kind": "ladder", "points": [[x, y, z], ...], "front": [0, 0, 1]}],   // dfgk InterestLine records
   "steps": [{"ticks": 60, "move": [strafe, forward], "jump": "press" | "release",
              "crouch": "press" | "release", "walk": true, "turn": true, "look": [px, py]}]
 }
 ```
+
+`lines` installs the lines mod on the character before the start, dfgk's
+`installLines` on one side and `DfLines.install` on the other, with the records
+as written (dfgk's field names, see `scripts/level/df/df_level_data.gd`).
 
 Every world has the fixture's 400 x 1 x 400 floor with its top at y = 0. A step
 applies its holds and presses once as it begins (`move`, `jump`, `crouch`,
@@ -173,3 +178,43 @@ The four past a limit, read with `inspect.ts`:
   face change on the same tick. A ring of faces is this sensitive at every
   junction: started 1 to 3 cm either side of the scenario's start, five of
   eight runs stay within the limits and the rest part at some later corner.
+
+
+### The lines mod
+
+`bun tools/df_parity/run.ts` on `scenarios/lines.json`; courses are the df
+arena's lines stations moved to the origin, or dfgk's lines tests'. Every
+scenario passes through the same moves on the same ticks on both sides except
+where noted.
+
+| scenario | ticks | moves | max pos m | max vel m/s | grounded / move diffs |
+|---|---|---|---|---|---|
+| ladder_up_down | 280 | Ladder (up, idle, down), Walking off the bottom | 0.00001 | 0.00006 | 0 / 0 |
+| ladder_top_out | 250 | Ladder, the exit over the lip, Walking on the deck | 0.00005 | 0.00018 | 0 / 0 |
+| balance_walk_fall | 420 | Balance from a deck, tipping off, Falling, Walking | 0.00022 | 0.00019 | 0 / 0 |
+| ledge_walk_drop | 332 | LedgeWalk (shuffle both ways, a jump push-off), Falling, SkillRoll (crouch pressed in the air) | 0.00005 | 0.00036 | 0 / 0 |
+| ledge_walk_through | 700 | LedgeWalk end to end, Walking | 0.41056 | 10.93337 | 3 / 3 |
+| ledge_narrow_slot | 851 | LedgeWalk in a narrow slot (jump and crouch refused, back, strafe), Walking | 0.28348 | 0.43427 | 0 / 0 |
+| swing_gap_release | 257 | Jump, Swing, a timed release over the gap, Walking | 0.00021 | 0.00063 | 0 / 0 |
+| swing_pump_release | 377 | Swing pumped with look against its reach, a release | 0.00008 | 0.00032 | 0 / 0 |
+| swing_turn_180 | 414 | Swing, the queued turn about the bar, a release the other way | 0.00004 | 0.00025 | 0 / 0 |
+| triple_bars | 401 | Swing x3 by transfer, Walking on the far deck | 0.00032 | 0.00063 | 0 / 0 |
+| bar_to_ladder | 425 | Swing, a transfer onto a hanging ladder, Ladder top-out | 0.00052 | 0.00089 | 0 / 0 |
+| zipline_two_segments | 337 | Zipline over a bend to its end, Walking | 0.00011 | 0.00080 | 0 / 0 |
+| zipline_drop | 298 | Zipline, a crouch drop, Walking | 0.00278 | 0.16674 | 0 / 0 |
+
+Every line move agrees to under a millimetre. The three past a limit:
+
+- `ledge_walk_through` and `ledge_narrow_slot`: the first tick of Walking
+  after a ledge's end. The ledge hands over with the velocity of its last
+  placement, which is the tick's leftover distance to the end over dt: in dfgk
+  a hair (-6e-12 m/s, the double-precision residue of 1.2 m/s summed over the
+  line), in Godot exactly zero. Walking then runs from the hair and walks from
+  zero (DfMove.ground_step's sprint test is `velocity . wish > 0`), so the
+  two set off at different rates; the through scenario then walks off the
+  deck end a tick apart. Which way the residue falls is rounding in dfgk itself.
+- `zipline_drop`: the stopped-against-a-wall creep described above, after
+  the landing.
+- A catch at exactly the edge of a line's reach can fall on adjacent ticks
+  (the hands 1.14999 m from a cable whose reach is 1.15); the scenarios start
+  clear of such a tie.
