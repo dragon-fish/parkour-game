@@ -91,7 +91,9 @@ func tick(dt: float) -> StringName:
 	# approach measures horizontal distance only, so a body dropping down a face
 	# stays "approaching" all the way down without this.
 	if c.fall.fall_height >= c.config.landing.uncontrolled_height and can_enter(MoveNames.FALL_UNCONTROLLED):
-		set_grounded(c.body.fall(c.velocity, dt).landed)
+		var report: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt)
+		c.velocity = report.velocity
+		set_grounded(report.landed)
 		return MoveNames.FALL_UNCONTROLLED
 
 	_reach_time += dt

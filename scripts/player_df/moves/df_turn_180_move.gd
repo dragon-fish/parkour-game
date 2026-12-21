@@ -164,7 +164,9 @@ func _wall_tick(dt: float) -> StringName:
 		# once turned and facing away, this kicks part-way round.
 		var run: DfWallRunMoveConfig = c.config.move(DfWallRunMoveConfig)
 		c.note_wall_contact(_normal, -1, run.same_wall_lockout)
-		c.telemetry.wall = c.body.fall(c.velocity, dt).wall
+		var report: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt)
+		c.velocity = report.velocity
+		c.telemetry.wall = report.wall
 		c.telemetry.log_event("turned off a climb and jumped" if _from_climb else "turned off a wall and kicked")
 		# A kick off the wall on the left, as a run's kick is: the figure takes
 		# off by WallRun_Jump_L.

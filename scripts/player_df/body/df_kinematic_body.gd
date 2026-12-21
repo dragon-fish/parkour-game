@@ -300,7 +300,11 @@ func probe_floor(settle: bool) -> bool:
 	return true
 
 ## One tick in the air. The velocity handed in comes back in the report with
-## what a surface stopped taken out of it. Lands on any walkable floor it meets.
+## what a surface stopped taken out of it; the caller writes it back. dfgk's
+## fall() takes that out of the caller's own vector in place, so DO NOT drop the
+## report's velocity: the body keeps pushing into what stopped it, and a run
+## round a ring of faces loses the clip each face makes. Lands on any walkable
+## floor it meets.
 func fall(velocity: Vector3, dt: float) -> FallReport:
 	var report := FallReport.new()
 	var delta := velocity * dt

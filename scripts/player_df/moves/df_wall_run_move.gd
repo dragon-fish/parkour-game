@@ -159,7 +159,9 @@ func tick(dt: float) -> StringName:
 		# jump that reached the wall: speed built on the wall is the player's.
 		c.pre_jump_speed = c.horizontal_speed
 		c.jumped = true
-		c.telemetry.wall = c.body.fall(c.velocity, dt).wall
+		var kick: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt)
+		c.velocity = kick.velocity
+		c.telemetry.wall = kick.wall
 		return hand_to(MoveNames.JUMP, {kick_side = _side})
 
 	# ME physWallRunning: every tick the horizontal velocity is put on the
@@ -182,6 +184,7 @@ func tick(dt: float) -> StringName:
 	c.velocity.y -= c.config.air.gravity * gravity_scale * dt
 
 	var report: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt)
+	c.velocity = report.velocity
 	c.telemetry.wall = report.wall
 	if not report.landed:
 		c.body.move(_normal * -run.stick_reach)
