@@ -1,0 +1,267 @@
+class_name DfBindings
+extends RefCounted
+
+# dfgk packages/parkour/src/bindings.ts with the browser's PARKOUR_ACTIONS and
+# MENU_KEYS (packages/browser/src/key-presets.ts): which physical input each
+# bindable action listens to. Pure data and rules; DfKeyboardInputSource reads
+# a table through these.
+#
+# THE df PLAYER'S OWN TABLE, dfgk's keys, not the ME player's InputBindings:
+# walk is Ctrl and C here, and a key is named the way dfgk names it, by its
+# POSITION (KeyboardEvent.code: "KeyW", "ShiftLeft"), so a layout change never
+# moves it and a table can be read on either side unchanged. code_of() turns a
+# Godot key event into that name.
+#
+# A binding is a Dictionary:
+#   {kind = "key", code = "KeyW"}            a key by KeyboardEvent.code
+#   {kind = "mouse", button = 0}             a button by MouseEvent.button
+#                                            (0 left, 1 middle, 2 right, 3/4 side)
+#   {kind = "wheel", direction = "down"}     "up" | "down" | "left" | "right"
+# An empty slot is null. A table maps each action id to SLOTS slots.
+#
+# An action is {id, label, description, defaults: Array, drives: StringName
+# (a DfMovementChannels channel), invert: bool}. A binding set is
+# {actions: Array, reserved: PackedStringArray}: reserved codes belong to the
+# menus and debug tools. DO NOT let a binding take one: the key would then do
+# both things at once (R would jump AND respawn).
+
+## Bindings per action: a primary and a secondary.
+const SLOTS := 2
+
+static func key(code: String) -> Dictionary:
+	return {kind = "key", code = code}
+
+static func mouse(button: int) -> Dictionary:
+	return {kind = "mouse", button = button}
+
+static func wheel(direction: String) -> Dictionary:
+	return {kind = "wheel", direction = direction}
+
+## Escape, Delete and Backspace are the capture's own controls; Tab and the
+## F-keys the debug tools'; R, K, T and the page keys this project's level and
+## debug keys.
+static func menu_keys() -> PackedStringArray:
+	var keys := PackedStringArray(["Escape", "Delete", "Backspace", "Tab"])
+	for i in 12:
+		keys.append("F%d" % (i + 1))
+	keys.append_array(["KeyR", "KeyK", "KeyT", "PageUp", "PageDown"])
+	return keys
+
+## What every parkour body does, dfgk's defaults.
+static func parkour_actions() -> Array:
+	return [
+		{id = "move_forward", drives = DfMovementChannels.FORWARD, label = "前进", description = "向前移动。", defaults = [key("KeyW")]},
+		{id = "move_back", drives = DfMovementChannels.BACK, label = "后退", description = "向后移动。", defaults = [key("KeyS")]},
+		{id = "move_left", drives = DfMovementChannels.LEFT, label = "向左", description = "向左平移。", defaults = [key("KeyA")]},
+		{id = "move_right", drives = DfMovementChannels.RIGHT, label = "向右", description = "向右平移。", defaults = [key("KeyD")]},
+		{id = "jump", drives = DfMovementChannels.UP, label = "跳跃", description = "跳跃，以及一切向上的动作。可以绑定到滚轮：每滚动一格算按下一次。", defaults = [key("Space")]},
+		{id = "crouch", drives = DfMovementChannels.DOWN, label = "蹲下", description = "蹲下、滑铲，以及一切向下的动作。", defaults = [key("ShiftLeft")]},
+		# Walk is held on Ctrl. C walks as well: in a browser Ctrl+W closes the
+		# tab, and dfgk's table is the one this player plays to. DO NOT drop C
+		# from the defaults.
+		{id = "walk", drives = DfMovementChannels.WALK, label = "慢走", description = "按住时放慢移动速度。", defaults = [key("ControlLeft"), key("KeyC")]},
+		{id = "turn", drives = DfMovementChannels.TURN, label = "转身", description = "快速转身 180 度。", defaults = [key("KeyQ")]},
+	]
+
+static func parkour_set() -> Dictionary:
+	return {actions = parkour_actions(), reserved = menu_keys()}
+
+## The table in use. Empty until first asked for, then the defaults until use()
+## puts another in.
+static var _current: Dictionary = {}
+
+static func current() -> Dictionary:
+	if _current.is_empty():
+		_current = default_bindings(parkour_set())
+	return _current
+
+static func use(table: Variant) -> void:
+	_current = sanitize_bindings(parkour_set(), table)
+
+static func valid_binding(binding: Variant) -> bool:
+	if not (binding is Dictionary):
+		return false
+	var b: Dictionary = binding
+	match b.get("kind"):
+		"key":
+			return b.get("code") is String and b.code != ""
+		"mouse":
+			return (b.get("button") is int) and int(b.button) >= 0
+		"wheel":
+			return b.get("direction") in ["up", "down", "left", "right"]
+	return false
+
+static func same_binding(a: Variant, b: Variant) -> bool:
+	if not (a is Dictionary) or not (b is Dictionary) or a.get("kind") != b.get("kind"):
+		return false
+	match a.kind:
+		"key":
+			return a.get("code") == b.get("code")
+		"mouse":
+			return a.get("button") == b.get("button")
+	return a.get("direction") == b.get("direction")
+
+## Every action at its shipped default.
+static func default_bindings(binding_set: Dictionary) -> Dictionary:
+	var table := {}
+	for action: Dictionary in binding_set.actions:
+		var slots: Array = []
+		for binding: Dictionary in action.defaults.slice(0, SLOTS):
+			slots.append(binding.duplicate())
+		while slots.size() < SLOTS:
+			slots.append(null)
+		table[action.id] = slots
+	return table
+
+## A stored table made safe to use: every action present with exactly SLOTS
+## slots, anything malformed or reserved emptied. An action the table lacks
+## (added since it was saved) takes its default; an action saved with both
+## slots empty stays unbound: the player cleared it.
+static func sanitize_bindings(binding_set: Dictionary, raw: Variant) -> Dictionary:
+	var table := default_bindings(binding_set)
+	if not (raw is Dictionary):
+		return table
+	for id: String in table.keys():
+		var saved: Variant = (raw as Dictionary).get(id)
+		if not (saved is Array):
+			continue
+		var slots: Array = []
+		for binding: Variant in (saved as Array).slice(0, SLOTS):
+			slots.append((binding as Dictionary).duplicate() if valid_binding(binding) and not is_reserved(binding_set, binding) else null)
+		while slots.size() < SLOTS:
+			slots.append(null)
+		table[id] = slots
+	return table
+
+static func is_reserved(binding_set: Dictionary, binding: Dictionary) -> bool:
+	return binding.get("kind") == "key" and binding_set.reserved.has(binding.get("code"))
+
+## The action `binding` is bound to in `table`, or "".
+static func owner_of(table: Dictionary, binding: Dictionary) -> String:
+	for id: String in table:
+		for slot: Variant in table[id]:
+			if same_binding(slot, binding):
+				return id
+	return ""
+
+## Whether `binding` is one of `action`'s.
+static func bound_to(table: Dictionary, action: String, binding: Dictionary) -> bool:
+	for slot: Variant in table.get(action, []):
+		if same_binding(slot, binding):
+			return true
+	return false
+
+## Puts `binding` in `action`'s `slot`. Taken by another action, it is swapped:
+## that action gets what the slot held. The table is changed in place.
+static func bind(table: Dictionary, action: String, slot: int, binding: Variant) -> void:
+	assert(table.has(action), "No action \"%s\"" % action)
+	var slots: Array = table[action]
+	var previous: Variant = slots[slot] if slot < slots.size() else null
+	if binding != null:
+		for other: Array in table.values():
+			for i in other.size():
+				if same_binding(other[i], binding):
+					other[i] = previous
+					break
+	slots[slot] = binding
+
+const _MOUSE_NAMES := {0: "鼠标左键", 1: "鼠标中键", 2: "鼠标右键", 3: "鼠标侧键 1", 4: "鼠标侧键 2"}
+const _WHEEL_NAMES := {up = "滚轮上", down = "滚轮下", left = "滚轮左", right = "滚轮右"}
+const _KEY_NAMES := {
+	Space = "空格", ShiftLeft = "左 Shift", ShiftRight = "右 Shift", ControlLeft = "左 Ctrl", ControlRight = "右 Ctrl",
+	AltLeft = "左 Alt", AltRight = "右 Alt", MetaLeft = "左 Win", MetaRight = "右 Win", Enter = "回车", CapsLock = "大写锁定",
+	ArrowUp = "↑", ArrowDown = "↓", ArrowLeft = "←", ArrowRight = "→", Backquote = "`", Minus = "-", Equal = "=",
+	BracketLeft = "[", BracketRight = "]", Backslash = "\\", Semicolon = ";", Quote = "'", Comma = ",", Period = ".", Slash = "/",
+}
+
+## What a binding is called on screen.
+static func binding_label(binding: Dictionary) -> String:
+	if binding.kind == "mouse":
+		return _MOUSE_NAMES.get(int(binding.button), "鼠标按键 %d" % int(binding.button))
+	if binding.kind == "wheel":
+		return _WHEEL_NAMES[binding.direction]
+	var code: String = binding.code
+	if _KEY_NAMES.has(code):
+		return _KEY_NAMES[code]
+	if code.begins_with("Key"):
+		return code.substr(3)
+	if code.begins_with("Digit"):
+		return code.substr(5)
+	if code.begins_with("Numpad"):
+		return "小键盘 " + code.substr(6)
+	return code
+
+## The key to show in a prompt for `action`: its first bound slot.
+## DELIBERATELY UGLY for an action that does not exist ("???"), so a wrong id
+## shows on screen in the first playtest.
+static func action_key_label(table: Dictionary, action: String) -> String:
+	if not table.has(action):
+		return "???"
+	for slot: Variant in table[action]:
+		if slot != null:
+			return binding_label(slot)
+	return "未绑定"
+
+# --- Godot events in dfgk's names ---------------------------------------------
+
+const _NAMED_KEYS := {
+	KEY_SPACE: "Space", KEY_ENTER: "Enter", KEY_KP_ENTER: "NumpadEnter", KEY_TAB: "Tab",
+	KEY_ESCAPE: "Escape", KEY_BACKSPACE: "Backspace", KEY_DELETE: "Delete", KEY_INSERT: "Insert",
+	KEY_HOME: "Home", KEY_END: "End", KEY_PAGEUP: "PageUp", KEY_PAGEDOWN: "PageDown",
+	KEY_UP: "ArrowUp", KEY_DOWN: "ArrowDown", KEY_LEFT: "ArrowLeft", KEY_RIGHT: "ArrowRight",
+	KEY_CAPSLOCK: "CapsLock", KEY_QUOTELEFT: "Backquote", KEY_MINUS: "Minus", KEY_EQUAL: "Equal",
+	KEY_BRACKETLEFT: "BracketLeft", KEY_BRACKETRIGHT: "BracketRight", KEY_BACKSLASH: "Backslash",
+	KEY_SEMICOLON: "Semicolon", KEY_APOSTROPHE: "Quote", KEY_COMMA: "Comma", KEY_PERIOD: "Period",
+	KEY_SLASH: "Slash",
+}
+
+## The KeyboardEvent.code a key event's physical key has, or "" when it has none.
+static func code_of(event: InputEventKey) -> String:
+	var k := event.physical_keycode
+	if k >= KEY_A and k <= KEY_Z:
+		return "Key" + char(k)
+	if k >= KEY_0 and k <= KEY_9:
+		return "Digit" + char(k)
+	if k >= KEY_F1 and k <= KEY_F12:
+		return "F%d" % (k - KEY_F1 + 1)
+	if k >= KEY_KP_0 and k <= KEY_KP_9:
+		return "Numpad%d" % (k - KEY_KP_0)
+	var side := "Right" if event.location == KEY_LOCATION_RIGHT else "Left"
+	match k:
+		KEY_SHIFT:
+			return "Shift" + side
+		KEY_CTRL:
+			return "Control" + side
+		KEY_ALT:
+			return "Alt" + side
+		KEY_META:
+			return "Meta" + side
+	return _NAMED_KEYS.get(k, "")
+
+## A Godot mouse button in MouseEvent.button numbering, or -1 for a wheel.
+static func mouse_button_of(index: int) -> int:
+	match index:
+		MOUSE_BUTTON_LEFT:
+			return 0
+		MOUSE_BUTTON_MIDDLE:
+			return 1
+		MOUSE_BUTTON_RIGHT:
+			return 2
+		MOUSE_BUTTON_XBUTTON1:
+			return 3
+		MOUSE_BUTTON_XBUTTON2:
+			return 4
+	return -1
+
+## The wheel direction a Godot mouse button is, or "".
+static func wheel_of(index: int) -> String:
+	match index:
+		MOUSE_BUTTON_WHEEL_UP:
+			return "up"
+		MOUSE_BUTTON_WHEEL_DOWN:
+			return "down"
+		MOUSE_BUTTON_WHEEL_LEFT:
+			return "left"
+		MOUSE_BUTTON_WHEEL_RIGHT:
+			return "right"
+	return ""
