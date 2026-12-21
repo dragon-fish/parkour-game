@@ -40,6 +40,10 @@ extends RefCounted
 # shape by its margin the same way, so every query shape is built with
 # shape_margin(). DO NOT build one with margin 0 to make the body "really" flat:
 # dfgk's body is not, and its edges then read differently.
+#
+# Havok's cylinder is not round but a 16-sided prism (DfHavokCylinder). A query
+# cylinder is built as that; a CylinderShape3D here meets turned faces and
+# pillars a few millimetres early.
 
 class Hit:
 	extends RefCounted
@@ -108,6 +112,8 @@ static func shape_margin() -> float:
 ## The rounding Jolt actually gives `shape`: its margin, capped at the project's
 ## collision_margin_fraction of its shortest half-extent.
 static func effective_margin(shape: Shape3D) -> float:
+	if shape is DfHavokCylinder:
+		return (shape as DfHavokCylinder).effective_margin()
 	var fraction: float = ProjectSettings.get_setting("physics/jolt_physics_3d/collisions/collision_margin_fraction", 0.08)
 	if shape is CylinderShape3D:
 		var cylinder := shape as CylinderShape3D
@@ -246,6 +252,8 @@ static func _gap(shape: Shape3D, position: Vector3, normal: Vector3, point: Vect
 ## How far `shape`, centred at the origin and unrotated, reaches along the unit
 ## direction `u`: its core's reach plus the rounding (effective_margin()).
 static func support(shape: Shape3D, u: Vector3) -> float:
+	if shape is DfHavokCylinder:
+		return (shape as DfHavokCylinder).support(u)
 	var m := effective_margin(shape)
 	if shape is CylinderShape3D:
 		var cylinder := shape as CylinderShape3D

@@ -91,9 +91,7 @@ func pillar(x: float, z: float, radius: float, height: float) -> StaticBody3D:
 	var body := StaticBody3D.new()
 	body.name = "Pillar%d" % _count
 	_count += 1
-	var shape := CylinderShape3D.new()
-	shape.radius = radius
-	shape.height = height
+	var shape := DfHavokCylinder.collider(radius, height)
 	var collision := CollisionShape3D.new()
 	collision.shape = shape
 	body.add_child(collision)

@@ -67,9 +67,7 @@ func _trace(scenario: Dictionary) -> Array:
 			Vector3(width, 0.5, length), a, 0.0, r.get("tags", []))
 	for p: Dictionary in scenario.get("pillars", []):
 		var body := StaticBody3D.new()
-		var shape := CylinderShape3D.new()
-		shape.radius = p.radius
-		shape.height = p.height
+		var shape := DfHavokCylinder.collider(p.radius, p.height)
 		var collision := CollisionShape3D.new()
 		collision.shape = shape
 		body.add_child(collision)

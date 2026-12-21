@@ -188,7 +188,7 @@ func test_on_the_wall_the_view_turns_away_from_it_but_not_into_it() -> void:
 	assert_eq(w.character.moves.current_name, MoveNames.WALL_RUN)
 	assert_gt(w.character.yaw, deg_to_rad(70))
 
-func test_round_a_pillar_the_view_is_carried_smoothly_and_its_curve_costs_no_speed() -> void:
+func test_round_a_pillar_the_view_is_carried_smoothly_and_the_flat_faces_of_its_collider_cost_no_speed() -> void:
 	DfWorld.drop(w)
 	w = DfWorld.make(self, "cylinder", {moves = [DfWallRunMove]})
 	w.pillar(FACE + 2, -20, 2, 5)

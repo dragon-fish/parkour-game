@@ -75,12 +75,15 @@ var _shape: Shape3D
 var _kind: StringName = SHAPE_BOX
 var _half_width := 0.3
 var _height := 1.8
-## Alternate dimensions, kept for fits_at(); thrown away when the shape changes.
-var _fit_shapes := {}
+## Every shape built for this kind, by height and half width: the current one,
+## fits_at()'s, and a tuck's heights, which repeat from one tuck to the next. A
+## cylinder is a convex hull Jolt builds on creation, so it is never rebuilt per
+## tick. Thrown away when the kind or width changes.
+var _shapes := {}
 
 func _init(p_sweeper: DfShapeSweeper) -> void:
 	sweeper = p_sweeper
-	_shape = _build_shape(_height)
+	_shape = _shape_for(_height, _half_width)
 
 var shape_kind: StringName:
 	get:
@@ -113,9 +116,8 @@ func set_shape(kind: StringName, half_width: float, height: float) -> void:
 	_half_width = half_width
 	_height = height
 	position.y = feet_y + height / 2.0
-	sweeper.forget(_shape)
-	_shape = _build_shape(height)
-	_forget_fit_shapes()
+	_forget_shapes()
+	_shape = _shape_for(height, half_width)
 
 ## Makes the body `height` tall. Anchored at the feet, the base stays where it
 ## is and the top moves: a crouch. Anchored at the centre, both ends pull in and
@@ -127,8 +129,7 @@ func set_height(height: float, anchor: StringName = &"feet") -> void:
 	if anchor == &"feet":
 		position.y += (height - _height) / 2.0
 	_height = height
-	sweeper.forget(_shape)
-	_shape = _build_shape(height)
+	_shape = _shape_for(height, _half_width)
 
 ## Whether a body of this shape, `height` tall, is clear of everything with the
 ## middle of its base at `base`. Touching is clear; a caller testing a spot ON a
@@ -136,27 +137,25 @@ func set_height(height: float, anchor: StringName = &"feet") -> void:
 func fits_at(base: Vector3, height: float, half_width: float = -1.0) -> bool:
 	if half_width < 0.0:
 		half_width = _half_width
+	return not sweeper.overlaps(_shape_for(height, half_width), Vector3(base.x, base.y + height / 2.0, base.z))
+
+func _shape_for(height: float, half_width: float) -> Shape3D:
 	var key := "%s/%s" % [height, half_width]
-	var fit: Shape3D = _fit_shapes.get(key)
-	if fit == null:
-		fit = _build_shape(height, half_width)
-		_fit_shapes[key] = fit
-	return not sweeper.overlaps(fit, Vector3(base.x, base.y + height / 2.0, base.z))
+	var found: Shape3D = _shapes.get(key)
+	if found == null:
+		found = _build_shape(height, half_width)
+		_shapes[key] = found
+	return found
 
-func _forget_fit_shapes() -> void:
-	for fit in _fit_shapes.values():
-		sweeper.forget(fit)
-	_fit_shapes.clear()
+func _forget_shapes() -> void:
+	for kept in _shapes.values():
+		sweeper.forget(kept)
+	_shapes.clear()
 
-func _build_shape(height: float, half_width: float = -1.0) -> Shape3D:
-	if half_width < 0.0:
-		half_width = _half_width
+## A cylinder is Havok's 16-sided one; see DfHavokCylinder.
+func _build_shape(height: float, half_width: float) -> Shape3D:
 	if _kind == SHAPE_CYLINDER:
-		var cylinder := CylinderShape3D.new()
-		cylinder.radius = half_width
-		cylinder.height = height
-		cylinder.margin = DfShapeSweeper.shape_margin()
-		return cylinder
+		return DfHavokCylinder.new(half_width, height)
 	var box := BoxShape3D.new()
 	box.size = Vector3(half_width * 2.0, height, half_width * 2.0)
 	box.margin = DfShapeSweeper.shape_margin()
