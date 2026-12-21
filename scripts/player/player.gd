@@ -225,7 +225,9 @@ func die_in_volume() -> void:
 ## the tick that Move is still running, and a fall declares its own death
 ## when control is lost -- long before this damage lands -- so a second
 ## announcement from here would queue a second ending behind the first.
-func take_damage(amount: float, cause: int) -> bool:
+## `_impulse` is the shared contract's hit direction; this player has no
+## reaction that reads one.
+func take_damage(amount: float, cause: int, _impulse: Vector3 = Vector3.ZERO) -> bool:
 	if health == null:
 		return false
 	# TdPawn.TakeDamage: a blow that would kill is first the current move's
@@ -1486,6 +1488,7 @@ func setup(cfg: MovementConfig, src: InputSource) -> void:
 	walkable_floor_z = config.pawn.walkable_floor_z
 	enter_falling_height = collision_center().y
 	_build_moves()
+	move_manager.move_changed.connect(move_changed.emit)
 
 	if probes != null:
 		probes.setup(config, _standing_height * 0.5)
@@ -5935,3 +5938,102 @@ func _log_grab_camera() -> void:
 			% [move_manager.current_name, eye.origin.x, eye.origin.y, eye.origin.z,
 			moved, turned, rad_to_deg(rotation.y), rad_to_deg(float(look["pitch"])),
 			rad_to_deg(float(look["pitch_floor"])), rad_to_deg(camera_rig.rotation.y)])
+
+# --- shared player contract ---------------------------------------------------
+# Adapters onto what this player already does, for code outside the players
+# (scripts/player_shared/player_contract.gd lists the members and what they
+# mean). Each one only forwards: DO NOT put behaviour here that the ME player
+# did not already have, and DO NOT make anything above call these -- they
+# exist for callers that must also work with the df player.
+
+## Relayed from MoveManager.move_changed (connected in setup()), in the same
+## order and with the same arguments.
+signal move_changed(from: StringName, to: StringName)
+
+func current_move_name() -> StringName:
+	return move_manager.current_name if move_manager != null else &""
+
+func reset_to_walking() -> void:
+	if move_manager != null:
+		move_manager.start(Move.WALKING)
+
+func current_move_holds_world_path() -> bool:
+	return move_manager != null and move_manager.current_holds_world_path()
+
+func setup_for_level(me_config: MovementConfig) -> void:
+	setup(me_config, KeyboardInputSource.new())
+	if camera_rig != null:
+		camera_rig.setup(me_config)
+		# The viewing preference from last session. Here rather than in the
+		# rig's own setup() because that runs in tests, where a file written by
+		# an earlier run has no business deciding what the test starts in.
+		camera_rig.load_preferences()
+
+## What a respawn resets once the body stands at its new spot, in the order
+## Arena always did it.
+func respawn_reset() -> void:
+	reset_state()
+	# EVERY temporary modification is a property of one life.
+	statuses.clear_all()
+	# A respawn is a fresh body. Without this the bar stays where the death
+	# left it -- at or below zero -- and the next tick's death test fires
+	# again on the life that just started.
+	health.reset()
+	if camera_rig != null:
+		camera_rig.reset_state()
+	reset_to_walking()
+
+func reset_fall_height(world_y: float) -> void:
+	if fall_tracker != null:
+		fall_tracker.reset(world_y)
+
+func stop_ragdoll() -> void:
+	if ragdoll != null:
+		ragdoll.stop()
+
+func body_world_position() -> Vector3:
+	if ragdoll != null and ragdoll.is_simulating():
+		return ragdoll.hips_position()
+	return global_position
+
+func set_third_person(on: bool) -> void:
+	if camera_rig != null:
+		camera_rig.third_person = on
+
+## INF with no health yet: nothing can be below a rescue threshold before
+## setup() has given the body a bar.
+func current_hp() -> float:
+	return health.hp if health != null else INF
+
+func reset_health() -> void:
+	if health != null:
+		health.reset()
+
+func get_camera() -> Camera3D:
+	return camera_rig.camera if camera_rig != null else null
+
+func eye_height() -> float:
+	return config.camera.eye_height if config != null else 0.0
+
+func base_fov() -> float:
+	return config.camera.fov_base if config != null else 0.0
+
+func ambient_cold_strength() -> float:
+	return config.camera.ambient_cold_strength if config != null else 0.0
+
+func first_person_body_layers() -> int:
+	return config.camera.first_person_body_layers if config != null else 0
+
+func third_person_body_layers() -> int:
+	return config.camera.third_person_body_layers if config != null else 0
+
+func add_camera_shake(amplitude: float, frequency: float, hold: float) -> void:
+	if camera_rig != null:
+		camera_rig.add_shake(amplitude, frequency, hold)
+
+func apply_settings(settings: Dictionary) -> void:
+	if config != null:
+		SettingsStore.apply_to_config(settings, config)
+
+func body_visual_root() -> Node3D:
+	return get_node_or_null("BodyRoot") as Node3D
