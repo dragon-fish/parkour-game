@@ -12,13 +12,16 @@ extends RefCounted
 #   search to about a millimetre, with no normal, point or body. dfgk's sweep
 #   reports the exact time of impact; the body backs off a 4 mm skin from it
 #   and rebuilds its velocity from the distance it really moved, so a
-#   millimetre of slack is 0.06 m/s of speed on every contact tick. The contact
-#   is therefore read with get_rest_info() at the unsafe placement (overlapping
-#   by at most the search's slack), and the time refined from the safe
-#   placement: the gap there along the contact normal, between the body's
-#   surface plane and this shape's support plane, divided by how squarely the
-#   motion closes it. Exact for flat contacts, which is every face of a box
-#   level. DO NOT use the safe fraction as the time of impact.
+#   millimetre of slack is 0.06 m/s of speed on every contact tick. The body
+#   met is therefore found with get_rest_info() at the unsafe placement
+#   (overlapping by at most the search's slack), its contact read again at the
+#   safe placement, where the two are apart and the normal is the one at the
+#   time of impact (_closest_to()), and the time refined from there: the gap
+#   along the contact normal, between the body's surface plane and this
+#   shape's support plane, divided by how squarely the motion closes it. Exact
+#   for flat contacts, which is every face of a box level. DO NOT use the safe
+#   fraction as the time of impact, and DO NOT take the normal from the
+#   overlapping placement.
 # - cast_motion() ignores whatever the shape starts inside, moving into it or
 #   not. Havok hits it at time 0 when the motion goes INTO it and ignores it
 #   otherwise; sweep() asks for an initial overlap first to keep that.
@@ -84,6 +87,9 @@ const PROXIMITY_LIMIT := 16
 ## A start this far inside something counts as overlapping it for sweep()'s
 ## time-0 rule. Jolt's own collision tolerance is about this.
 const OVERLAP_EPSILON := 1e-5
+## Reach beyond cast_motion()'s own slack at which _closest_to() still finds the
+## body met, metres.
+const CLOSEST_SLACK := 0.002
 
 ## Collision objects never reported (the character's own body).
 var exclude: Array[RID] = []
@@ -157,6 +163,7 @@ func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
 		params.margin = 0.0
 	if info.is_empty():
 		return no_hit()
+	info = _closest_to(params, info, from + delta * safe, (unsafe - safe) * delta.length())
 	var out := Hit.new()
 	out.hit = true
 	out.normal = info["normal"]
@@ -169,6 +176,33 @@ func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
 		var gap := _gap(shape, from + delta * safe, out.normal, out.point)
 		if gap >= 0.0:
 			out.time = clampf(safe + gap / approach / length, safe, unsafe)
+	return out
+
+## The contact with the body `info` met, read at the safe placement `at`, which
+## stops `slack` short of it: there the two are apart and the contact is their
+## closest points, whose normal is the one at the time of impact. Where `info`
+## was read, overlapping, Jolt answers the shortest way out instead, which for
+## a corner met by a corner (a faceted body round a faceted pillar) leans
+## several degrees off it. Bodies nearer than the one met are skipped, as
+## proximity() does. `info` is returned when the body is not found.
+func _closest_to(params: PhysicsShapeQueryParameters3D, info: Dictionary, at: Vector3, slack: float) -> Dictionary:
+	var target: RID = info["rid"]
+	var space := _world.direct_space_state
+	params.transform.origin = at
+	params.margin = slack + CLOSEST_SLACK
+	var skip: Array[RID] = exclude.duplicate()
+	var out := info
+	for i in PROXIMITY_LIMIT:
+		params.exclude = skip
+		var near := space.get_rest_info(params)
+		if near.is_empty():
+			break
+		if near["rid"] == target:
+			out = near
+			break
+		skip.append(near["rid"])
+	params.exclude = exclude
+	params.margin = 0.0
 	return out
 
 ## The first surface a ray from `from` to `to` meets.
