@@ -201,3 +201,19 @@ func test_the_wall_a_turn_kicks_off_will_not_take_the_body_back_no_run_along_it(
 		w.step(1)
 		seen[c.moves.current_name] = true
 	assert_false(seen.has(MoveNames.WALL_RUN))
+
+## A shaft: a wall behind as well, near enough to be reached while still rising.
+func test_a_kick_off_a_climb_does_not_go_straight_into_another_climb() -> void:
+	for wait: int in [1, 12, 24]:
+		_climb_and_turn()
+		w.box(Vector3(0, 10, 0.9), Vector3(12, 20, 1))
+		w.input.set_move(0, 1)
+		w.step(wait)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(w.character.moves.current_name, MoveNames.JUMP)
+		var i := 0
+		while i < 120 and not w.character.grounded:
+			assert_ne(w.character.moves.current_name, MoveNames.WALL_CLIMB, "kicked %d ticks after the key" % wait)
+			w.step(1)
+			i += 1

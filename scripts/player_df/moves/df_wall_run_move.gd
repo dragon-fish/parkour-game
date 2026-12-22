@@ -48,6 +48,8 @@ func pose() -> DfMovePose:
 	return out
 
 func offer(_from: DfMove) -> bool:
+	if character.walls_off > 0.0:
+		return refuse("just turned off a climb")
 	var c = character
 	var run: DfWallRunMoveConfig = cfg
 	if c.horizontal_speed < run.min_speed:

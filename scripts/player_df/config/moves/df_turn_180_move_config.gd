@@ -31,6 +31,14 @@ func body_lengths() -> PackedStringArray:
 
 ## ME JumpTimeWindow: seconds from the key in which a jump kicks off the wall.
 @export var kick_window := 0.6
+## Seconds from a climb's kick in which no wall is climbed or run on.
+## [ME:CONFIRMED decompile] TdMove_WallClimb180TurnJump clears bCheckForWallClimb,
+## which gates both, for its whole 0.7 s, and the Falling it ends in asks for
+## neither. It has to outlast the Jump the kick goes into (0.7 s of it), which
+## takes hold of a wall to its last tick. DO NOT shorten it or count it from
+## the key: between two walls a few metres apart, climb, turn and kick then go up
+## for ever, and a kick past a side wall ends in a run along it.
+@export var climb_walls_off := 0.8
 ## PKG wall_kick_speed_out: the kick off a wall BESIDE, straight out along its
 ## normal, m/s.
 @export var wall_kick_speed_out := 3.0

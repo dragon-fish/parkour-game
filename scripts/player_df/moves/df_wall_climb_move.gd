@@ -64,6 +64,8 @@ func _query(heading: Vector3, direction: Variant = null) -> DfWallAheadQuery.Wal
 	return DfWallAheadQuery.query(character.probes, heading, _chest_height(), climb.min_wall_height, climb.check_distance, direction)
 
 func offer(_from: DfMove) -> bool:
+	if character.walls_off > 0.0:
+		return refuse("just turned off a climb")
 	var climb: DfWallClimbMoveConfig = cfg
 	# No speed gate: standing pressed against a wall, forward and jump climbs.
 	# What gates it is intent, and a body going nowhere and asking for nothing

@@ -156,6 +156,7 @@ func _wall_tick(dt: float) -> StringName:
 		if _from_climb:
 			c.velocity = _normal * turn.climb_jump_push_away_speed
 			c.velocity.y = sqrt(2.0 * c.config.air.gravity * turn.climb_jump_off_height)
+			c.walls_off = turn.climb_walls_off
 		else:
 			c.velocity = _normal * turn.wall_kick_speed_out
 			c.velocity.y = turn.wall_kick_speed_up

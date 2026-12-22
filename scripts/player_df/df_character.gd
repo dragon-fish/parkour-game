@@ -99,6 +99,8 @@ var _recent_wall_normal := Vector3.ZERO
 var _recent_wall_from := Vector3.ZERO
 var _recent_wall_side := 0
 var _recent_wall_timer := 0.0
+## Seconds in which no wall is climbed or run on; see DfTurn180Move.
+var walls_off := 0.0
 ## Not dfgk's: what the body stands on and where that was, so that a lift or a
 ## train carries it. Null off the ground.
 var _base: Node3D = null
@@ -216,6 +218,7 @@ func teleport(feet: Vector3, p_yaw: float) -> void:
 	_coyote = 0.0
 	_gravity_window_left = 0.0
 	_recent_wall_timer = 0.0
+	walls_off = 0.0
 	jumped = false
 	back_landing_pending = false
 	moves.start(MoveNames.WALKING if body.probe_floor(true) else MoveNames.FALLING)
@@ -487,6 +490,7 @@ func _tick_timers(dt: float) -> void:
 	_coyote = config.jump.coyote_time if _is_grounded else maxf(_coyote - dt, 0.0)
 	_gravity_window_left = maxf(_gravity_window_left - dt, 0.0)
 	_recent_wall_timer = maxf(_recent_wall_timer - dt, 0.0)
+	walls_off = maxf(walls_off - dt, 0.0)
 	_ceiling_left = maxf(_ceiling_left - dt, 0.0)
 
 ## The body's horizontal state, as the speed model reads it.
