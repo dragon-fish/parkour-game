@@ -51,7 +51,7 @@ func tick(dt: float) -> StringName:
 	# standing up, and in a duct its figure goes through the roof.
 	if c.input.turn_pressed and not c.sweeping_look and c.consume_buffered_turn():
 		c.sweep_look(DfTurn180Move.CLOCKWISE * PI, (c.config.move(DfTurn180MoveConfig) as DfTurn180MoveConfig).turn_time)
-	if not ground_step(dt).on_floor:
+	if not standing_step(dt):
 		c.velocity.y = 0.0
 		return MoveNames.FALLING
 	if not c.input.crouch_held and c.posture.can_stand():

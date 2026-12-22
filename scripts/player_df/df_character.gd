@@ -101,6 +101,10 @@ var _recent_wall_side := 0
 var _recent_wall_timer := 0.0
 ## Seconds in which no wall is climbed or run on; see DfTurn180Move.
 var walls_off := 0.0
+## Seconds the body has stood with its centre over a drop; see DfMove.standing_step().
+var off_balance := 0.0
+## And the way it would tip.
+var off_balance_way := Vector3.ZERO
 ## Not dfgk's: what the body stands on and where that was, so that a lift or a
 ## train carries it. Null off the ground.
 var _base: Node3D = null
@@ -219,6 +223,7 @@ func teleport(feet: Vector3, p_yaw: float) -> void:
 	_gravity_window_left = 0.0
 	_recent_wall_timer = 0.0
 	walls_off = 0.0
+	off_balance = 0.0
 	jumped = false
 	back_landing_pending = false
 	moves.start(MoveNames.WALKING if body.probe_floor(true) else MoveNames.FALLING)

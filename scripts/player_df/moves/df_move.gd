@@ -210,6 +210,119 @@ func carry_ballistically(dt: float) -> DfKinematicBody.FallReport:
 	c.telemetry.wall = report.wall
 	return report
 
+## Rays round the rim of the base, asked where it rests.
+const FOOTING_RAYS := 16
+
+## ground_step() for a move that stands, with ME's TdPlayerPawn.SlideOffLedge: a
+## body out over a drop, or on something too narrow to stand on, for
+## `slide_off_delay` is slid off it. Returns whether it still has a floor.
+##
+## Only a slow one: a run along a handrail is kept up for as long as it runs.
+##
+## Once it slides the stick is not asked. DO NOT let it be: a player holding
+## forward against a wall walks back in as fast as they slide, and hangs on a trim
+## for good. A jump still gets away.
+func standing_step(dt: float, speed_modifier: float = NAN) -> bool:
+	var c = character
+	var body: DfBodyConfig = c.config.body
+	if body.slide_off_ledges and c.off_balance > body.slide_off_delay:
+		var off: Vector3 = c.off_balance_way
+		var before: Vector3 = c.body.position
+		var want := off * body.slide_off_speed * dt
+		c.body.walk(want)
+		c.velocity = off * body.slide_off_speed
+		if not c.body.on_floor:
+			c.off_balance = 0.0
+			set_grounded(false)
+			c.telemetry.log_event("slid off an edge")
+			return false
+		# A wall in the way, or something under it after all: it stands.
+		if (c.body.position - before).dot(off) < want.length() * 0.5 or _overhang() == Vector3.ZERO:
+			c.off_balance = 0.0
+			c.velocity = Vector3.ZERO
+		return true
+	ground_step(dt, speed_modifier)
+	var flat := Vector2(c.velocity.x, c.velocity.z).length()
+	var way := _overhang() if body.slide_off_ledges and c.body.on_floor and flat < body.slide_off_below else Vector3.ZERO
+	c.off_balance = c.off_balance + dt if way != Vector3.ZERO else 0.0
+	c.off_balance_way = way
+	return c.body.on_floor
+
+## The way the body would tip, or zero for one that stands. It stands with
+## something under its centre wider than twice `slide_off_margin`, or something on
+## both sides of it, as over a gap or a grating.
+func _overhang() -> Vector3:
+	var c = character
+	var margin: float = c.config.body.slide_off_margin
+	var rim: float = c.body.shape_half_width - 0.01
+	var half := FOOTING_RAYS / 2
+	c.probes.begin("footing")
+	# Flat ground answers here, for eight rays.
+	var flat := true
+	for i in half:
+		flat = flat and _footing_at(_footing_way(i) * margin)
+	if flat:
+		return Vector3.ZERO
+	var under: Variant = _footing_under(margin)
+	if under != null:
+		# Measured from what it stands on, just in from its edge. DO NOT measure from
+		# the body's centre: out past a long edge, that reads as a rail lying across.
+		var on: Vector3 = under - c.footing
+		on.y = 0.0
+		on += on.normalized() * 0.01
+		# Across the rail is the middle of the ways that find nothing on either side;
+		# an axis has no sign, so the angles are averaged doubled.
+		var axis := Vector2.ZERO
+		for i in half:
+			var way := _footing_way(i)
+			if not (_footing_at(on + way * margin) or _footing_at(on - way * margin) \
+					or _footing_at(way * rim) or _footing_at(-way * rim)):
+				axis += Vector2.from_angle(2.0 * atan2(way.z, way.x))
+		if axis.length_squared() < 1e-6:
+			return Vector3.ZERO
+		var across := Vector2.from_angle(axis.angle() * 0.5)
+		var out := Vector3(across.x, 0.0, across.y)
+		return -out if on.dot(out) > 0.0 else out
+	var held: Array[int] = []
+	for i in FOOTING_RAYS:
+		if _footing_at(_footing_way(i) * rim):
+			held.append(i)
+	if held.is_empty():
+		# Too thin for the rays: away from where the base touches.
+		var touch: Vector3 = c.footing - c.body.floor_hit.point if c.body.floor_hit != null else Vector3.ZERO
+		touch.y = 0.0
+		return touch.normalized() if touch.length_squared() > 1e-6 else Vector3.ZERO
+	# The widest stretch of rim with nothing under it: past half the way round, the
+	# body tips toward its middle.
+	var widest := 0
+	var toward := 0.0
+	for i in held.size():
+		var next: int = held[i + 1] if i + 1 < held.size() else held[0] + FOOTING_RAYS
+		if next - held[i] > widest:
+			widest = next - held[i]
+			toward = held[i] + widest * 0.5
+	return _footing_way(toward) if widest > half else Vector3.ZERO
+
+func _footing_way(i: float) -> Vector3:
+	var angle := TAU * i / FOOTING_RAYS
+	return Vector3(cos(angle), 0.0, sin(angle))
+
+## Whether anything is within a step under the base at `offset` from its centre. As
+## deep as a step: a body on its way up one has its centre behind the edge.
+func _footing_at(offset: Vector3) -> bool:
+	var at: Vector3 = character.footing + offset
+	return character.probes.ray(at + Vector3.UP * 0.05, at + Vector3.DOWN * _footing_depth()) != null
+
+## Where something is within `radius` of the middle of the base, or null.
+func _footing_under(radius: float) -> Variant:
+	var at: Vector3 = character.footing
+	var hit = character.probes.sphere_cast(radius, at + Vector3.UP * (radius + 0.05), at + Vector3.DOWN * (_footing_depth() - radius))
+	return hit.point if hit != null else null
+
+func _footing_depth() -> float:
+	var body: DfBodyConfig = character.config.body
+	return maxf(body.max_step_height, body.max_step_down_height) + 0.05
+
 ## One tick on the floor under the player's control, by the speed model: walk,
 ## strafe or run as the input says, friction, the slope's share, then the body
 ## walked and the velocity read back from what it actually did.

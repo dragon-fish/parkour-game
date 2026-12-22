@@ -189,3 +189,57 @@ func test_the_turn_key_in_a_crouch_turns_round_without_standing_up() -> void:
 		assert_eq(_current(), MoveNames.CROUCH)
 		assert_almost_eq(_height(), w.config.body.crouch_height, 1e-3)
 	assert_almost_eq(absf(DfCharacter.wrap_angle(w.character.yaw - from)), PI, 1e-3)
+
+# --- footing -----------------------------------------------------------------------
+
+## A platform 5 m up with its edge at z = 0, and the body `past` metres beyond it.
+func _over_the_edge(past: float, more: Callable = Callable()) -> void:
+	_crouch_world()
+	w.box(Vector3(0, 4.5, -2), Vector3(6, 1, 4))
+	if more.is_valid():
+		more.call()
+	w.place(Vector3(0, 5, past))
+	w.step(60)
+
+func test_a_body_with_its_centre_over_a_drop_slides_off_the_edge() -> void:
+	for past: float in [0.2, 0.3, 0.38]:
+		_over_the_edge(past)
+		assert_lt(w.character.footing.y, 4.9, "%.2f m past the edge" % past)
+
+func test_holding_forward_against_a_wall_does_not_keep_a_body_on_its_trim() -> void:
+	_crouch_world()
+	w.box(Vector3(0, 6, -2), Vector3(6, 12, 4))
+	w.box(Vector3(0, 4.95, 0.05), Vector3(6, 0.1, 0.1))
+	w.place(Vector3(0, 5, 0.41))
+	w.input.set_move(0, 1)
+	w.step(180)
+	assert_lt(w.character.footing.y, 4.0)
+
+func test_a_handrail_is_run_along_and_not_stood_on() -> void:
+	_crouch_world()
+	w.box(Vector3(0, 4.96, -20), Vector3(0.08, 0.08, 40))
+	w.place(Vector3(0, 5, -1))
+	w.character.velocity = Vector3(0, 0, -6)
+	w.input.set_move(0, 1)
+	w.step(150)
+	assert_almost_eq(w.character.footing.y, 5.0, 0.01, "running")
+	w.input.set_move(0, 0)
+	w.step(20)
+	var stopped := w.character.footing.z
+	w.step(120)
+	assert_lt(w.character.footing.y, 4.0, "stopped")
+	assert_almost_eq(w.character.footing.z, stopped, 0.5, "off its side, not along it")
+
+func test_a_body_only_just_past_the_edge_or_over_a_gap_stands() -> void:
+	_over_the_edge(0.05)
+	assert_almost_eq(w.character.footing.y, 5.0, 0.01)
+	_over_the_edge(0.3, func() -> void: w.box(Vector3(0, 4.5, 2.6), Vector3(6, 1, 4)))
+	assert_almost_eq(w.character.footing.y, 5.0, 0.01, "over a 0.6 m gap")
+
+func test_a_step_is_climbed_slowly_without_being_slid_off() -> void:
+	_crouch_world()
+	w.box(Vector3(0, 0.19, -10), Vector3(6, 0.38, 19))
+	w.place(Vector3.ZERO)
+	w.input.set_move(0, 0.25)
+	w.step(240)
+	assert_almost_eq(w.character.footing.y, 0.38, 0.01)

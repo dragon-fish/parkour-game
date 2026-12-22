@@ -45,6 +45,8 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 			view.damage_shake = on
 			if not on:
 				view.damage.reset(), "受击镜头晃动")
+	dials.add_switch("窄边站不住", func() -> bool: return c.body.slide_off_ledges,
+		func(on: bool) -> void: c.body.slide_off_ledges = on, "窄边站不住")
 	# Read once, when a death begins.
 	dials.add_switch("死亡布娃娃", func() -> bool: return player.ragdoll_death,
 		func(on: bool) -> void: player.ragdoll_death = on, "死亡布娃娃")

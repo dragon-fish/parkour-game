@@ -12,11 +12,8 @@ extends RefCounted
 # step's top edge as something between a wall and a floor.
 #
 # The price is that the body stands wherever any of its base rests, on a crack or
-# a trim a few centimetres deep with the rest of it over the drop. LEFT SO ON
-# PURPOSE. ME pushes such a body off after 0.2 s ([ME:CONFIRMED decompile N2 §2c]
-# TdPlayerPawn.SlideOffLedge; the ME player has it, Player._slide_off_ledge()).
-# DO NOT port that here as a fix: being pushed off costs the feel of the edges,
-# and makes the game too hard on a touch screen.
+# a trim a few centimetres deep with the rest of it over the drop. The moves on
+# the ground slide it off again: DfMove.standing_step(). DO NOT answer it here.
 
 const SHAPE_BOX := &"box"
 const SHAPE_CYLINDER := &"cylinder"

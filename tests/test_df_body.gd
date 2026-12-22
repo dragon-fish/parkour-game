@@ -76,6 +76,7 @@ func test_a_wall_met_at_an_angle_is_slid_along_not_stuck_to() -> void:
 func test_the_body_stands_at_the_very_edge_of_a_platform() -> void:
 	for shape in SHAPES:
 		_world(shape)
+		w.config.body.slide_off_ledges = false
 		w.box(Vector3(0, 1, 10), Vector3(10, 2, 10))
 		# Three quarters of the base hanging over the drop.
 		w.place(Vector3(0, 2, 5 - w.config.body.half_width / 2.0))

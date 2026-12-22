@@ -30,9 +30,9 @@ func tick(dt: float) -> StringName:
 	# A removed crouch ability cannot grant standing speed inside a duct.
 	if c.posture.standing_blocked:
 		var crouched: DfMoveConfig = c.config.move(DfCrouchMoveConfig)
-		return &"" if ground_step(dt, crouched.speed_modifier).on_floor else MoveNames.FALLING
+		return &"" if standing_step(dt, crouched.speed_modifier) else MoveNames.FALLING
 	var taken := try_offers(c.movement.transitions.ground)
 	if taken != &"":
 		return taken
 	# Off the last of the floor: the fall begins from here, with no speed downward.
-	return &"" if ground_step(dt).on_floor else MoveNames.FALLING
+	return &"" if standing_step(dt) else MoveNames.FALLING

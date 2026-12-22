@@ -26,3 +26,15 @@ extends Resource
 @export var max_step_height := 0.4
 ## How far under the feet a floor is still walked down onto rather than fallen to.
 @export var max_step_down_height := 0.35
+## Not dfgk's: whether a body whose centre is out over a drop slides off, as ME's
+## does. A touch screen may want it off: every narrow edge is harder with it.
+@export var slide_off_ledges := true
+## [ME:CONFIRMED decompile] CheckValidFloor: how far past the edge the centre may
+## be and still stand, metres, and half the width of a rail too narrow to stand
+## on; and SlideOffLedge's timer, seconds.
+@export var slide_off_margin := 0.1
+@export var slide_off_delay := 0.2
+## Dial: under this speed only, m/s: a handrail can be run along, not stood on.
+@export var slide_off_below := 3.0
+## Dial: how fast it goes, m/s. ME puts the body past the edge at once.
+@export var slide_off_speed := 2.0
