@@ -55,6 +55,8 @@ var _path: StepPath
 var _plants: DfSpringBoardQuery.Plants = null
 var _phase := APPROACH
 var _aborted := false
+## Why the last pair of plants found was no good, or "".
+var _no_room := ""
 ## Horizontal speed at entry, what the throw is priced against. Read before the
 ## steps zero the velocity.
 var _entry_speed := 0.0
@@ -85,17 +87,27 @@ func offer(_from: DfMove) -> bool:
 		return refuse("no jump pressed")
 	if not c.grounded:
 		return refuse("not on the ground")
-	var plants := DfSpringBoardQuery.query(c.probes, cfg)
+	_no_room = ""
+	var plants := DfSpringBoardQuery.query(c.probes, cfg, _room_on)
 	if plants == null:
-		return refuse("no two plants ahead")
-	if not c.fits_standing_at(plants.plant_1 + ROOM_LIFT):
-		return refuse("no room on the first plant")
-	if not c.fits_standing_at(plants.plant_2 + ROOM_LIFT):
-		return refuse("no room on the second plant")
+		return refuse(_no_room if _no_room != "" else "no two plants ahead")
 	if not c.consume_jump():
 		return refuse("jump press already spent")
 	_plants = plants
 	return true
+
+## Whether the body has room on both plants. On the first it is asked for from the
+## second's height up: what stands beside the first no higher than the second is
+## stepped over on the way. DO NOT ask for it from the first's own height: crates
+## stacked close together then never make a spring board.
+func _room_on(plant_1: Vector3, plant_2: Vector3) -> bool:
+	if not character.fits_standing_at(Vector3(plant_1.x, plant_2.y, plant_1.z) + ROOM_LIFT):
+		_no_room = "no room on the first plant"
+	elif not character.fits_standing_at(plant_2 + ROOM_LIFT):
+		_no_room = "no room on the second plant"
+	else:
+		return true
+	return false
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var c = character

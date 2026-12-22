@@ -6,8 +6,9 @@ extends RefCounted
 #
 # FINDS POINTS, NOT FACES: every probe is a sphere dropped from above onto a
 # candidate point, so a pole thinner than the body counts. Nothing about width
-# or depth is asked. Whether the body FITS on either plant is the move's
-# question (fits_standing_at), not this one's.
+# or depth is asked. Whether the body FITS on the plants is the move's to say:
+# query() asks it of each pair (`room`) and goes on to the next one if not. DO
+# NOT give up on the first pair: among crates the next bearing often has room.
 #
 # The first plant is looked for straight ahead, nearest first, out to
 # trigger_distance. The second on rings of plant_spacing around the first,
@@ -40,7 +41,8 @@ const IMPROVEMENT_EPSILON := 1e-4
 ## rise, at least plant_height_tolerance.
 const SLOPE_TOLERANCE := 0.1
 
-static func query(rig: DfProbeRig, limits: DfSpringBoardMoveConfig) -> Plants:
+## `room` is func(plant_1: Vector3, plant_2: Vector3) -> bool.
+static func query(rig: DfProbeRig, limits: DfSpringBoardMoveConfig, room: Callable) -> Plants:
 	rig.begin("springBoard")
 	var feet := rig.feet
 	var forward := rig.forward
@@ -103,6 +105,8 @@ static func query(rig: DfProbeRig, limits: DfSpringBoardMoveConfig) -> Plants:
 			var plant_2 := _walk_off_the_lip(rig, at, top, toward, maxf(feet.y + limits.plant_2_min_height, plant_1.y + tol),
 				feet.y + limits.plant_2_max_height, limits.plant_2_max_height, limits)
 			if _one_slope(rig, plant_1, plant_2, limits):
+				continue
+			if not room.call(plant_1, plant_2):
 				continue
 			var out := Plants.new()
 			out.plant_1 = plant_1

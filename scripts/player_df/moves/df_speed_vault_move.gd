@@ -84,6 +84,7 @@ func _detect() -> String:
 	limits.over_probe_distance = vault.over_probe_distance
 	limits.deep_over_distance = vault.deep_over_distance(c.horizontal_speed)
 	limits.deep_over_drop = vault.deep_over_drop
+	limits.across_height = vault.pass_height * 0.5
 	limits.slabs = not c.grounded and c.velocity.y > 0.0
 	limits.fall_drop = -c.velocity.y * c.tick_seconds if falling else 0.0
 	var hit := DfVaultQuery.query(c.probes, limits)
@@ -103,8 +104,13 @@ func _detect() -> String:
 	# leave it somewhere it can stand.
 	if is_nan(c.rise_to_fit(hit.top, vault.pass_height)):
 		return "no room over the top"
-	if not c.fits_standing_at(_landing_for(hit, _direction())):
+	var landing := _landing_for(hit, _direction())
+	if not c.fits_standing_at(landing):
 		return "no room where it lands"
+	var lip := hit.face_point + Vector3(hit.face_normal.x, 0.0, hit.face_normal.z) * DfProbeRig.CEILING_PROBE_INSET
+	lip.y = hit.top.y
+	if not DfVaultQuery.open_across(c.probes, lip, landing, limits.across_height):
+		return "a wall in the way across"
 	# Committed ahead of contact by time, or already touching on the way up (a
 	# climb topping out has no speed to divide by). DO NOT drop the rise: a body
 	# merely resting against a face would vault from a standstill, end where it

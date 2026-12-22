@@ -80,6 +80,9 @@ class Limits:
 	## now is met by the body's flat side within this tick: a wall, not a
 	## landing, and no tick is left to see it as a rescue.
 	var fall_drop := 0.0
+	## Not dfgk's: height over the top at which the body's way across is looked
+	## along for a wall.
+	var across_height := 0.0
 	## Not dfgk's: look from above too where the column met nothing. For a body
 	## rising through the air: the edge of a platform is thinner than the column's
 	## rays are apart, and is passed between two of them.
@@ -224,6 +227,15 @@ static func _floor_before(rig: DfProbeRig, face_point: Vector3, face_normal: Vec
 	var hit := rig.ray_down(from, limits.table_ceiling + DfProbeRig.SURFACE_ORIGIN_MARGIN)
 	return hit.point if hit != null and rig.is_walkable(hit.normal) else null
 
+## Not dfgk's: whether nothing stands `height` over `from`'s level between there
+## and `to`. A wall in a level is one skin, met from its front only: behind it
+## there is no floor and all the room in the world, which reads as an obstacle to
+## vault clean over. DO NOT leave this to the room where the body lands: that is
+## blind from behind.
+static func open_across(rig: DfProbeRig, from: Vector3, to: Vector3, height: float) -> bool:
+	var level := from.y + height
+	return rig.ray(Vector3(from.x, level, from.z), Vector3(to.x, level, to.z)) == null
+
 ## PKG _query_vault_over: a ray down from just over a point over_probe_distance
 ## past the top, as deep as a vault reaches. Nothing there is an over with a
 ## drop beyond (a fence over a stairwell), NOT an onto: a thin wall over a drop
@@ -231,6 +243,8 @@ static func _floor_before(rig: DfProbeRig, face_point: Vector3, face_normal: Vec
 ## there. The top going on, or something that is not a floor, is an onto.
 static func _far_side(rig: DfProbeRig, top: Vector3, limits: Limits, past: float = limits.over_probe_distance) -> Dictionary:
 	var from := top + rig.forward * past
+	if not open_across(rig, top, from, limits.across_height):
+		return {over = false, point = null}
 	from.y += DfProbeRig.SURFACE_ORIGIN_MARGIN
 	# PKG's ray reports a buried start as a hit with no normal, which reads as
 	# onto. Here a buried start would see through what it is in.

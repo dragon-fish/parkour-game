@@ -28,6 +28,19 @@ var sweeper: DfShapeSweeper
 
 var _count := 0
 
+## A wall that is one skin, 6 m wide and high, met only from +Z, as the walls of
+## ME's levels are.
+func skin(z: float) -> void:
+	var body := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var mesh := ConcavePolygonShape3D.new()
+	mesh.set_faces(PackedVector3Array([
+		Vector3(-3, 0, z), Vector3(-3, 6, z), Vector3(3, 6, z),
+		Vector3(-3, 0, z), Vector3(3, 6, z), Vector3(3, 0, z)]))
+	shape.shape = mesh
+	body.add_child(shape)
+	add_child(body)
+
 ## `shape` is "box" or "cylinder". `options`:
 ##   moves: Array of move scripts registered on top of the package's own; one of
 ##          the same name replaces it.

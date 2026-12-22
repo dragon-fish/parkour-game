@@ -162,3 +162,12 @@ func test_a_strafe_key_held_dodges_though_a_spring_board_is_ahead() -> void:
 	w.input.press_jump()
 	w.step(1)
 	assert_eq(w.character.moves.current_name, MoveNames.DODGE_JUMP)
+
+## A crate at the second plant's height stands right beside the first tier, and a
+## post stands where the second plant would be straight ahead.
+func test_clutter_beside_the_plants_does_not_stop_a_spring_board() -> void:
+	var cluttered := func(t: DfWorld) -> void:
+		_two_tiers(t)
+		t.box(Vector3(0.45, 0.6, FACE - 0.3), Vector3(0.4, 1.2, 0.6))
+		t.box(Vector3(0.2, 1.5, FACE - 1.6), Vector3(0.1, 3, 0.1))
+	assert_has(_attempt(cluttered, {press_at = 1.5}).seen, MoveNames.SPRING_BOARD)

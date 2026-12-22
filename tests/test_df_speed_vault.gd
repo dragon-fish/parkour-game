@@ -254,3 +254,14 @@ func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 		wall.call(t)
 		t.box(Vector3(0, 2.6, FACE - 0.2), Vector3(6, 1.4, 0.4)), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
+
+## A bin against a wall, with nothing behind the wall.
+func test_an_obstacle_against_a_wall_is_not_vaulted_through_the_wall() -> void:
+	for depth: float in [0.06, 0.4, 0.9]:
+		var against := func(t: DfWorld) -> void:
+			t.box(Vector3(0, 0.5, FACE - depth * 0.5), Vector3(6, 1.0, depth))
+			t.skin(FACE - depth)
+		for jump_at: float in [1.5, 2.5, 3.5]:
+			_run_at(against, jump_at)
+			w.step(60)
+			assert_gt(w.character.footing.z, FACE - depth, "%.2f m deep, jumped at %.1f" % [depth, jump_at])
