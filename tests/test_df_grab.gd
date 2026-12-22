@@ -182,6 +182,25 @@ func test_a_fence_hung_from_is_climbed_over_and_never_stood_on() -> void:
 		assert_lt(w.character.footing.z, FACE_Z - depth)
 		assert_almost_eq(w.character.footing.y, 0.0, 0.05)
 
+## A door frame standing 6 cm out from a wall that is one skin, with the room
+## over the door behind it, as ME's levels are built.
+func test_a_trim_with_the_wall_right_behind_it_is_not_caught() -> void:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder", _only())
+	w.box(Vector3(0, 1.1, FACE_Z - 1), Vector3(6, 2.2, 2))
+	var skin := StaticBody3D.new()
+	var shape := CollisionShape3D.new()
+	var mesh := ConcavePolygonShape3D.new()
+	var z := FACE_Z - 0.06
+	mesh.set_faces(PackedVector3Array([
+		Vector3(-3, 0, z), Vector3(-3, 6, z), Vector3(3, 6, z),
+		Vector3(-3, 0, z), Vector3(3, 6, z), Vector3(3, 0, z)]))
+	shape.shape = mesh
+	skin.add_child(shape)
+	w.add_child(skin)
+	w.step(2)
+	assert_does_not_have(_jump_at_ledge(), MoveNames.INTO_GRAB)
+
 func test_a_ledge_above_reach_is_not_caught() -> void:
 	_world(4.5)
 	w.input.set_move(0, 1)

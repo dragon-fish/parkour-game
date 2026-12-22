@@ -157,7 +157,8 @@ func hold() -> Dictionary:
 	return {normal = _face_normal, hand = _edge, ladder = null}
 
 func has_room_above() -> bool:
-	return not is_nan(character.rise_to_fit(_edge, character.config.body.crouch_height))
+	return DfLedgeQuery.open_over(character.probes, _edge, _face_normal) \
+		and not is_nan(character.rise_to_fit(_edge, character.config.body.crouch_height))
 
 ## None after a transfer: it hands the body back within the cooldown, to another
 ## ledge.
