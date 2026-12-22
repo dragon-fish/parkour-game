@@ -13,6 +13,7 @@ extends DfMove
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.CROUCH
+	cue = DfCue.Kind.DOWN
 	group = LEGS
 	enters_grounded = true
 	cfg = character.config.move(DfCrouchMoveConfig)

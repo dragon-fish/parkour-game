@@ -16,6 +16,7 @@ var _entry_yaw := 0.0
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.LANDING
+	cue = DfCue.Kind.HELPLESS
 	group = LEGS
 	enters_grounded = true
 	cfg = character.config.move(DfLandingMoveConfig)

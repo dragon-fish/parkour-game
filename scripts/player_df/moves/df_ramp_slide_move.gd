@@ -14,6 +14,7 @@ var _lost := 0.0
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.RAMP_SLIDE
+	cue = DfCue.Kind.DOWN
 	group = LEGS
 	enters_grounded = false
 	cfg = character.config.move(DfRampSlideMoveConfig)

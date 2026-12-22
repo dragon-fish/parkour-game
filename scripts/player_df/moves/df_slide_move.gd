@@ -18,6 +18,7 @@ var _entry_yaw := 0.0
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.SLIDE
+	cue = DfCue.Kind.DOWN
 	group = LEGS
 	enters_grounded = true
 	cfg = character.config.move(DfSlideMoveConfig)

@@ -84,6 +84,9 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	var turn: DfTurn180MoveConfig = cfg
 	_mode = _found_mode
 	_from_climb = _found_ahead
+	# A climb's turn is UP all through: taken from the wall, its push would start
+	# pointing back and swing right round with the view.
+	cue = DfCue.Kind.NONE if _mode != MODE_WALL else (DfCue.Kind.UP if _from_climb else DfCue.Kind.PUSH_OFF)
 	_entry_velocity = Vector3(c.velocity.x, 0.0, c.velocity.z)
 	_normal = Vector3.ZERO
 	_target_yaw = DfCharacter.wrap_angle(c.yaw + CLOCKWISE * PI)

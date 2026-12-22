@@ -31,6 +31,7 @@ var _ceiling := 0.0
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.WALL_CLIMB
+	cue = DfCue.Kind.UP
 	cfg = character.config.move(DfWallClimbMoveConfig)
 
 ## PKG climb_height_for(): how high above the contact point a climb started at

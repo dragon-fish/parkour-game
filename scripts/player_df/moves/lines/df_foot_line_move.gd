@@ -52,6 +52,8 @@ var _assist := NAN
 func _init(p_character, p_paths: Array, p_name: StringName) -> void:
 	super(p_character, p_paths)
 	name = p_name
+	if name == MoveNames.BALANCE:
+		cue = DfCue.Kind.BALANCING
 	group = LEGS
 
 func _contact() -> Vector3:

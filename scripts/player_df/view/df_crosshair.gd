@@ -15,22 +15,19 @@ extends CanvasLayer
 # NEVER HIDDEN BY A DEATH, unlike dfgk's: there is still something to rest the
 # eyes on, which is what keeps a tumbling view bearable.
 #
-# A small cross means hurt and not answering: dead, or in one of HELPLESS. DO NOT
-# give it to a move that still reads a key, such as lying on the back, which
-# waits for one to get up.
-#
-# It also says what the body is doing:
-#   wall run                  a chevron the way a jump pushes off the wall, as seen:
-#                             sideways along the wall, up (ahead) turned to face off it
-#   wall climb                a chevron pointing up, and still while turned round
-#                             for as long as a jump would kick
-#   slide, ramp, crouch       a chevron pointing down
-#   roll                      a ring with a gap round the dot; the gap goes round
-#                             once as the view does, and is back on top as it ends.
-#                             The dot stays: a turning thing is not one to look at.
-#   the input locked          [poolcore] a bigger dot with a halo: a scene or an
-#                             interaction has the player
-#   beam                      [PKG] an arc over the dot with the lean on it
+# A STATE MACHINE OF ITS OWN: each frame one DfCue is in force (_choose()), each
+# cue has one shape (SHAPES), and a shape comes and goes over its own time. It
+# knows no move by name: a move says what it means by its `cue`. DO NOT test for a
+# move here.
+#   CHEVRON   down or up; for a push off a wall, the way it goes as seen: sideways
+#             along the wall, up (ahead) turned to face off it
+#   GAPPED    a ring with a gap round the dot; the gap goes round once as the view
+#             does, and is back on top as the roll ends. The dot stays: a turning
+#             thing is not one to look at.
+#   RING      something to use is aimed at
+#   BIG_DOT   [poolcore] with a halo: the view is not the player's
+#   CROSS     hurt and not answering
+#   ARC       [PKG] over the dot, with the beam's lean on it
 # WHATEVER THE SHAPE, its point (a chevron's tip, a ring's middle) is the exact
 # centre of the screen: the eyes hold on to that place.
 #
@@ -40,6 +37,26 @@ extends CanvasLayer
 # dot.
 
 const GROUP := &"df_interaction"
+
+enum Shape {DOT, ARC, CHEVRON, GAPPED, RING, BIG_DOT, CROSS}
+const SHAPES := {
+	DfCue.Kind.NONE: Shape.DOT,
+	DfCue.Kind.BALANCING: Shape.ARC,
+	DfCue.Kind.DOWN: Shape.CHEVRON,
+	DfCue.Kind.UP: Shape.CHEVRON,
+	DfCue.Kind.PUSH_OFF: Shape.CHEVRON,
+	DfCue.Kind.ROLLING: Shape.GAPPED,
+	DfCue.Kind.AIMING: Shape.RING,
+	DfCue.Kind.HELD: Shape.BIG_DOT,
+	DfCue.Kind.HELPLESS: Shape.CROSS,
+}
+## Seconds a shape takes to come and to go; none for one not named.
+const SHAPE_SECONDS := {
+	Shape.CHEVRON: GROW_SECONDS,
+	Shape.GAPPED: GROW_SECONDS,
+	Shape.RING: GROW_SECONDS,
+	Shape.BIG_DOT: HELD_SECONDS,
+}
 
 ## dfgk CSS: the dot is 4 px across with a 2 px border, the ring 20 px; both
 ## ease out over 140 ms. The prompt sits 17 px under the centre and fades in
@@ -69,8 +86,6 @@ const ARC_SPAN := PI / 3.0
 const ARC_TRACK_WIDTH := 2.0
 const ARC_MARK_WIDTH := 4.0
 const LAYER := 101
-## The moves that read no input at all, for having gone wrong.
-const HELPLESS: Array[StringName] = [MoveNames.FALL_UNCONTROLLED, MoveNames.LANDING, MoveNames.STUMBLE]
 const GROW_SECONDS := 0.14
 const PROMPT_OFFSET := 17.0
 const PROMPT_FADE_SECONDS := 0.12
@@ -83,26 +98,22 @@ const PROMPT_BORDER := Color("#ffffffdd")
 var _mark: Control
 var _prompt: PanelContainer
 var _prompt_label: Label
-## 0 = dot, 1 = ring; eased toward the target at 1 / GROW_SECONDS per second.
-var _grow := 0.0
+## What the player is being told.
+var cue := DfCue.Kind.NONE
+## How far in each Shape is, 0 to 1.
+var _amounts := PackedFloat32Array()
 var _shown := 0.0
-var _drawn_size := -1.0
-var _cross := false
-## 0 = dot, 1 = the bigger dot of a view taken over.
-var _held := 0.0
-## 0 = dot, 1 = the roll's ring round it, and how much of the roll is done.
-var _roll := 0.0
+## How much of the roll is done.
 var _rolled := 0.0
-## 0 = dot, 1 = chevron, and the way it points.
-var _chevron := 0.0
+## The way the chevron points.
 var _points := Vector2.DOWN
 ## The beam's lean and where it is going, -1 to 1, positive to the screen's right.
-var _balancing := false
 var _lean := 0.0
 var _lean_rate := 0.0
 
 func _ready() -> void:
 	layer = LAYER
+	_amounts.resize(Shape.size())
 	_mark = Control.new()
 	_mark.name = "Mark"
 	_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -134,85 +145,69 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_mark.queue_redraw)
 
 func _process(delta: float) -> void:
-	var dead: bool = player != null and player.current_hp() <= 0.0
 	var clear := 1.0 - _curtain()
 	_mark.modulate.a = clear
-	var move: StringName = player.current_move_name() if player != null else &""
-	var helpless := dead or move in HELPLESS
-	if helpless != _cross:
-		_cross = helpless
-		_mark.queue_redraw()
-	var focus := get_tree().get_first_node_in_group(GROUP)
-	var ready := not helpless and focus != null and focus.focused_button() != null
-	if ready:
-		_prompt_label.text = focus.interact_label()
-	var target := 1.0 if ready else 0.0
-	_grow = move_toward(_grow, target, delta / GROW_SECONDS)
-	var held := 1.0 if player != null and player.is_input_locked() and not helpless else 0.0
-	if _held != held:
-		_held = move_toward(_held, held, delta / HELD_SECONDS)
-		_mark.queue_redraw()
-	var rolling := move == MoveNames.SKILL_ROLL and not helpless
-	if rolling:
-		var moves: DfMoveMachine = player.character.moves
-		_rolled = clampf((moves.time + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second) / float(moves.pose.spin.over), 0.0, 1.0)
-	if rolling or _roll > 0.0:
-		_roll = move_toward(_roll, 1.0 if rolling else 0.0, delta / GROW_SECONDS)
-		_mark.queue_redraw()
-	_follow_move(move, not ready, delta)
-	_shown = move_toward(_shown, target, delta / PROMPT_FADE_SECONDS)
-	var size := lerpf(DOT_SIZE, READY_SIZE, _ease_out(_grow))
-	if size != _drawn_size:
-		_drawn_size = size
-		_mark.queue_redraw()
+	cue = _choose()
+	_read(delta)
+	for shape: Shape in Shape.values():
+		var target := 1.0 if shape == SHAPES[cue] else 0.0
+		# Drawn again while it is up, and once more as it goes: a canvas item keeps
+		# its last drawing.
+		if _amounts[shape] > 0.0 or target > 0.0:
+			_mark.queue_redraw()
+		var seconds: float = SHAPE_SECONDS.get(shape, 0.0)
+		_amounts[shape] = move_toward(_amounts[shape], target, delta / seconds) if seconds > 0.0 else target
+	_shown = move_toward(_shown, 1.0 if cue == DfCue.Kind.AIMING else 0.0, delta / PROMPT_FADE_SECONDS)
 	_prompt.modulate.a = _shown * clear
 	_prompt.visible = _shown > 0.0
 	if _prompt.visible:
 		_prompt.reset_size()
 		var centre := _mark.size * 0.5
-		var rise := PROMPT_RISE * (1.0 - _ease_out(_grow))
+		var rise := PROMPT_RISE * (1.0 - _ease_out(_amounts[Shape.RING]))
 		_prompt.position = Vector2(centre.x - _prompt.size.x * 0.5, centre.y + PROMPT_OFFSET - rise)
 
-## The chevron and the beam's arc, from what the body is doing.
-func _follow_move(move: StringName, free: bool, delta: float) -> void:
-	var points := Vector2.ZERO
-	var balancing := false
-	match move:
-		MoveNames.SLIDE, MoveNames.RAMP_SLIDE, MoveNames.CROUCH:
-			points = Vector2.DOWN
-		MoveNames.WALL_CLIMB:
-			points = Vector2.UP
-		MoveNames.WALL_RUN:
-			points = _on_screen(player.character.moves.pose.kick, player.character.yaw)
-		MoveNames.TURN_180:
+## The weightiest of what the move, the rules and the level have to say.
+func _choose() -> DfCue.Kind:
+	if player == null or player.character == null:
+		return DfCue.Kind.NONE
+	if player.current_hp() <= 0.0:
+		return DfCue.Kind.HELPLESS
+	var chosen: DfCue.Kind = player.character.moves.cue
+	if player.is_input_locked():
+		chosen = maxi(chosen, DfCue.Kind.HELD) as DfCue.Kind
+	var focus := get_tree().get_first_node_in_group(GROUP)
+	if focus != null and focus.focused_button() != null:
+		chosen = maxi(chosen, DfCue.Kind.AIMING) as DfCue.Kind
+	if chosen == DfCue.Kind.AIMING:
+		_prompt_label.text = focus.interact_label()
+	return chosen
+
+## What the cue in force is drawn from. A shape on its way out keeps the last.
+func _read(delta: float) -> void:
+	match cue:
+		DfCue.Kind.DOWN:
+			_point(Vector2.DOWN, delta)
+		DfCue.Kind.UP:
+			_point(Vector2.UP, delta)
+		DfCue.Kind.PUSH_OFF:
+			_point(_on_screen(player.character.moves.pose.kick, player.character.yaw), delta)
+		DfCue.Kind.ROLLING:
+			var moves: DfMoveMachine = player.character.moves
+			_rolled = clampf((moves.time + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second) / float(moves.pose.spin.over), 0.0, 1.0)
+		DfCue.Kind.BALANCING:
 			var pose: DfMovePose = player.character.moves.pose
-			# A climb's turn, with no kick told, points up all through: taken from
-			# the wall it would start pointing back and swing right round.
-			if pose.kick != null:
-				points = _on_screen(pose.kick, player.character.yaw)
-			elif pose.variant == "wall":
-				points = Vector2.UP
-		MoveNames.BALANCE:
-			var pose: DfMovePose = player.character.moves.pose
-			balancing = not is_nan(pose.lean)
 			# The lean is the body's; the view may look back along the beam.
 			var ahead := Vector3(-sin(pose.facing), 0.0, -cos(pose.facing))
 			var turned := -1.0 if player.character.forward.dot(ahead) < 0.0 else 1.0
 			_lean = clampf(pose.lean / DfFootLineMove.FALL_LEAN, -1.0, 1.0) * turned
 			_lean_rate = clampf(pose.lean_rate * DfFootLineMove.LEAN_TIME / DfFootLineMove.FALL_LEAN, -1.0, 1.0) * turned
-	# One more redraw after the beam: a canvas item keeps its last drawing.
-	if balancing or _balancing:
-		_mark.queue_redraw()
-	_balancing = balancing
-	var shown := 1.0 if free and points != Vector2.ZERO else 0.0
-	if points != Vector2.ZERO and not points.is_equal_approx(_points):
-		# One already up turns to it; one still to come starts there.
-		var turn := _points.angle_to(points) * (1.0 - exp(-delta * CHEVRON_TURN_RATE))
-		_points = points if _chevron <= 0.0 else _points.rotated(turn)
-		_mark.queue_redraw()
-	if _chevron != shown:
-		_chevron = move_toward(_chevron, shown, delta / GROW_SECONDS)
-		_mark.queue_redraw()
+
+## A chevron already up turns to `points`; one still to come starts there.
+func _point(points: Vector2, delta: float) -> void:
+	if _amounts[Shape.CHEVRON] <= 0.0:
+		_points = points
+	else:
+		_points = _points.rotated(_points.angle_to(points) * (1.0 - exp(-delta * CHEVRON_TURN_RATE)))
 
 ## A flat world direction as seen from above with the view's heading up.
 static func _on_screen(direction: Vector3, yaw: float) -> Vector2:
@@ -234,7 +229,7 @@ static func _ease_out(t: float) -> float:
 ## halo for dfgk's box-shadow; at the dot's size the ring closes into a disc.
 func _draw_mark() -> void:
 	var centre := (_mark.size * 0.5).round()
-	if _cross:
+	if _amounts[Shape.CROSS] > 0.0:
 		var arm := Vector2.ONE * CROSS_SIZE * 0.5
 		for pass_index in 2:
 			for along: Vector2 in [arm, Vector2(arm.x, -arm.y)]:
@@ -242,29 +237,30 @@ func _draw_mark() -> void:
 				_mark.draw_line(centre - along - over, centre + along + over,
 					Color(0.0, 0.0, 0.0, 0.75) if pass_index == 0 else Color.WHITE, BORDER + 2.0 * (1 - pass_index), true)
 		return
-	if _balancing:
+	if _amounts[Shape.ARC] > 0.0:
 		_draw_lean(centre)
-	if _roll > 0.0:
+	if _amounts[Shape.GAPPED] > 0.0:
 		_draw_roll(centre)
-	if _chevron > 0.0:
+	if _amounts[Shape.CHEVRON] > 0.0:
 		_draw_chevron(centre)
 		return
-	if _held > 0.0 and _grow <= 0.0:
-		var share := _ease_out(_held)
+	var open := _amounts[Shape.RING]
+	if _amounts[Shape.BIG_DOT] > 0.0 and open <= 0.0:
+		var share := _ease_out(_amounts[Shape.BIG_DOT])
 		var radius := lerpf(DOT_SIZE + BORDER, HELD_SIZE, share) * 0.5
 		_mark.draw_circle(centre, radius + HELD_HALO * share, Color(1.0, 1.0, 1.0, 0.35 * share), true, -1.0, true)
 		_mark.draw_circle(centre, radius + 1.5, Color(0.0, 0.0, 0.0, 0.5), true, -1.0, true)
 		_mark.draw_circle(centre, radius, Color.WHITE, true, -1.0, true)
 		return
-	var outer := _drawn_size * 0.5
+	var outer := lerpf(DOT_SIZE, READY_SIZE, _ease_out(open)) * 0.5
 	var ring := outer - BORDER * 0.5
-	var halo := Color(0.0, 0.0, 0.0, 0.55 if _grow > 0.0 else 0.75)
+	var halo := Color(0.0, 0.0, 0.0, 0.55 if open > 0.0 else 0.75)
 	_mark.draw_arc(centre, ring, 0.0, TAU, 48, halo, BORDER + 2.0, true)
 	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color.WHITE, BORDER, true)
 
 ## Turned as DfEye turns the view: once over, eased at both ends.
 func _draw_roll(centre: Vector2) -> void:
-	var share := _ease_out(_roll)
+	var share := _ease_out(_amounts[Shape.GAPPED])
 	var radius := lerpf(DOT_SIZE, ROLL_SIZE, share) * 0.5 - BORDER * 0.5
 	var from := -PI * 0.5 + TAU * _rolled * _rolled * (3.0 - 2.0 * _rolled) + ROLL_GAP * 0.5
 	var to := from + TAU - ROLL_GAP
@@ -276,7 +272,7 @@ func _draw_roll(centre: Vector2) -> void:
 ## the line stands that much back and the sharp point is what is on the centre.
 func _draw_chevron(centre: Vector2) -> void:
 	var tip := centre - _points * (BORDER * 0.5 / sin(CHEVRON_HALF_ANGLE))
-	var arm := -_points * lerpf(DOT_SIZE * 0.5, CHEVRON_ARM, _ease_out(_chevron))
+	var arm := -_points * lerpf(DOT_SIZE * 0.5, CHEVRON_ARM, _ease_out(_amounts[Shape.CHEVRON]))
 	var line := PackedVector2Array([tip + arm.rotated(CHEVRON_HALF_ANGLE), tip, tip + arm.rotated(-CHEVRON_HALF_ANGLE)])
 	_mark.draw_polyline(line, Color(0.0, 0.0, 0.0, 0.6), BORDER + 2.0, true)
 	_mark.draw_polyline(line, Color.WHITE, BORDER, true)

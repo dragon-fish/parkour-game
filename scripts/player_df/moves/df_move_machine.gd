@@ -76,6 +76,11 @@ var pose: DfMovePose:
 	get:
 		return _current.pose() if _current != null else DfMove.no_pose()
 
+## What the current move has the player told.
+var cue: DfCue.Kind:
+	get:
+		return _current.cue if _current != null else DfCue.Kind.NONE
+
 var current_name: StringName:
 	get:
 		return _current.name if _current != null else &""

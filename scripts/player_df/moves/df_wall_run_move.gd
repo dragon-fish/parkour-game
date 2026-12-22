@@ -33,6 +33,7 @@ var _turned_out := false
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.WALL_RUN
+	cue = DfCue.Kind.PUSH_OFF
 	group = LEGS
 	enters_grounded = false
 	cfg = character.config.move(DfWallRunMoveConfig)

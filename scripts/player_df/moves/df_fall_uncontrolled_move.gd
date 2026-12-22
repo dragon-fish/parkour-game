@@ -13,6 +13,7 @@ extends DfAirborneMove
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.FALL_UNCONTROLLED
+	cue = DfCue.Kind.HELPLESS
 	cfg = character.config.move(DfFallUncontrolledMoveConfig)
 	keeps_centred_body = true
 

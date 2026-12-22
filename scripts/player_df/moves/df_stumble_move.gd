@@ -18,6 +18,7 @@ var _travel := PackedVector2Array()
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.STUMBLE
+	cue = DfCue.Kind.HELPLESS
 	cfg = character.config.move(DfStumbleMoveConfig)
 	# A back landing armed before it does not outlive the blow.
 	in_flight = false

@@ -27,6 +27,7 @@ var _levelled := false
 func _init(p_character) -> void:
 	super(p_character)
 	name = MoveNames.SKILL_ROLL
+	cue = DfCue.Kind.ROLLING
 	group = LEGS
 	enters_grounded = true
 	cfg = character.config.move(DfSkillRollMoveConfig)

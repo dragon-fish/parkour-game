@@ -52,6 +52,8 @@ var enters_grounded := false
 ## Whether this move carries a flight on (a DfAirborneMove): a back landing
 ## armed earlier is kept through it.
 var in_flight := false
+## What the player is told while this move has the body, for the crosshair.
+var cue := DfCue.Kind.NONE
 ## The move's flags and numbers. A move with its own sets
 ## `character.config.move(ItsConfig)` in _init().
 var cfg: DfMoveConfig = default_config()
