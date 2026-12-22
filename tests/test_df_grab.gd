@@ -373,6 +373,9 @@ func test_a_ledge_caught_after_a_hard_landings_fall_is_hung_from_with_no_control
 	w.input.set_move(0, 1)
 	w.step(floori(lockout * 60) - 5)
 	assert_eq(_current(), MoveNames.GRAB)
+	assert_eq(w.character.moves.cue, DfCue.Kind.HELPLESS)
+	w.step(10)
+	assert_ne(w.character.moves.cue, DfCue.Kind.HELPLESS)
 	assert_has(_run(240, _until_walking), MoveNames.WALKING)
 
 func test_asking_for_a_shimmy_with_the_view_turned_along_the_ledge_walks_the_view_back_to_the_wall() -> void:

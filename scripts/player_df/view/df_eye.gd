@@ -428,7 +428,7 @@ func _apply_body_layers(from_outside: bool) -> void:
 ## channel first.
 func _view_blur(amount: float) -> void:
 	var effects: ScreenEffects = player.screen_effects
-	if effects == null or player.fall_blurring() or (amount <= 0.0 and not _blurred):
+	if effects == null or player.fall_blur() > 0.0 or (amount <= 0.0 and not _blurred):
 		return
 	_blurred = amount > 0.0
 	effects.set_blur(amount)
@@ -442,7 +442,8 @@ func _death_grade(transition: float) -> void:
 	if effects == null:
 		return
 	var k := pow(clampf(float(player.death_time) / DEATH_SECONDS, 0.0, 1.0), 2.0)
-	effects.set_blur(maxf(transition, k * 0.45))
+	# A fall's own goes from where it was as the body struck.
+	effects.set_blur(maxf(maxf(transition, k * 0.45), player.fall_blur()))
 	# From where the wounds left it: a picture that was failing does not brighten
 	# as the body dies.
 	effects.set_grade(minf(effects.brightness, 1.0 - k * 0.28), maxf(effects.contrast, 1.0 + k * 0.4))

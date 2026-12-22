@@ -150,7 +150,12 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	# landing's lockout. Read before anything re-bases the fall.
 	_catch_left = grab.hard_catch_lockout if c.fall.fall_height >= c.config.landing.hard_height else 0.0
 	if _catch_left > 0.0:
+		_tell_no_room(0.0)
 		c.telemetry.log_event("hard catch after %.1f m: hanging %.1f s" % [c.fall.fall_height, _catch_left])
+
+## Seconds a hard catch still holds the body for.
+func stunned() -> float:
+	return _catch_left
 
 ## For a transfer to another hold; see DfGrabTransferMove.
 func hold() -> Dictionary:
@@ -187,6 +192,7 @@ func tick(dt: float) -> StringName:
 	# can be under way yet: every phase below needs input to start.
 	if _catch_left > 0.0:
 		_catch_left = maxf(_catch_left - dt, 0.0)
+		_tell_no_room(0.0)
 		return &""
 
 	# PKG: BEFORE EVERYTHING: a corner owns the body. A pull-up or a jump started
@@ -308,7 +314,10 @@ func _pull_up() -> bool:
 
 func _tell_no_room(seconds: float) -> void:
 	_no_room_left = seconds
-	cue = DfCue.Kind.NO_ROOM_ABOVE if seconds > 0.0 else DfCue.Kind.NONE
+	if _catch_left > 0.0:
+		cue = DfCue.Kind.HELPLESS
+	else:
+		cue = DfCue.Kind.NO_ROOM_ABOVE if seconds > 0.0 else DfCue.Kind.NONE
 
 ## Where a climb OVER a thin top lets the body go, falling, clear of its far
 ## face; null for a top to climb onto. DO NOT set the feet on a fence instead:

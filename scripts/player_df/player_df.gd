@@ -44,6 +44,11 @@ const FALL_BLUR_OUT_S := 0.75
 ## Dials: the red's alpha, and the blur at its strongest.
 const FALL_TINT := Color(0.6, 0.0, 0.0, 0.6)
 const FALL_BLUR := 0.6
+## [PKG FallUncontrolledConfig.blur_scale] The blur of a fall out of control at the
+## terminal velocity, less in proportion below it; and how fast it may change, 1/s:
+## control is lost well into the fall, and its blur would cut in.
+const PLUNGE_BLUR := 0.6
+const PLUNGE_BLUR_RATE := 1.0
 ## The picture is the health bar: anything lost shows, in proportion, with no
 ## threshold but the alarm's below. [ME:CONFIRMED MirrorsEdge.exe HudEffectManager: on below 100
 ## health, its material given Health * 0.01] How much of each at no health is a
@@ -137,8 +142,15 @@ var _hazard: StatusSpec = null
 var _hazard_source: Object = null
 var _flash := 0.0
 var _flash_fade := HAZARD_FADE_S
-## Seconds since the last hard landing that hurt; INF when its blur is over.
+## Seconds since a fall last hurt, landed or caught by the hands; INF when its
+## blur is over. And the seconds that blur takes to go.
 var _fall_blur := INF
+var _fall_blur_out := FALL_BLUR_OUT_S
+## Whether the hands were still held by a hard catch.
+var _caught_hard := false
+var _plunge_blur := 0.0
+## The blur all of these come to.
+var _haze := 0.0
 var _wound_shown := 0.0
 ## Seconds the alarm has been flickering, and how far it has come in, 0..1.
 var _alarm := 0.0
@@ -275,6 +287,9 @@ func respawn_reset() -> void:
 	_hazard_source = null
 	_flash = 0.0
 	_fall_blur = INF
+	_caught_hard = false
+	_plunge_blur = 0.0
+	_haze = 0.0
 	_view.reset()
 	_place_here()
 
@@ -438,24 +453,53 @@ static func _thump(t: float) -> float:
 		return 0.0
 	return smoothstep(0.0, 1.0, t / ALARM_RISE_S) if t < ALARM_RISE_S else exp(-(t - ALARM_RISE_S) / ALARM_FALL_S)
 
-func fall_blurring() -> bool:
-	return _fall_blur < INF
+## How much a fall blurs the picture. Dead, it is the death camera's to add.
+func fall_blur() -> float:
+	return _haze
 
-## The blur of a hard landing and the picture of the health left. Silent once
-## dead, as _fade_flash().
+## The red and the blur of a fall that hurt.
+func _ache(red_s: float, blur_out_s: float) -> void:
+	_flash = 1.0
+	_flash_fade = red_s
+	_fall_blur = 0.0
+	_fall_blur_out = blur_out_s
+	screen_effects.set_tint(FALL_TINT, _flash)
+
+func _show_falls(delta: float) -> void:
+	# [PKG HardCatch] A catch as hard as a hard landing hurts as one, for as long
+	# as the hands answer to nothing.
+	var held: float = character.moves.registered(MoveNames.GRAB).stunned() if character.moves.has(MoveNames.GRAB) else 0.0
+	if held > 0.0 and not _caught_hard:
+		_ache(held, held - FALL_BLUR_IN_S - FALL_BLUR_HOLD_S)
+	_caught_hard = held > 0.0
+	var plunge := 0.0
+	if current_move_name() == MoveNames.FALL_UNCONTROLLED:
+		plunge = PLUNGE_BLUR * clampf(-character.velocity.y / character.config.air.terminal_velocity, 0.0, 1.0)
+	_plunge_blur = move_toward(_plunge_blur, plunge, delta * PLUNGE_BLUR_RATE)
+	var haze := _plunge_blur
+	if _fall_blur < INF:
+		_fall_blur += delta
+		var out := (_fall_blur - FALL_BLUR_IN_S - FALL_BLUR_HOLD_S) / _fall_blur_out
+		haze = maxf(haze, FALL_BLUR * clampf(minf(_fall_blur / FALL_BLUR_IN_S, 1.0 - out), 0.0, 1.0))
+		if out >= 1.0:
+			_fall_blur = INF
+	# Once more as it ends, to leave the picture sharp.
+	if haze > 0.0 or _haze > 0.0:
+		screen_effects.set_blur(haze)
+	_haze = haze
+
+## The blur of a fall and the picture of the health left. Silent once dead, as
+## _fade_flash().
 func _show_wounds(delta: float) -> void:
 	if rules.dead or _dying:
 		_fall_blur = INF
+		_plunge_blur = 0.0
+		_haze = move_toward(_haze, 0.0, delta * PLUNGE_BLUR_RATE)
 		_wound_shown = 0.0
 		_alarm = 0.0
 		_alarm_shown = 0.0
 		return
-	if _fall_blur < INF:
-		_fall_blur += delta
-		var out := (_fall_blur - FALL_BLUR_IN_S - FALL_BLUR_HOLD_S) / FALL_BLUR_OUT_S
-		screen_effects.set_blur(FALL_BLUR * clampf(minf(_fall_blur / FALL_BLUR_IN_S, 1.0 - out), 0.0, 1.0))
-		if out >= 1.0:
-			_fall_blur = INF
+	_show_falls(delta)
 	var lost := 1.0 - clampf(rules.hp / rules.max_health, 0.0, 1.0)
 	var left := 1.0 - lost
 	var alarmed := left <= ALARM_AT + 1e-4
@@ -548,10 +592,7 @@ func _on_damage(_amount: float, cause: int, impulse: Vector3) -> void:
 	elif _view.damage_shake and impulse != Vector3.ZERO:
 		_view.damage.hit(false, impulse, 1.0, character.yaw, character.pitch)
 	if cause == PlayerContract.CAUSE_HARD_LANDING and not rules.dead and not _dying:
-		_flash = 1.0
-		_flash_fade = FALL_FADE_S
-		_fall_blur = 0.0
-		screen_effects.set_tint(FALL_TINT, _flash)
+		_ache(FALL_FADE_S, FALL_BLUR_OUT_S)
 	if not rules.dead or _dying or _death_announced:
 		return
 	_death_announced = true
