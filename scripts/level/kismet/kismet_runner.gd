@@ -576,7 +576,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			# original's: 100 is a life, and the tunnel's beams deal 100.
 			var hurts_player := _names_the_player(node, "Target")
 			var player: Node = _player()
-			if hurts_player and player != null and player.has_method("apply_status"):
+			if hurts_player and PlayerContract.is_player(player):
 				_tell("%s hurts the player for %s (%s)" % [id, _prop(node, "DamageAmount", 0.0), node.get("damage_type", "no type")])
 				# HEALTH AND A FLINCH, NOT A LOCKOUT. [ME:CONFIRMED TdGame.u] no
 				# damage type carries a stumble: TdDamageType's whole reaction
@@ -586,7 +586,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 				# classes -- TdBarbedWireVolume, SeqAct_TdFallOnBack -- so a
 				# level that wants one says so beside the damage. Dealt as a
 				# STAGGER, every scripted hit cost two seconds on the floor.
-				player.take_damage(float(_prop(node, "DamageAmount", 0.0)), Health.Cause.HAZARD)
+				player.take_damage(float(_prop(node, "DamageAmount", 0.0)), PlayerContract.CAUSE_HAZARD)
 				_flinch_left = FLINCH_S
 			_fire(id, 0)
 		"SeqAct_CauseDamageRadial":
@@ -608,7 +608,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 						continue
 					var hurt: float = float(_prop(node, "DamageAmount", 0.0)) * (1.0 - away / reach)
 					_tell("%s blasts the player for %.0f from %.1f m (%s)" % [id, hurt, away, node.get("damage_type", "no type")])
-					victim.take_damage(hurt, Health.Cause.HAZARD)
+					victim.take_damage(hurt, PlayerContract.CAUSE_HAZARD)
 					_flinch_left = FLINCH_S
 			_fire(id, 0)
 		"SeqAct_TdActorFactory":
@@ -1279,9 +1279,9 @@ func _show_flinch(delta: float) -> void:
 		return
 	_flinch_left = maxf(_flinch_left - delta, 0.0)
 	var player: Node = _player()
-	if player == null or player.get("screen_effects") == null or player.get("move_manager") == null:
+	if not PlayerContract.is_player(player) or player.screen_effects == null:
 		return
-	if player.move_manager.current_name in [Move.LANDING, Move.LAY_ON_GROUND, Move.FALL_UNCONTROLLED]:
+	if player.current_move_name() in [MoveNames.LANDING, MoveNames.LAY_ON_GROUND, MoveNames.FALL_UNCONTROLLED]:
 		return
 	player.screen_effects.set_tint(hurt_tint, _flinch_left / FLINCH_S)
 

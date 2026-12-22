@@ -50,6 +50,8 @@ static var physics_props_on := true
 ## the sun, which is live and casts live shadows; or "modern", live sun and
 ## lamps with SDFGI. Levels of our own have nothing this switches.
 const LIGHTING_MODES := ["classic", "hybrid", "modern"]
+## player_model's values, in the settings page's stepper order.
+const PLAYER_MODELS := ["me", "df"]
 ## What follows the lighting setting; each joins it itself: see follow_lighting().
 const LIGHTING_GROUP := "me_lighting"
 ## lighting as last applied, for a level or section loaded afterwards.
@@ -75,6 +77,8 @@ static func defaults() -> Dictionary:
 		antialiasing = "msaa_2x",
 		# Off: the moves' hand positions are measured against a full-size body.
 		small_third_person_body = false,
+		# The df player's: every death is seen from the ragdoll's head.
+		ragdoll_first_person = false,
 		# On: it is the original's look. Off takes every cloth and loose box
 		# out of the physics server, which is most of what they cost.
 		physics_props = true,
@@ -90,6 +94,10 @@ static func defaults() -> Dictionary:
 		# action -> its two bindings. See InputBindings for the shape; the
 		# defaults are the keys this project read before bindings existed.
 		bindings = InputBindings.defaults(),
+		# Which player levels run with: "me", the port of the original, or
+		# "df", the port of dfish-game-kit. Chosen in the main menu only; see
+		# PlayerSwap (scripts/player_shared/player_swap.gd).
+		player_model = "me",
 	}
 
 
@@ -147,9 +155,13 @@ static func apply_global(s: Dictionary) -> void:
 	viewport.use_occlusion_culling = false
 	physics_props_on = s.physics_props
 	InputBindings.use(s.bindings)
+	DfBindings.use_settings(InputBindings.current())
 	(Engine.get_main_loop() as SceneTree).call_group(PHYSICS_PROPS_GROUP, "simulate", physics_props_on)
 	lighting_mode = s.lighting if s.lighting in LIGHTING_MODES else LIGHTING_MODES[0]
 	(Engine.get_main_loop() as SceneTree).call_group(LIGHTING_GROUP, "use_lighting", lighting_mode)
+	# For the next level loaded, never the one running: the settings page
+	# shows the row only from the main menu.
+	PlayerSwap.use_model(StringName(s.get("player_model", "me")))
 
 	# Headless has no window; the editor-embedded game has one it is not
 	# allowed to touch ("Embedded window can't be resized"). Same guard as

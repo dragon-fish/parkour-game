@@ -283,9 +283,8 @@ func _resolution_fade(centre: Vector3) -> float:
 
 func _tag_casters(player: Node3D) -> void:
 	var swapped := 0
-	var config = player.get("config")
-	if config != null:
-		swapped = config.camera.first_person_body_layers | config.camera.third_person_body_layers
+	if player.has_method("first_person_body_layers"):
+		swapped = player.first_person_body_layers() | player.third_person_body_layers()
 	for node in player.find_children("*", "GeometryInstance3D", true, false):
 		var instance := node as GeometryInstance3D
 		if instance.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF and instance.layers & swapped == 0:

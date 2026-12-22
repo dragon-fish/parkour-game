@@ -1,0 +1,744 @@
+{
+  "$schema_note": "Wall climb, wall run and the half turn. See README.md for the schema.",
+  "scenarios": [
+    {
+      "name": "wallrun_flat",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 90,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 150,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_pillar",
+      "start": {
+        "feet": [
+          0,
+          0,
+          -8
+        ],
+        "yaw": 0
+      },
+      "pillars": [
+        {
+          "x": 2.45,
+          "z": -20,
+          "radius": 2,
+          "height": 5
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 117,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 120,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_curved_faces",
+      "start": {
+        "feet": [
+          0,
+          0,
+          -8.01
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.9865,
+            2,
+            -18.3754
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -2.792527
+        },
+        {
+          "centre": [
+            0.7722,
+            2,
+            -19.1752
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -2.96706
+        },
+        {
+          "centre": [
+            0.7,
+            2,
+            -20
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -3.141593
+        },
+        {
+          "centre": [
+            0.7722,
+            2,
+            -20.8248
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -3.316126
+        },
+        {
+          "centre": [
+            0.9865,
+            2,
+            -21.6246
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -3.490659
+        },
+        {
+          "centre": [
+            1.3364,
+            2,
+            -22.375
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -3.665191
+        },
+        {
+          "centre": [
+            1.8113,
+            2,
+            -23.0532
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -3.839724
+        },
+        {
+          "centre": [
+            2.3968,
+            2,
+            -23.6387
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -4.014257
+        },
+        {
+          "centre": [
+            3.075,
+            2,
+            -24.1136
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -4.18879
+        },
+        {
+          "centre": [
+            3.8254,
+            2,
+            -24.4635
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -4.363323
+        },
+        {
+          "centre": [
+            4.6252,
+            2,
+            -24.6778
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -4.537856
+        },
+        {
+          "centre": [
+            5.45,
+            2,
+            -24.75
+          ],
+          "size": [
+            0.5,
+            4,
+            0.98
+          ],
+          "turn_y": -4.712389
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 117,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 120,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_kick_at_once",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 80,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 10,
+          "look": [
+            12,
+            0
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 4,
+          "jump": "release"
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 90,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_kick_along",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 90,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 20,
+          "jump": "release"
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 90,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_kick_off_45",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 90,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 10,
+          "jump": "release"
+        },
+        {
+          "ticks": 10,
+          "look": [
+            -26,
+            0
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 90,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_kick_off_80",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 90,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 10,
+          "jump": "release"
+        },
+        {
+          "ticks": 10,
+          "look": [
+            -47,
+            3
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 90,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallrun_turn_key_kick",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0.95,
+            2,
+            -28
+          ],
+          "size": [
+            1,
+            4,
+            60
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 90,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 15,
+          "jump": "release"
+        },
+        {
+          "ticks": 3,
+          "turn": true
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 90,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallclimb_turn_kick",
+      "start": {
+        "feet": [
+          0,
+          0,
+          6
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0,
+            4,
+            -3
+          ],
+          "size": [
+            12,
+            8,
+            1
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 97,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 14,
+          "jump": "release"
+        },
+        {
+          "ticks": 4,
+          "move": [
+            0,
+            0
+          ],
+          "turn": true
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 120,
+          "jump": "release"
+        }
+      ]
+    },
+    {
+      "name": "wallclimb_turn_drop",
+      "start": {
+        "feet": [
+          0,
+          0,
+          6
+        ],
+        "yaw": 0
+      },
+      "boxes": [
+        {
+          "centre": [
+            0,
+            4,
+            -3
+          ],
+          "size": [
+            12,
+            8,
+            1
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "ticks": 97,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 1,
+          "jump": "press"
+        },
+        {
+          "ticks": 14,
+          "jump": "release"
+        },
+        {
+          "ticks": 120,
+          "move": [
+            0,
+            0
+          ],
+          "turn": true
+        }
+      ]
+    },
+    {
+      "name": "turn180_ground",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "steps": [
+        {
+          "ticks": 120,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 30,
+          "turn": true
+        },
+        {
+          "ticks": 90
+        }
+      ]
+    },
+    {
+      "name": "turn180_air",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "steps": [
+        {
+          "ticks": 60,
+          "move": [
+            0,
+            1
+          ]
+        },
+        {
+          "ticks": 3,
+          "jump": "press"
+        },
+        {
+          "ticks": 60,
+          "jump": "release",
+          "turn": true,
+          "move": [
+            1,
+            -1
+          ]
+        },
+        {
+          "ticks": 100,
+          "move": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    {
+      "name": "turn180_air_standing",
+      "start": {
+        "feet": [
+          0,
+          0,
+          0
+        ],
+        "yaw": 0
+      },
+      "steps": [
+        {
+          "ticks": 10
+        },
+        {
+          "ticks": 3,
+          "jump": "press"
+        },
+        {
+          "ticks": 80,
+          "jump": "release",
+          "turn": true
+        }
+      ]
+    }
+  ]
+}

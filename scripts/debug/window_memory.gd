@@ -24,6 +24,10 @@ const SAVE_DELAY := 0.5
 var _save_timer: Timer
 
 func _ready() -> void:
+	# The first autoload: what is read here is what the run was started from.
+	var stamp := BuildStamp.text()
+	if stamp != "":
+		get_window().title = "%s  [%s]" % [ProjectSettings.get_setting("application/config/name"), stamp]
 	# Headless has no window; the editor-embedded game has one it is not
 	# allowed to touch ("Embedded window can't be resized").
 	if DisplayServer.get_name() in ["headless", "embedded"]:

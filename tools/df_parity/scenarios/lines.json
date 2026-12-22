@@ -1,0 +1,217 @@
+{
+  "$schema_note": "The lines mod's scenarios (README.md, Scenario.lines). Courses are the df arena's lines stations moved to the origin, or dfgk's lines tests'.",
+  "scenarios": [
+    {
+      "name": "ladder_up_down",
+      "start": {"feet": [0, 0, -1], "yaw": 0},
+      "boxes": [{"centre": [0, 2.5, -7], "size": [5, 5, 6]}],
+      "lines": [{"kind": "ladder", "points": [[0, 0, -4], [0, 5, -4]], "front": [0, 0, 1], "spacing": 0.45}],
+      "steps": [
+        {"ticks": 120, "move": [0, 1]},
+        {"ticks": 30, "move": [0, 0]},
+        {"ticks": 130, "move": [0, -1]}
+      ]
+    },
+    {
+      "name": "ladder_top_out",
+      "start": {"feet": [0, 0, -1], "yaw": 0},
+      "boxes": [{"centre": [0, 2.5, -7], "size": [5, 5, 6]}],
+      "lines": [{"kind": "ladder", "points": [[0, 0, -4], [0, 5, -4]], "front": [0, 0, 1], "spacing": 0.45}],
+      "steps": [
+        {"ticks": 250, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "balance_walk_fall",
+      "start": {"feet": [0, 4, 2], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, 3], "size": [5, 4, 6]},
+        {"centre": [0, 2, -5], "size": [0.35, 4, 10]},
+        {"centre": [0, 2, -12], "size": [5, 4, 4]}
+      ],
+      "lines": [{"kind": "balance", "points": [[0, 4, 0], [0, 4, -10]]}],
+      "steps": [
+        {"ticks": 90, "move": [0, 1]},
+        {"ticks": 20, "move": [0.4, 1]},
+        {"ticks": 20, "move": [-0.4, 1]},
+        {"ticks": 290, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "ledge_walk_drop",
+      "start": {"feet": [0, 4, -6], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, -2.5], "size": [6, 4, 11]},
+        {"centre": [-0.06, 3.9, -13], "size": [0.32, 0.2, 10]},
+        {"centre": [-0.8, 4, -13], "size": [0.5, 8, 10]},
+        {"centre": [0.85, 4.7, -11], "size": [0.16, 1.4, 2.6]},
+        {"centre": [0, 2, -21.5], "size": [6, 4, 7]}
+      ],
+      "lines": [{"kind": "ledge", "points": [[0, 4, -8], [0, 4, -18]], "front": [1, 0, 0], "wallDistance": 0.22}],
+      "steps": [
+        {"ticks": 100, "move": [0, 1]},
+        {"ticks": 30, "move": [1, 0]},
+        {"ticks": 20, "move": [0, 0]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 30, "jump": "release", "move": [-1, 0]},
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 150, "crouch": "release"}
+      ]
+    },
+    {
+      "name": "ledge_walk_through",
+      "start": {"feet": [0, 4, -6], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, -2.5], "size": [6, 4, 11]},
+        {"centre": [-0.06, 3.9, -13], "size": [0.32, 0.2, 10]},
+        {"centre": [-0.8, 4, -13], "size": [0.5, 8, 10]},
+        {"centre": [0.85, 4.7, -11], "size": [0.16, 1.4, 2.6]},
+        {"centre": [0, 2, -21.5], "size": [6, 4, 7]}
+      ],
+      "lines": [{"kind": "ledge", "points": [[0, 4, -8], [0, 4, -18]], "front": [1, 0, 0], "wallDistance": 0.22}],
+      "steps": [
+        {"ticks": 60, "move": [0, 1]},
+        {"ticks": 40, "move": [0, 1], "look": [4, 0]},
+        {"ticks": 600, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "ledge_narrow_slot",
+      "start": {"feet": [0, 0, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [-1.3, 1.6, -8.5], "size": [2, 3.2, 7]},
+        {"centre": [1.3, 1.6, -8.5], "size": [2, 3.2, 7]}
+      ],
+      "lines": [{"kind": "ledge", "narrowSpace": true, "points": [[0, 0, -4], [0, 0, -13]], "front": [1, 0, 0], "wallDistance": 0.3}],
+      "steps": [
+        {"ticks": 200, "move": [0, 1]},
+        {"ticks": 1, "jump": "press", "crouch": "press"},
+        {"ticks": 30, "jump": "release", "crouch": "release", "move": [0, -1]},
+        {"ticks": 20, "move": [1, 0]},
+        {"ticks": 600, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "swing_gap_release",
+      "start": {"feet": [0, 4, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, -4], "size": [6, 4, 12]},
+        {"centre": [0, 2, -20], "size": [6, 4, 8]}
+      ],
+      "lines": [{"kind": "swing", "points": [[-1, 7, -12.2], [1, 7, -12.2]]}],
+      "steps": [
+        {"ticks": 116, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 39, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 100, "jump": "release"}
+      ]
+    },
+    {
+      "name": "swing_pump_release",
+      "start": {"feet": [0, 4, 0], "yaw": 0},
+      "boxes": [{"centre": [0, 2, -4], "size": [6, 4, 12]}],
+      "lines": [{"kind": "swing", "points": [[-1, 7, -12.2], [1, 7, -12.2]]}],
+      "steps": [
+        {"ticks": 116, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 60, "jump": "release", "look": [3, -2]},
+        {"ticks": 99, "look": [-3, 2]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 100, "jump": "release"}
+      ]
+    },
+    {
+      "name": "swing_turn_180",
+      "start": {"feet": [0, 4, 0], "yaw": 0},
+      "boxes": [{"centre": [0, 2, -4], "size": [6, 4, 12]}],
+      "lines": [{"kind": "swing", "points": [[-1, 7, -12.2], [1, 7, -12.2]]}],
+      "steps": [
+        {"ticks": 116, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 45, "jump": "release"},
+        {"ticks": 1, "turn": true},
+        {"ticks": 150},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 100, "jump": "release"}
+      ]
+    },
+    {
+      "name": "triple_bars",
+      "start": {"feet": [0, 4, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, -3.5], "size": [10, 4, 13]},
+        {"centre": [0, 2, -35.5], "size": [10, 4, 13]}
+      ],
+      "lines": [
+        {"kind": "swing", "points": [[-1.5, 7, -14.5], [1.5, 7, -14.5]], "reach": 1.2},
+        {"kind": "swing", "points": [[-1.5, 7, -19.5], [1.5, 7, -19.5]], "reach": 1.2},
+        {"kind": "swing", "points": [[-1.5, 7, -24.5], [1.5, 7, -24.5]], "reach": 1.2}
+      ],
+      "steps": [
+        {"ticks": 118, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 55, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 57, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 57, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 110, "jump": "release"}
+      ]
+    },
+    {
+      "name": "bar_to_ladder",
+      "start": {"feet": [0, 4, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 2, -3.5], "size": [10, 4, 13]},
+        {"centre": [0, 9.75, -26], "size": [10, 0.5, 13]}
+      ],
+      "lines": [
+        {"kind": "swing", "points": [[-1.5, 7, -14.5], [1.5, 7, -14.5]], "reach": 1.2},
+        {"kind": "ladder", "points": [[0, 5.2, -19.5], [0, 10, -19.5]], "front": [0, 0, 1], "spacing": 0.45}
+      ],
+      "steps": [
+        {"ticks": 118, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 55, "jump": "release"},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 250, "jump": "release"}
+      ]
+    },
+    {
+      "name": "zipline_two_segments",
+      "start": {"feet": [0, 8, 0], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 4, -3.5], "size": [6, 8, 13]},
+        {"centre": [0, 1.675, -20], "size": [6, 3.35, 4]},
+        {"centre": [0, 0.5, -36], "size": [6, 1, 14]}
+      ],
+      "lines": [{"kind": "zipline", "points": [[0, 10.8, -11.5], [0, 6, -21], [0, 3.4, -31]]}],
+      "steps": [
+        {"ticks": 116, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 60, "jump": "release", "look": [5, 3]},
+        {"ticks": 100, "move": [0, 0]},
+        {"ticks": 60, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "zipline_drop",
+      "start": {"feet": [0, 8, 0.1], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 4, -3.5], "size": [6, 8, 13]},
+        {"centre": [0, 1.675, -20], "size": [6, 3.35, 4]},
+        {"centre": [0, 0.5, -36], "size": [6, 1, 14]}
+      ],
+      "lines": [{"kind": "zipline", "points": [[0, 10.8, -11.5], [0, 6, -21], [0, 3.4, -31]]}],
+      "steps": [
+        {"ticks": 116, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 60, "jump": "release"},
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 120, "crouch": "release"}
+      ]
+    }
+  ]
+}

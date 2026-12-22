@@ -14,6 +14,21 @@ moves. What differs is the camera: several offsets in `CameraConfig` were tuned
 against the first-person eye, so a change that improves third-person framing may
 be paying for it in first person. Check both before calling a camera change done.
 
+## The three versions: PKG, ME, DF
+
+Feel is compared between three versions of the player, by these names. "Like
+PKG" is a request about feel; read that version's code before answering it.
+
+| name | what | where |
+|---|---|---|
+| **PKG** | hand-tuned, capsule collider, before the decompiled logic was ported | commit `90db1a8`, `scripts/player/` |
+| **ME** | port of the original's decompiled state machine and physics, box collider | port begins at `13c8d57`; `scripts/player/` today, kept as the reference and not tuned further |
+| **DF** | PKG refined in `dfish-game-kit` (dfgk), ported back here; the one being worked on | begins at `1552a82`; `scripts/player_df/`, spec `docs/superpowers/specs/2026-12-22-df-player-design.md` |
+
+ME and DF are both in the current build, chosen in settings or with
+`PARKOUR_PLAYER_MODEL=me|df`. PKG is read with `git show 90db1a8:<path>`.
+`[PKG ...]` in DF's comments names a value or rule that came from PKG.
+
 ## Commands
 
 The engine binary is untracked and lives in `.engine/` (on macOS, inside the
@@ -47,9 +62,26 @@ bun tools/link_private.ts --install-hooks   # once per machine; also builds the 
 # Referential integrity: catches a .tres that silently lost an ext_resource
 <engine> --headless --script res://tools/check_references.gd
 
+# df player vs dfgk, tick by tick (needs the dfgk checkout): see tools/df_parity/README.md
+bun tools/df_parity/run.ts
+
 # Screenshot a scene without hijacking the desktop (note: NO --headless)
 <engine> --path . --resolution 960x540 --quit-after 300 \
     --script res://tools/capture.gd -- <scene_path> <output_png> [settle_frames]
+
+# Screenshot the df figure through scripted arena scenarios (third person + eye)
+PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60 \
+    --script res://tools/capture_df_anim.gd -- <scenario|all|camera|ik> <output_dir>
+# camera: the cam_* scenarios through the player's own camera, first and third person
+# ik: the figure's IK contacts (stairs, slope, sprint, hang, ladder, beam, swing, zipline, ledge, lying), outside and eye, with the IK's per-frame cost
+
+# Screenshot the df death ragdoll (fall, hazard, wall, the impact lab's bullet and blast, the
+# ragdoll lab's drops, the ragdoll head view) and print the ragdoll's per-tick cost
+PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60     --script res://tools/capture_df_ragdoll.gd -- <scenario|all> <output_dir>
+
+# Screenshot every page of the df F1 panel and the overlays it switches
+PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 1280x900 --fixed-fps 60 \
+    --script res://tools/capture_df_panel.gd -- <output_dir>
 ```
 
 `tests/legacy/` is archived and deliberately outside the run.
@@ -124,17 +156,19 @@ branches in the state.
 | `scripts/player/character_animator.gd` | Reads movement state, puts a clip on screen. Every mapping is a **priority list**, because `body_scene` is optional and no clip may be assumed to exist. |
 | `scripts/player/body_profile.gd` + `body_tuning.gd` | A body is described by one `BodyProfile` resource. The *binding* (which .vrm/.glb) is machine-local and untracked; the *tuning* (mount offsets, clip offsets/timings) is tracked as JSON in `scenes/player/tuning/`, keyed by model filename with `default.json` as fallback. |
 | `scripts/player/input/` | `InputSource` seam: `KeyboardInputSource` reads physical keycodes (no InputMap actions exist); `ScriptedInputSource` is what tests drive. |
+| `scripts/player_shared/` | `PlayerContract` (the only surface code outside a player may use on one), `MoveNames`, and the `PlayerSwap` autoload that puts the df player (`scripts/player_df/`) where a level placed the ME one when settings choose df. Tests are pinned to ME via `PARKOUR_PLAYER_MODEL=me` in `tools/run_tests.ts`. |
 | `scripts/level/arena.gd` | Owns the config instance, respawn, checkpoints, fog. `DeathSequence` is a level concern, not a Move. |
 | `scripts/ui/` | UI is **built in code**, not laid out in `.tscn` (`pause_ui.gd` is an autoload, so every level including debug whiteboxes gets pause for free). |
 
 ### Generated vs. hand-authored scenes
 
-`scenes/main.tscn`, `scenes/player/player.tscn` and
-`scenes/generated/calibration_course.tscn` are **generated** by `tools/build_*.gd`
+`scenes/main.tscn`, `scenes/player/player.tscn`,
+`scenes/generated/calibration_course.tscn` and `scenes/generated/df_arena.tscn` are **generated** by `tools/build_*.gd`
 from `tools/arena_builder.gd` / `player_builder.gd`. For the first two,
 `tests/test_generated_scenes.gd` re-runs the builder in memory and compares
 node-by-node against the committed file — change a builder without re-running its
-script and the suite fails. (It compares in memory on purpose: re-running the
+script and the suite fails. `scenes/generated/df_arena.tscn` (`tools/build_df_arena.gd`, from
+`tools/df_arena_builder.gd`) has its own guard in `tests/test_df_arena_scene.gd`. (It compares in memory on purpose: re-running the
 generator would repair the drift as a side effect of measuring it.) `templates/base_level.tscn` is hand-authored and outside that
 pipeline (see `docs/level-templates.md`).
 

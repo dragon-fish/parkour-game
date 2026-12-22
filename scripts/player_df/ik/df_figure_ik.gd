@@ -1,0 +1,482 @@
+class_name DfFigureIk
+extends RefCounted
+
+# The IK parts of dfgk body/mannequin.ts, run on the figure's pose buffer once a
+# frame after the clips, the head's turn and the corrections:
+#   _bend_legs()   the stride stretched to the ground speed (DfStrideWarp), the
+#                  feet put on the ground under them (DfFootPlacement), the hips
+#                  lowered for the lower foot and for a leg that cannot reach;
+#   _plant_hand()  a one-handed climb or vault's hand on the top (DfHandPlant),
+#                  the chest leaned down over a short arm (_lean_to_reach);
+#   _find_prop()   lying on the back: where the palms go on the floor;
+#   _bend_arms()   the hands on the ledge (DfHandGrip), the hang turn's free
+#                  arm, the planted hand, the propped palms;
+#   line contacts  ladder, beam, ledge walk, swing bar, zipline (DfLinePose),
+#                  blended in and out.
+# DfFigure calls in at the points dfgk's mannequin does (see its update() and
+# _turn_head()); nothing here drives the simulation.
+#
+# The three switches dfgk's panel has are plain bools here: `hand_grip` (the
+# hang grip, the plants and the lying prop), `foot_placement`, `stride_warp`.
+#
+# Every read and write goes through the pose buffer: writes invalidate only the
+# subtree under them and reads use the cached global poses, so nothing here
+# reads a Skeleton3D global pose.
+
+const H := preload("res://scripts/player_df/ik/df_hands.gd")
+
+## The hang's hand-over-hand clips, whose cycle the hands' steps keep to (TRAIL_UNTIL).
+const SHIMMY_CLIPS: Array[String] = ["Climb_Left", "Climb_Right"]
+
+var figure: DfFigure
+var pose: DfPoseBuffer
+## The legs, and the arms bent by the same two-bone IK.
+var rig: DfLegRig
+var arm_rig: DfLegRig
+var stride := DfStrideWarp.new()
+var swing_legs := DfSwingLegs.new()
+## Null until the figure is given a world (set_world()).
+var placement: DfFootPlacement = null
+var hands: DfHandGrip = null
+var plant: DfHandPlant = null
+
+## Per hand, this frame: a hand let go in the hang turn, {free, at, out, back}:
+## how far, the point below its shoulder it hangs toward, and the body's outward
+## (that hand's side) and backward ways; null for a hand holding. A worn body
+## hangs its own hand from its own shoulder by its own measures.
+var hangs: Array = [null, null]
+
+## The switches. Off, a part leaves the figure exactly as the clips pose it.
+var hand_grip := true:
+	set(value):
+		hand_grip = value
+		if hands != null:
+			hands.enabled = value
+			plant.enabled = value
+var foot_placement := true:
+	set(value):
+		foot_placement = value
+		if placement != null:
+			placement.enabled = value
+var stride_warp := true:
+	set(value):
+		stride_warp = value
+		stride.enabled = value
+
+var _ray: Callable
+var _ladder_gait := DfLinePose.LadderGait.new()
+var _spine := PackedInt32Array()
+## Per hand, the index and little finger roots: across the palm.
+var _palm_edges: Array = []
+## Where the ankle rests over the floor, at the body's size.
+var _ankle_rest := 0.0
+## The hips sunk so a leg reaches its target, eased.
+var _sink := 0.0
+## Lying on the back: how far the palms are propped on the floor, 0 to 1, and
+## seconds down so far.
+var _prop := 0.0
+var _prop_time := 0.0
+var _prop_targets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+## Seconds into the climb or vault a hand is planted through, and how long it
+## lasts; the obstacle's ledge.
+var _plant_time := 0.0
+var _plant_duration := 0.0
+var _plant_ledge: Variant = null
+## The ledge the hands are on this frame: the hang's, null otherwise.
+var _ledge: Variant = null
+## The way the hang is shimmying, -1 left, 1 right, 0 still.
+var _shimmy_travel := 0.0
+## A ledge corner being rounded: {ledge, next, progress}, or null.
+var _corner: Variant = null
+var _corner_time := 0.0
+## The shoulders as the clip has them this frame, before the chest's turn.
+var _shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+
+func _init(p_figure: DfFigure) -> void:
+	figure = p_figure
+	pose = figure.pose
+	var b := figure.bone
+	var legs: Array[DfLegRig.Limb] = []
+	var arms: Array[DfLegRig.Limb] = []
+	for s in ["Left", "Right"]:
+		legs.append(DfLegRig.Limb.new(b.call(s + "UpperLeg"), b.call(s + "LowerLeg"), b.call(s + "Foot"), b.call(s + "Toes")))
+		arms.append(DfLegRig.Limb.new(b.call(s + "UpperArm"), b.call(s + "LowerArm"), b.call(s + "Hand"), b.call(s + "MiddleProximal")))
+		_palm_edges.append([b.call(s + "IndexProximal"), b.call(s + "LittleProximal")])
+	var in_root := figure._skeleton_in_root
+	var hips := figure.bone("Hips")
+	rig = DfLegRig.new(pose, hips, legs, figure.scale_factor, in_root)
+	# An elbow bends back and down, where the clip leaves the arm near straight.
+	var elbow := Vector3(0, -1, -1)
+	arm_rig = DfLegRig.new(pose, hips, arms, figure.scale_factor, in_root, [elbow, elbow])
+	_spine = figure._spine
+	_ankle_rest = (in_root * pose.skeleton.get_bone_global_rest(legs[0].foot).origin).y * figure.scale_factor
+
+## Every bone the IK may write, for the buffer to commit.
+func written_bones() -> PackedInt32Array:
+	var out := PackedInt32Array([rig.pelvis, _spine[0]])
+	for r in [rig, arm_rig]:
+		for limb: DfLegRig.Limb in r.legs:
+			out.append_array([limb.thigh, limb.calf, limb.foot])
+	for limb in arm_rig.legs:
+		out.append_array(pose.descendants(limb.foot))
+	return out
+
+## Measures the clips' authored ground speeds (DfStrideWarp.measure), before any
+## clip plays: it poses the buffer.
+func measure_strides(key: String, clips: Dictionary, sample: Callable) -> void:
+	var family := func(name: String) -> bool:
+		var f := figure.policy.family_of(name)
+		return f != "" and f != "Swim" and not name.ends_with("_Idle")
+	stride.measure(key, clips, family, sample, pose, figure._skeleton_in_root, figure.scale_factor,
+		PackedInt32Array([rig.legs[0].ball, rig.legs[1].ball]))
+
+## Gives the figure the world its feet stand on and its hands find a ledge's
+## top and face in: `ray` (from, to) -> the first point hit or null; `ground`
+## (x, z, top, bottom) -> {y, normal} or null.
+func set_world(ray: Callable, ground: Callable) -> void:
+	_ray = ray
+	hands = DfHandGrip.new(ray)
+	plant = DfHandPlant.new(ray)
+	hands.enabled = hand_grip
+	plant.enabled = hand_grip
+	placement = DfFootPlacement.new(ground, figure.scale_factor, _ankle_rest)
+	placement.enabled = foot_placement
+
+# --- update(): before the body's yaw -----------------------------------------
+
+## The hang turn, before the body's facing is worked out: past the angle, the
+## body swings open toward the view about the hand still holding. Returns the
+## swing, radians.
+func turn_hang(move: StringName, move_pose: DfMovePose, view_yaw: float, seconds: float) -> float:
+	if hands == null:
+		return 0.0
+	var hanging := move == &"Grab" and move_pose.variant == "hang" and move_pose.side == 0 and not is_nan(move_pose.facing)
+	hands.update_turn(DfCharacter.wrap_angle(view_yaw - move_pose.facing) if hanging else null, seconds)
+	return hands.swing
+
+## The hands' and the lying prop's state for this frame, from the move.
+func read_move(move: StringName, move_pose: DfMovePose, grounded: bool, seconds: float) -> void:
+	# Step one of the hands: hanging and shimmying. The pull-up and the corner
+	# swing keep the clip's.
+	_ledge = move_pose.ledge if move == &"Grab" and move_pose.variant == "hang" else null
+	var cornering := move == &"Grab" and move_pose.variant == "corner" and move_pose.ledge != null and move_pose.turn_ledge != null
+	_corner_time = _corner_time + seconds if cornering else 0.0
+	_corner = {ledge = move_pose.ledge, next = move_pose.turn_ledge,
+		progress = minf(_corner_time / maxf(move_pose.duration, 1e-3), 1.0)} if cornering else null
+	_shimmy_travel = float(move_pose.side) if _ledge != null or _corner != null else 0.0
+	var planting := (move == &"Grab" and move_pose.variant == "mantle") \
+		or (move == &"Ladder" and move_pose.variant == "exit") \
+		or (move == &"SpeedVault" and (move_pose.variant == "over" or move_pose.variant == "onto"))
+	_plant_time = _plant_time + seconds if planting else 0.0
+	_plant_duration = move_pose.duration
+	_plant_ledge = move_pose.ledge if planting else null
+	var lying := hand_grip and move == &"LayOnGround" and move_pose.variant == "down" and grounded
+	_prop_time = _prop_time + seconds if lying else 0.0
+	var prop_step := seconds / H.PLANT_EASE if H.PLANT_EASE > 0.0 else 1.0
+	_prop += clampf((1.0 if lying and _prop_time >= H.PROP_FROM else 0.0) - _prop, -prop_step, prop_step)
+
+## The play rate for the clip on screen, with the stride warp's say.
+func play_rate(clip: String, rate: float, speed: float, grounded: bool) -> float:
+	stride.legs = figure.worn.stride_share
+	return stride.rate(clip, rate, speed, grounded)
+
+## The root swung about the holding hand's grip, not the feet: that hand stays
+## where it holds.
+func swing_root(at: Vector3, swing: float) -> Vector3:
+	var pivot: Variant = hands.pivot if hands != null else null
+	if pivot == null or swing == 0.0:
+		return at
+	var around := at - (pivot as Vector3)
+	around.y = 0.0
+	var turned := Quaternion(Vector3.UP, swing) * around
+	return Vector3((pivot as Vector3).x + turned.x, at.y, (pivot as Vector3).z + turned.z)
+
+# --- _turn_head() ------------------------------------------------------------
+
+## First thing of the posing, before the arm overlay and the chest's turn:
+## where the clip has the shoulders, so a look along the wall does not walk the
+## grips with it.
+func begin_pose() -> void:
+	rig.restore()
+	arm_rig.restore()
+	for side in 2:
+		_shoulders[side] = pose.world_position(arm_rig.legs[side].thigh)
+
+## After the head's turn, the corrections and the lift cancel: every bend.
+func bend(move: StringName, move_pose: DfMovePose) -> void:
+	_bend_legs()
+	# Before the arms: the curl of the hips carries the shoulders a little.
+	if move == &"Swing" and not is_nan(move_pose.swing_angle):
+		swing_legs.update(move_pose.swing_angle, move_pose.swing_speed, not is_nan(move_pose.swing_turn), figure.seconds)
+		var forward := Vector3(-sin(move_pose.facing), 0.0, -cos(move_pose.facing))
+		# The drawn body's own angle: the move's steps at the physics rate.
+		var drawn := atan2(-figure._up.dot(forward), figure._up.y)
+		swing_legs.pose_legs(rig, _spine[0], drawn, forward, figure.body_height / 1.8)
+	else:
+		swing_legs.reset()
+	_plant_hand()
+	_find_prop()
+	_bend_arms()
+	var anchor: Variant = move_pose.anchor
+	# The handle moves at physics rate. Its offset from the drawn torso is kept
+	# constant between ticks instead of tugging the hands every tick.
+	if move == &"Zipline" and anchor != null:
+		anchor = (anchor as Vector3) + figure.feet - figure.character.footing
+	var contact := String(move) if (anchor != null or not is_nan(move_pose.lean)) and move_pose.variant != "exit" else ""
+	var gait: Variant = _ladder_gait.update(move_pose, figure.feet.y, figure.body_height / 1.8, figure.seconds)
+	if contact != "":
+		DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
+	arm_rig.blend_contact(contact, figure.seconds)
+	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds)
+
+## The legs bent after every other turn of the bones: the stride stretched to
+## the ground speed, the feet put on the ground under them, the hips lowered for
+## the lower foot and for a leg that cannot otherwise reach.
+func _bend_legs() -> void:
+	var f := figure
+	var v := f.velocity
+	var speed := Vector2(v.x, v.z).length()
+	stride.legs = f.worn.stride_share
+	var ratio := stride.stretch(f._active, speed, f.grounded, f.seconds)
+	var floor_y := f.global_position.y
+	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
+	var along := v / speed if speed > 1e-3 else forward
+	# How far the stride carries each foot from the clip's place, read before the
+	# ground is: the ground is looked for where the foot will be.
+	var clip_hips := pose.world_position(rig.pelvis)
+	var stretched: Array[Vector3] = []
+	for leg in rig.legs:
+		var ball := pose.world_position(leg.ball)
+		var reach := (ball.x - clip_hips.x) * along.x + (ball.z - clip_hips.z) * along.z
+		stretched.append(along * (reach * (ratio - 1.0)))
+	if placement != null:
+		placement.update(rig, floor_y, f.on_foot, speed, f.seconds, stretched)
+	var placing := placement != null and placement.active
+	if ratio == 1.0 and not placing and _sink < 1e-4:
+		_sink = 0.0
+		return
+	# As the clip has them, before anything is moved: how high each step is.
+	var ankles: Array[float] = []
+	for leg in rig.legs:
+		ankles.append(pose.world_position(leg.foot).y)
+	var lowered := placement.pelvis if placing else 0.0
+	rig.move_pelvis(lowered)
+	var targets: Array[Vector3] = []
+	for side in 2:
+		var target := pose.world_position(rig.legs[side].foot) + stretched[side]
+		# The hips carried the ankle down with them; it goes where the ground is,
+		# moved onto firm ground.
+		target.y += (placement.offsets[side] if placing else 0.0) - lowered
+		if placing:
+			target += placement.shifts[side]
+		targets.append(target)
+	var needed := maxf(rig.sink_to_reach(0, targets[0]), rig.sink_to_reach(1, targets[1]))
+	var k := 1.0 - exp(-f.seconds / DfStrideWarp.EASE_TIME) if DfStrideWarp.EASE_TIME > 0.0 else 1.0
+	_sink += (minf(needed, DfStrideWarp.PELVIS_DROP * f.scale_factor) - _sink) * k
+	rig.move_pelvis(-_sink)
+	for side in 2:
+		rig.reach(side, targets[side], forward)
+	if placing:
+		for side in 2:
+			var turn: Variant = placement.tilt(side, ankles[side], floor_y)
+			if turn != null:
+				rig.turn_foot(side, turn)
+
+## Where a one-handed climb or vault puts its hand, and the chest leaned down
+## over that arm when it is too short to get there: the path carries the body
+## higher than the clip was made for, and a straight arm left short holds a flat
+## palm in the air over the top.
+func _plant_hand() -> void:
+	if plant == null or hands == null:
+		return
+	var planted: Dictionary = H.plant_of(figure.clip) if _plant_ledge != null else {}
+	# The hang's grips, read before the hang lets go of them this frame.
+	var grips: Array = [hands.held_grip(0), hands.held_grip(1)]
+	var state := {}
+	if not planted.is_empty():
+		state = {progress = _plant_time / _plant_duration if _plant_duration > 0.0 else 1.0,
+			duration = _plant_duration, plant = planted, ledge = _plant_ledge,
+			hands = [pose.world_position(arm_rig.legs[0].foot), pose.world_position(arm_rig.legs[1].foot)],
+			grips = grips if grips[0] != null or grips[1] != null else null}
+	plant.update(state, figure.scale_factor)
+	if planted.is_empty() or H.PLANT_LEAN <= 0.0:
+		return
+	var side: int = planted.hand
+	var weight := plant.weights[side]
+	if weight < 1e-3:
+		return
+	var arm := arm_rig.legs[side]
+	var shoulder := pose.world_position(arm.thigh)
+	var reach := arm_rig.length(side) * H.PLANT_STRAIGHT
+	var target := plant.targets[side]
+	# Toward the hand.
+	var pivot := _spine_pivot()
+	var axis := (shoulder - pivot).cross(target - pivot)
+	if axis.length_squared() < 1e-8:
+		return
+	_lean_to_reach([shoulder], [target], [reach], axis.normalized(), H.PLANT_LEAN, weight)
+
+func _spine_pivot() -> Vector3:
+	return pose.world_position(_spine[_spine.size() / 2])
+
+## Turns the spine about `axis` through its middle by the least angle, up to
+## `cap_deg`, that brings every shoulder within its reach of its target; the
+## whole cap when none does. Nothing when they already reach.
+func _lean_to_reach(shoulders: Array, targets: Array, reaches: Array, axis: Vector3, cap_deg: float, weight: float) -> void:
+	var pivot := _spine_pivot()
+	var short := func(angle: float) -> bool:
+		var turn := Quaternion(axis, angle)
+		for i in shoulders.size():
+			if (pivot + turn * ((shoulders[i] as Vector3) - pivot)).distance_to(targets[i]) > float(reaches[i]):
+				return true
+		return false
+	if not short.call(0.0):
+		return
+	var cap := deg_to_rad(cap_deg)
+	var angle := cap
+	if not short.call(cap):
+		var low := 0.0
+		for i in 12:
+			var mid := (low + angle) / 2.0
+			if short.call(mid):
+				low = mid
+			else:
+				angle = mid
+	# Lower bones of the spine take less than upper ones, as with the head's turn.
+	var n := _spine.size()
+	var total := float(n * (n + 1)) / 2.0
+	for i in n:
+		pose.turn_in_world(_spine[i], Quaternion(axis, angle * weight * float(i + 1) / total))
+
+## Lying on the back: where the palms go on the floor beside the hips. Before
+## _bend_arms, which reaches them there (_prop_hands).
+func _find_prop() -> void:
+	if _prop <= 1e-3:
+		return
+	var f := figure
+	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
+	var left := Vector3.UP.cross(forward).normalized()
+	var hips := pose.world_position(rig.pelvis)
+	var floor_y := f.global_position.y
+	for side in 2:
+		var out := left * (1.0 if side == 0 else -1.0)
+		var at := hips + out * (H.PROP_OUT * f.scale_factor) + forward * (H.PROP_AHEAD * f.scale_factor)
+		var hit: Variant = _ray.call(Vector3(at.x, floor_y + 0.5, at.z), Vector3(at.x, floor_y - 0.5, at.z)) if _ray.is_valid() else null
+		at.y = (float(hit.y) if hit != null else floor_y) + H.PLANT_ABOVE * f.scale_factor
+		_prop_targets[side] = at
+
+## A palm laid flat, facing down, its fingers along `ahead`, by `weight`. Sets
+## the whole hand, not only the fingers' line: left to the clip the palm rolls on
+## its side and the knuckles go into the surface. DO NOT only level the
+## wrist-to-knuckle line.
+func _flatten_palm(side: int, ahead: Vector3, weight: float) -> void:
+	var arm := arm_rig.legs[side]
+	var wrist := pose.world_position(arm.foot)
+	var fingers := (pose.world_position(arm.ball) - wrist).normalized()
+	var edges: Array = _palm_edges[side]
+	var across := pose.world_position(edges[0]) - pose.world_position(edges[1])
+	# The palm's outward side: index-to-little crossed with the fingers turns
+	# opposite ways on the two hands.
+	var palm := (across.cross(fingers) if side == 1 else fingers.cross(across)).normalized()
+	var point := DfLegRig._arc(fingers, ahead)
+	var rolled := point * palm
+	rolled = (rolled - ahead * rolled.dot(ahead)).normalized()
+	var roll := DfLegRig._arc(rolled, Vector3.DOWN)
+	arm_rig.turn_foot(side, Quaternion.IDENTITY.slerp(roll * point, weight))
+
+## Lying on the back: the palms on the floor beside the hips, a little ahead of
+## them, fingers forward and out. Found under the hips every frame (_find_prop),
+## so they slide with a body still sliding.
+func _prop_hands(forward: Vector3) -> void:
+	var w := _prop * _prop * (3.0 - 2.0 * _prop)
+	var left := Vector3.UP.cross(forward).normalized()
+	for side in 2:
+		var arm := arm_rig.legs[side]
+		var out := left * (1.0 if side == 0 else -1.0)
+		# Beyond the arm: the nearest spot on the floor it does reach, in from the
+		# one wanted. The palm on the floor carries the body; one held short in
+		# the air reads as straining.
+		var at := _prop_targets[side]
+		var shoulder := pose.world_position(arm.thigh)
+		var reach := arm_rig.length(side) * H.PLANT_STRAIGHT
+		var level := Vector2(at.x - shoulder.x, at.z - shoulder.z).length()
+		var radius := sqrt(maxf(reach * reach - pow(shoulder.y - at.y, 2), 0.0))
+		if level > radius and level > 1e-4:
+			at.x = shoulder.x + (at.x - shoulder.x) * radius / level
+			at.z = shoulder.z + (at.z - shoulder.z) * radius / level
+		arm_rig.reach(side, pose.world_position(arm.foot).lerp(at, w), forward, true)
+		var splay := tan(deg_to_rad(H.PROP_SPLAY))
+		_flatten_palm(side, (forward + out * splay).normalized(), w)
+
+## The hands brought onto the ledge the body hangs from, after every other turn
+## of the bones: the chest turned to the view still leaves them where they hold.
+## Or the propped palms, or the planted hand.
+func _bend_arms() -> void:
+	hangs = [null, null]
+	if hands == null:
+		return
+	var f := figure
+	# How far through its cycle the shimmy clip on screen is: the hands step by it.
+	var cycle: Variant = null
+	var on_screen: DfClip = f._playing
+	if on_screen != null and on_screen.name in SHIMMY_CLIPS and on_screen.seconds > 0.0:
+		cycle = fposmod((on_screen.time - on_screen.from) / on_screen.seconds, 1.0)
+	if _corner != null:
+		hands.update_corner(_corner.ledge, _corner.next, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress)
+	else:
+		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
+	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
+	if _prop > 1e-3:
+		_prop_hands(forward)
+		return
+	# A one-handed climb or vault: the planted hand on the obstacle's top (_plant_hand).
+	if plant.weights[0] > 1e-3 or plant.weights[1] > 1e-3:
+		for side in 2:
+			var pw := plant.weights[side]
+			if pw < 1e-3:
+				continue
+			var arm := arm_rig.legs[side]
+			arm_rig.reach(side, pose.world_position(arm.foot).lerp(plant.targets[side], pw), forward, true)
+			# The planted palm lies flat on the top, its fingers on over the
+			# obstacle and splayed out to the hand's side. The whole hand is set,
+			# not only the fingers' line: left to the clip, the palm rolls on its
+			# side and the knuckles go into the top.
+			if not plant.planted(side) or _plant_ledge == null:
+				continue
+			var n := DfHandGrip._flat(_plant_ledge.face_normal)
+			var along := Vector3.UP.cross(n)
+			var splay := tan(deg_to_rad(H.PLANT_SPLAY)) * (1.0 if side == 1 else -1.0)
+			_flatten_palm(side, (-n + along * splay).normalized(), pw)
+		return
+	var w := hands.weight
+	if w < 1e-3:
+		return
+	# A hand let go hangs below its shoulder, out to its side and back off the wall.
+	var across := _shoulders[0] - _shoulders[1]
+	across.y = 0.0
+	across = across.normalized()
+	var clip_hands: Array[Quaternion] = [pose.rotation[arm_rig.legs[0].foot], pose.rotation[arm_rig.legs[1].foot]]
+	for side in 2:
+		var arm := arm_rig.legs[side]
+		var target := pose.world_position(arm.foot).lerp(hands.targets[side], w)
+		var free := hands.freed(side)
+		if free > 0.0:
+			var length := arm_rig.length(side)
+			var out := across * (1.0 if side == 0 else -1.0)
+			var down := (Vector3.DOWN + out * H.HANG_OUT + forward * -H.HANG_BACK).normalized()
+			var hang := _shoulders[side] + down * (length * H.HANG_REACH)
+			hangs[side] = {free = free, at = hang, out = out, back = -forward}
+			target = target.lerp(hang, free)
+		arm_rig.reach(side, target, forward, true)
+	if (_ledge if _ledge != null else hands.last_ledge) == null:
+		return
+	for side in 2:
+		var arm := arm_rig.legs[side]
+		var fingers := hands.fingers(side)
+		var free := hands.freed(side)
+		var now := (pose.world_position(arm.ball) - pose.world_position(arm.foot)).normalized()
+		arm_rig.turn_foot(side, Quaternion.IDENTITY.slerp(DfLegRig._arc(now, fingers), w * (1.0 - free)))
+		# A hand let go is carried by its forearm as the clip holds it there, not
+		# held to the world.
+		if free > 0.0:
+			arm_rig.turn_local(arm.foot, pose.rotation[arm.foot].slerp(clip_hands[side], free))

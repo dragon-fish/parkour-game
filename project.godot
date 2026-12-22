@@ -22,6 +22,7 @@ config/icon="res://icon.svg"
 WindowMemory="*res://scripts/debug/window_memory.gd"
 PauseUi="*res://scripts/ui/pause_ui.gd"
 PlaytestSpawn="*res://scripts/debug/playtest_spawn.gd"
+PlayerSwap="*res://scripts/player_shared/player_swap.gd"
 
 [display]
 
@@ -48,6 +49,7 @@ theme/custom_font="res://assets/fonts/noto_sans_sc.tres"
 [physics]
 
 3d/physics_engine="Jolt Physics"
+jolt_physics_3d/limits/max_bodies=65536
 
 [shader_globals]
 

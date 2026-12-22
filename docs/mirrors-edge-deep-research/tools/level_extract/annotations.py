@@ -440,6 +440,9 @@ def collect(packages, mr, defaults, report):
         spline = vector_array(mr, i, 'SplineLocations')
         if spline and len(spline) > 2 and all(finite(v) for v in spline):
             annotation['spline'] = [point(v) for v in spline]
+        if cls == 'TdLedgeWalkVolume':
+            # LWT_Ledge is the enum's zero and is not cooked.
+            annotation['narrow_space'] = props.get('LedgeWalkType') == 'LWT_NarrowSpace'
         if cls == 'TdLadderVolume':
             _ladder_from_steps(mr, i, props, annotation, report)
         component = ref_export(props.get('BrushComponent'))

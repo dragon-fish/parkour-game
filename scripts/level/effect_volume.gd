@@ -63,10 +63,8 @@ func _on_body_entered(body: Node3D) -> void:
 	if not body.has_method("touch_checkpoint"):
 		return
 	_play_one()
-	if shake_amplitude > 0.0:
-		var rig: Node = body.get("camera_rig")
-		if rig != null and rig.has_method("add_shake"):
-			rig.add_shake(shake_amplitude, shake_frequency, shake_hold)
+	if shake_amplitude > 0.0 and body.has_method("add_camera_shake"):
+		body.add_camera_shake(shake_amplitude, shake_frequency, shake_hold)
 
 
 func _play_one() -> void:

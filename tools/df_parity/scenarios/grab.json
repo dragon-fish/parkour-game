@@ -1,0 +1,116 @@
+{
+  "$schema_note": "IntoGrab and Grab: the catch, the hang, the shimmy and its corners, the pull-up, the push-off, the drop, the hard catch. See ../README.md.",
+  "scenarios": [
+    {
+      "name": "grab_hang_pull_up",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -3.5], "size": [6, 3.0, 2]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 60, "move": [0, 0]},
+        {"ticks": 20, "look": [-4, 3]},
+        {"ticks": 100, "move": [0, 1]},
+        {"ticks": 30, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "grab_pull_up_turned_exit",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -3.5], "size": [6, 3.0, 2]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 1, "move": [0, 1]},
+        {"ticks": 20, "look": [-32, 0]},
+        {"ticks": 120}
+      ]
+    },
+    {
+      "name": "grab_shimmy_outside_corner",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -4], "size": [2, 3.0, 3]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 10, "look": [-8, 0]},
+        {"ticks": 300, "move": [1, 0]},
+        {"ticks": 30, "move": [0, 0]},
+        {"ticks": 120, "move": [0, 1]}
+      ]
+    },
+    {
+      "name": "grab_shimmy_inside_corner",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [
+        {"centre": [0, 1.5, -3.5], "size": [3, 3.0, 2]},
+        {"centre": [2.505, 1.5, -2.5], "size": [2, 3.0, 4]}
+      ],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 240, "move": [1, 0]},
+        {"ticks": 20, "move": [-1, 0]},
+        {"ticks": 60, "move": [0, 0]}
+      ]
+    },
+    {
+      "name": "grab_wall_end_and_glance",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -2.6], "size": [2, 3.0, 0.2]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 20, "look": [-32, -6]},
+        {"ticks": 180, "move": [1, 0]},
+        {"ticks": 30, "move": [0, 0]},
+        {"ticks": 60, "look": [12, 0]}
+      ]
+    },
+    {
+      "name": "grab_back_jump",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -3.5], "size": [6, 3.0, 2]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 30, "look": [-40, 0]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 150, "jump": "release"}
+      ]
+    },
+    {
+      "name": "grab_drop",
+      "start": {"feet": [0, 0, -1.9], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -3.5], "size": [6, 3.0, 2]}],
+      "steps": [
+        {"ticks": 2, "move": [0, 1]},
+        {"ticks": 1, "jump": "press"},
+        {"ticks": 14, "jump": "release"},
+        {"ticks": 40, "move": [0, 0]},
+        {"ticks": 1, "crouch": "press"},
+        {"ticks": 120, "crouch": "release"}
+      ]
+    },
+    {
+      "name": "grab_hard_catch",
+      "start": {"feet": [0, 8.7, -2.05], "yaw": 0},
+      "boxes": [{"centre": [0, 1.5, -3.5], "size": [6, 3.0, 2]}],
+      "steps": [
+        {"ticks": 90},
+        {"ticks": 220, "move": [0, 1]}
+      ]
+    }
+  ]
+}

@@ -13,7 +13,7 @@ extends Node
 # climbing it must not be dragged back to where it started.
 
 ## The body to wrap. Assigned by the level scene.
-@export var player: Player
+@export var player: CharacterBody3D
 
 ## Distance between opposite edges, in metres. Ground speed is 7.2 m/s
 ## (sprint is higher), so this is roughly how many seconds of running fit
@@ -28,12 +28,13 @@ func _physics_process(_delta: float) -> void:
 	if player == null or period <= 0.0:
 		return
 	# THE ONE THING THAT FORBIDS A WRAP. See
-	# MoveManager.current_holds_world_path() / MoveConfig.holds_world_path --
+	# PlayerContract.current_move_holds_world_path() (for the ME player
+	# MoveManager.current_holds_world_path() / MoveConfig.holds_world_path) --
 	# every move that steers the body toward a world-space target it computed
 	# on entry, not just the ScriptedMove subclasses. These moves are short,
 	# so waiting one out costs nothing -- and in a void the player cannot tell
 	# he was held.
-	if player.move_manager != null and player.move_manager.current_holds_world_path():
+	if player.current_move_holds_world_path():
 		return
 	var offset := _offset_for(player.global_position)
 	if offset == Vector3.ZERO:
