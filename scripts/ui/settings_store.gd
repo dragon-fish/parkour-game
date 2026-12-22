@@ -77,7 +77,7 @@ static func defaults() -> Dictionary:
 		antialiasing = "msaa_2x",
 		# Off: the moves' hand positions are measured against a full-size body.
 		small_third_person_body = false,
-		# The df player's: dying in first person stays in the ragdoll's head.
+		# The df player's: every death is seen from the ragdoll's head.
 		ragdoll_first_person = false,
 		# On: it is the original's look. Off takes every cloth and loose box
 		# out of the physics server, which is most of what they cost.

@@ -27,9 +27,8 @@ extends Node3D
 # pelvis (DfDeathRagdoll.orbit(): the place eased, the direction the mouse's,
 # turned toward where it flies), and the eye view rides its head, from the first
 # dying frame on the clip's head, with the head hidden and the look locked.
-# Which of the two a death starts in is settled as it happens: the head for a
-# player in the eye view with the setting on (`ragdoll_eye`), outside for
-# everyone else. V changes it at any time until the respawn, and the setting
+# Which of the two is the setting's alone (`ragdoll_eye`), for every cause of
+# death and whichever view the player was alive in. V changes it at any time until the respawn, and the setting
 # with it.
 
 ## [PKG CameraRig third person] The chase camera hangs off the same rig as the
@@ -65,7 +64,7 @@ var show_doll := false
 ## The death ragdoll (DfDeathRagdoll) of this death, from the death to the
 ## respawn; its camera takes over once its doll has the body.
 var ragdoll: DfDeathRagdoll = null
-## The settings page's 「第一人称布娃娃」: a death in the eye view stays in it.
+## The settings page's 「第一人称布娃娃」: every death is seen from the head.
 var ragdoll_eye := false
 ## Whether this death is seen from the head; null until one has a ragdoll.
 var _death_inside: Variant = null
@@ -202,7 +201,7 @@ func frame(alpha: float, seconds: float) -> void:
 	var physical: DfDeathRagdoll = ragdoll if ragdoll != null and ragdoll.corpse != null else null
 	var chase_on := chase
 	if dead and ragdoll != null and _death_inside == null:
-		_death_inside = ragdoll_eye and not chase_on
+		_death_inside = ragdoll_eye
 	var to_head: bool = dead and ragdoll != null and _death_inside
 	_through_head = _through_head or to_head
 	# On the way back in the death camera goes on aiming until the head has the view.
@@ -215,7 +214,7 @@ func frame(alpha: float, seconds: float) -> void:
 			if death.pose == "":
 				rig.reset()
 				nod.reset()
-			death.update(c, rules.last_cause, figure.body_yaw, chase_on or (ragdoll != null and not to_head), seconds, mouse, head_view)
+			death.update(c, rules.last_cause, figure.body_yaw, chase_on, seconds, mouse, head_view)
 		elif free_orbit:
 			death.orbit(c, mouse, seconds, physical.velocity if physical != null else null)
 	var from_eye := _view.at < 1.0
