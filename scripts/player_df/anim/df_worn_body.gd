@@ -6,7 +6,12 @@ extends Node3D
 # after them; each frame its pose is copied onto this body bone by bone --
 # each bone given the same change from rest, in the two roots' frames -- and
 # its hips put where the figure's are, scaled by the two hips' heights. Then
-# this body's own corrections (the arm splay) and its springs.
+# this body's own corrections (the arm splay); then every hand and foot the
+# figure's IK brought to a target this frame is brought to the same place by
+# this body's own limbs, its hips sunk so shorter legs reach the feet's
+# targets: its shoulders, arms and legs are not the figure's, and copied turns
+# alone leave a hanging hand a hand's width off the ledge. Its springs swing on
+# top.
 #
 # This node is the body's root: where the figure's root is, turned as it is,
 # scaled by `mount_scale` (and THIRD_PERSON_SCALE while seen from outside).
@@ -35,6 +40,21 @@ const THIRD_PERSON_SCALE := 0.9
 ## [dfgk BERIUL_HEAD_SCALE] Head bone scales dfgk sets on a body before
 ## measuring it, by model file name. dfgk's only.
 const HEAD_SCALES := {"beriul_body": 0.85}
+## [dfgk BERIUL] A body drawn as dfgk draws Beriul (its own tuning file gives
+## its size):
+## STRIDE: its stride, as a share of the clip's. The figure walks shorter steps
+## at a quicker cadence while it is worn (DfStrideWarp.legs). Its legs are
+## shorter than the figure's; at the figure's full stride a crouch walk splits
+## them.
+## HANG_*: where a hand let go in the hang turn rests, from its shoulder: down,
+## out to its side and forward, as shares of its arm's length. The palm at the
+## side of the waist, a little in front of the hip, the arm loose. Further out
+## the elbow wings out (hands on hips); straight down and back the hand goes
+## behind the body.
+const STRIDE := 0.8
+const HANG_DOWN := 0.72
+const HANG_OUT := -0.05
+const HANG_FORWARD := 0.22
 
 ## The figure this body copies.
 var figure: Node3D
@@ -50,6 +70,17 @@ var mount_scale := 1.0
 var eye_forward: Variant = null
 ## Whether the chase view shows the body this frame.
 var third_person := false
+## Microseconds the last second pass took.
+var ik_usec := 0
+## The share of the clip's stride this body's legs take: see DfStrideWarp.legs.
+var stride_share := 1.0
+## Drawn as dfgk draws Beriul: its own hang rest (HANG_*) for a hand let go.
+var _own_hang := false
+## This body's own limbs, bent to the figure's targets.
+var _legs: DfLegRig
+var _arms: DfLegRig
+## Metres its hips are down for its feet, eased.
+var _sink := 0.0
 
 ## The model in this root's frame.
 var _skeleton_in_root := Transform3D.IDENTITY
@@ -128,6 +159,8 @@ func _build(profile: Resource, scene: PackedScene, first_layers: int, third_laye
 	var own_tuning: Dictionary = tuned if own_file else {}
 	if own_tuning.has("mount_scale"):
 		mount_scale = float(own_tuning["mount_scale"]) * size
+		stride_share = STRIDE
+		_own_hang = true
 		if own_tuning.has("eye_forward"):
 			eye_forward = float(own_tuning["eye_forward"]) * size
 	else:
@@ -145,6 +178,27 @@ func _build(profile: Resource, scene: PackedScene, first_layers: int, third_laye
 	for name in ["Neck", "Head"]:
 		if skeleton.find_bone(name) >= 0:
 			_collar.append(skeleton.find_bone(name))
+	return _build_limbs()
+
+## Its limbs, as the figure's: the same bones by humanoid name. Lengths on it
+## are measured against the figure's: the same world size.
+func _build_limbs() -> bool:
+	var legs: Array[DfLegRig.Limb] = []
+	var arms: Array[DfLegRig.Limb] = []
+	for s in ["Left", "Right"]:
+		var leg := [skeleton.find_bone(s + "UpperLeg"), skeleton.find_bone(s + "LowerLeg"), skeleton.find_bone(s + "Foot"), skeleton.find_bone(s + "Toes")]
+		var arm := [skeleton.find_bone(s + "UpperArm"), skeleton.find_bone(s + "LowerArm"), skeleton.find_bone(s + "Hand"), skeleton.find_bone(s + "MiddleProximal")]
+		if -1 in leg or -1 in arm:
+			return false
+		legs.append(DfLegRig.Limb.new(leg[0], leg[1], leg[2], leg[3]))
+		arms.append(DfLegRig.Limb.new(arm[0], arm[1], arm[2], arm[3]))
+		for b in leg + arm:
+			pose.write_bone(b)
+	var size: float = figure.scale_factor
+	_legs = DfLegRig.new(pose, _hips, legs, size, _skeleton_in_root)
+	# As the figure's: an elbow bends back and down.
+	var elbow := Vector3(0, -1, -1)
+	_arms = DfLegRig.new(pose, _hips, arms, size, _skeleton_in_root, [elbow, elbow])
 	return true
 
 ## Which figure bone each of this body's bones copies, and the rests they are
@@ -258,7 +312,19 @@ func follow(seconds: float, clip: String) -> void:
 	var hp := pose.parent[_hips]
 	pose.set_position(_hips, in_skeleton if hp < 0 else pose.global_pose(hp).affine_inverse() * in_skeleton)
 	pose.to_world = skeleton.global_transform
-	_correct(seconds, clip, root_turn * Vector3(0, 0, 1))
+	var forward := root_turn * Vector3(0, 0, 1)
+	_correct(seconds, clip, forward)
+	var ik: DfFigureIk = figure.ik
+	var ik_from := Time.get_ticks_usec()
+	_legs.restore()
+	_arms.restore()
+	_reach(ik.rig, _legs, forward, seconds, ik)
+	_reach(ik.arm_rig, _arms, forward, -1.0, ik)
+	# Solved again at this body's own lengths: the final pose is blended too, or
+	# switching the line targets on and off snaps the wrists.
+	_arms.blend_contact(ik.arm_rig.line_contact, seconds, 0.11)
+	_legs.blend_contact(ik.rig.line_contact, seconds, 0.11)
+	ik_usec = Time.get_ticks_usec() - ik_from
 	pose.commit()
 
 ## [dfgk beriul.ts correct(); PKG BoneSplay] The upper arms swung out from the
@@ -283,6 +349,44 @@ func _correct(seconds: float, clip: String, forward: Vector3) -> void:
 		# About the forward axis a hanging arm swings toward the body's +X: the
 		# left arm takes the angle, the right its negative.
 		pose.turn_in_world(pair[0], Quaternion(forward.normalized(), deg_to_rad(float(by_bone[pair]) * float(pair[1]))))
+
+## This body's limbs to where the figure's ends are, for each limb the figure
+## bent this frame. For the legs (`seconds` given, not negative) a foot its
+## shorter leg cannot reach brings its hips down, eased and no further than the
+## figure's own (DfStrideWarp.PELVIS_DROP): unbounded, a crouch's stride sinks
+## them a third of a metre. A hand never moves them.
+func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, ik: DfFigureIk) -> void:
+	var sinks := seconds >= 0.0
+	var targets: Array = [null, null]
+	for side in 2:
+		if theirs.reached[side]:
+			targets[side] = theirs.pose.world_position(theirs.legs[side].foot)
+	if targets[0] == null and targets[1] == null:
+		if sinks:
+			_sink = 0.0
+		return
+	if sinks:
+		var needed := 0.0
+		for side in 2:
+			if targets[side] != null:
+				needed = maxf(needed, mine.sink_to_reach(side, targets[side]))
+		var k := 1.0 - exp(-seconds / DfStrideWarp.EASE_TIME) if DfStrideWarp.EASE_TIME > 0.0 else 1.0
+		_sink += (minf(needed, DfStrideWarp.PELVIS_DROP * float(figure.scale_factor)) - _sink) * k
+		mine.move_pelvis(-_sink)
+	for side in 2:
+		if targets[side] == null:
+			continue
+		var target: Vector3 = targets[side]
+		# A hand let go hangs from THIS body's shoulder, by its own arm's length
+		# and measures: the figure's point is out past a narrower shoulder, and
+		# reaching for it wings the elbow out.
+		var hang: Variant = ik.hangs[side] if not sinks and _own_hang else null
+		if hang != null:
+			var arm := mine.legs[side]
+			var rest := Vector3(0.0, -HANG_DOWN, 0.0) + (hang.out as Vector3) * HANG_OUT + (hang.back as Vector3) * -HANG_FORWARD
+			var own := pose.world_position(arm.thigh) + rest * mine.length(side)
+			target += (own - (hang.at as Vector3)) * float(hang.free)
+		mine.reach(side, target, forward, true, theirs.anchors[side])
 
 ## The neck and head joints in the world, this frame: what the first-person eye
 ## keeps clear of looking down.
