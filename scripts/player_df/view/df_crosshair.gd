@@ -29,8 +29,13 @@ extends CanvasLayer
 #   CROSS     four strokes about the dot: hurt and not answering
 #   ARC       [PKG] above the dot, with the beam's lean on it
 # THE DOT IS ALWAYS THERE, at the exact centre of the screen, and never moves: it
-# is what the eyes hold on to. Every shape is an ornament round it and grows out
-# of it. DO NOT draw a shape in its place, and DO NOT ask the eyes to rest on a
+# is what the eyes hold on to. Every shape is an ornament round it, fainter than
+# it, and grows out of it and back into it.
+#
+# THE DOT ITSELF CHANGES ONLY WHILE THE CONTROLS ARE GONE: BIG_DOT and CROSS, both
+# as solid as it is. DO NOT resize it for anything the player can still act in.
+#
+# DO NOT draw a shape in its place, and DO NOT ask the eyes to rest on a
 # shape's own point: a chevron's tip on the centre is no centre to look at.
 #
 # The level owns the buttons and the focus. A level with buttons puts one node
@@ -52,13 +57,8 @@ const SHAPES := {
 	DfCue.Kind.HELD: Shape.BIG_DOT,
 	DfCue.Kind.HELPLESS: Shape.CROSS,
 }
-## Seconds a shape takes to come and to go; none for one not named.
-const SHAPE_SECONDS := {
-	Shape.CHEVRON: GROW_SECONDS,
-	Shape.GAPPED: GROW_SECONDS,
-	Shape.RING: GROW_SECONDS,
-	Shape.BIG_DOT: HELD_SECONDS,
-}
+## How solid the shapes are beside the dot.
+const SHAPE_ALPHA := 0.75
 
 ## dfgk CSS: the dot is 4 px across with a 2 px border, the ring 20 px; both
 ## ease out over 140 ms. The prompt sits 17 px under the centre and fades in
@@ -75,13 +75,13 @@ const HELD_SIZE := 8.0
 const HELD_HALO := 4.0
 const HELD_SECONDS := 0.25
 ## The roll's ring, px across, and its gap, radians.
-const ROLL_SIZE := 22.0
+const ROLL_SIZE := 28.0
 const ROLL_GAP := PI * 0.4
 ## A chevron: how far out its corner is and the length of an arm, px, and the
 ## arm's angle off the axis.
 const CHEVRON_REACH := 13.0
-const CHEVRON_ARM := 8.0
-const CHEVRON_HALF_ANGLE := PI * 0.25
+const CHEVRON_ARM := 11.0
+const CHEVRON_HALF_ANGLE := PI * 0.3
 ## How fast a shown chevron comes round to a new direction, 1/s.
 const CHEVRON_TURN_RATE := 25.0
 ## [PKG] The beam's arc: its radius, px, how far it spans to either side, and the
@@ -160,8 +160,7 @@ func _process(delta: float) -> void:
 		# its last drawing.
 		if _amounts[shape] > 0.0 or target > 0.0:
 			_mark.queue_redraw()
-		var seconds: float = SHAPE_SECONDS.get(shape, 0.0)
-		_amounts[shape] = move_toward(_amounts[shape], target, delta / seconds) if seconds > 0.0 else target
+		_amounts[shape] = move_toward(_amounts[shape], target, delta / (HELD_SECONDS if shape == Shape.BIG_DOT else GROW_SECONDS))
 	_shown = move_toward(_shown, 1.0 if cue == DfCue.Kind.AIMING else 0.0, delta / PROMPT_FADE_SECONDS)
 	_prompt.modulate.a = _shown * clear
 	_prompt.visible = _shown > 0.0
@@ -232,72 +231,78 @@ static func _ease_out(t: float) -> float:
 
 func _draw_mark() -> void:
 	var centre := (_mark.size * 0.5).round()
-	if _amounts[Shape.ARC] > 0.0:
-		_draw_lean(centre)
-	if _amounts[Shape.GAPPED] > 0.0:
-		_draw_roll(centre)
-	if _amounts[Shape.CHEVRON] > 0.0:
-		_draw_chevron(centre)
-	if _amounts[Shape.RING] > 0.0:
-		_draw_ring(centre)
-	if _amounts[Shape.CROSS] > 0.0:
-		_draw_cross(centre)
-	_draw_dot(centre)
+	for shape: Shape in Shape.values():
+		if _amounts[shape] <= 0.0:
+			continue
+		var share := _ease_out(_amounts[shape])
+		match shape:
+			Shape.ARC:
+				_draw_lean(centre, share)
+			Shape.CHEVRON:
+				_draw_chevron(centre, share)
+			Shape.GAPPED:
+				_draw_roll(centre, share)
+			Shape.RING:
+				_draw_ring(centre, share)
+			Shape.CROSS:
+				_draw_cross(centre, share)
+	_draw_dot(centre, _ease_out(_amounts[Shape.BIG_DOT]))
 
-## The dot, and as BIG_DOT comes in a bigger one with a halo.
-func _draw_dot(centre: Vector2) -> void:
-	var share := _ease_out(_amounts[Shape.BIG_DOT])
-	var radius := lerpf(DOT_SIZE, HELD_SIZE, share) * 0.5
-	if share > 0.0:
-		_mark.draw_circle(centre, radius + HELD_HALO * share, Color(1.0, 1.0, 1.0, 0.35 * share), true, -1.0, true)
-	_mark.draw_circle(centre, radius + lerpf(1.0, 1.5, share), Color(0.0, 0.0, 0.0, lerpf(0.75, 0.5, share)), true, -1.0, true)
+## The dot, `held` of the way to the bigger one with a halo.
+func _draw_dot(centre: Vector2, held: float) -> void:
+	var radius := lerpf(DOT_SIZE, HELD_SIZE, held) * 0.5
+	if held > 0.0:
+		_mark.draw_circle(centre, radius + HELD_HALO * held, Color(1.0, 1.0, 1.0, 0.35 * held), true, -1.0, true)
+	_mark.draw_circle(centre, radius + lerpf(1.0, 1.5, held), Color(0.0, 0.0, 0.0, lerpf(0.75, 0.5, held)), true, -1.0, true)
 	_mark.draw_circle(centre, radius, Color.WHITE, true, -1.0, true)
 
-## A ring of BORDER px whose outer edge is half READY_SIZE out, with a dark halo
-## for dfgk's box-shadow.
-func _draw_ring(centre: Vector2) -> void:
-	var share := _ease_out(_amounts[Shape.RING])
-	var ring := (lerpf(DOT_SIZE, READY_SIZE, share) - BORDER) * 0.5
-	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color(0.0, 0.0, 0.0, 0.55 * share), BORDER + 2.0, true)
-	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, share), BORDER, true)
+static func _white(share: float) -> Color:
+	return Color(1.0, 1.0, 1.0, SHAPE_ALPHA * share)
 
-func _draw_cross(centre: Vector2) -> void:
-	for pass_index in 2:
+## The dark edge that keeps a white shape legible on a white wall.
+static func _edge(share: float) -> Color:
+	return Color(0.0, 0.0, 0.0, 0.45 * share)
+
+## A ring of BORDER px whose outer edge is half READY_SIZE out.
+func _draw_ring(centre: Vector2, share: float) -> void:
+	var ring := (lerpf(DOT_SIZE, READY_SIZE, share) - BORDER) * 0.5
+	_mark.draw_arc(centre, ring, 0.0, TAU, 48, _edge(share), BORDER + 2.0, true)
+	_mark.draw_arc(centre, ring, 0.0, TAU, 48, _white(share), BORDER, true)
+
+func _draw_cross(centre: Vector2, share: float) -> void:
+	for over: float in [1.0, 0.0]:
 		for quarter in 4:
 			var out := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * quarter)
-			var over := 1.0 - pass_index
-			_mark.draw_line(centre + out * (CROSS_FROM - over), centre + out * (CROSS_TO + over),
-				Color(0.0, 0.0, 0.0, 0.75) if pass_index == 0 else Color.WHITE, BORDER + 2.0 * over, true)
+			_mark.draw_line(centre + out * (CROSS_FROM * share - over), centre + out * (CROSS_TO * share + over),
+				Color(0.0, 0.0, 0.0, 0.75 * share) if over > 0.0 else Color(1.0, 1.0, 1.0, share), BORDER + 2.0 * over, true)
 
 ## Turned as DfEye turns the view: once over, eased at both ends.
-func _draw_roll(centre: Vector2) -> void:
-	var share := _ease_out(_amounts[Shape.GAPPED])
-	var radius := lerpf(DOT_SIZE, ROLL_SIZE, share) * 0.5 - BORDER * 0.5
+func _draw_roll(centre: Vector2, share: float) -> void:
+	var radius := (lerpf(DOT_SIZE, ROLL_SIZE, share) - BORDER) * 0.5
 	var from := -PI * 0.5 + TAU * _rolled * _rolled * (3.0 - 2.0 * _rolled) + ROLL_GAP * 0.5
 	var to := from + TAU - ROLL_GAP
-	_mark.draw_arc(centre, radius, from, to, 48, Color(0.0, 0.0, 0.0, 0.55 * share), BORDER + 2.0, true)
-	_mark.draw_arc(centre, radius, from, to, 48, Color(1.0, 1.0, 1.0, share), BORDER, true)
+	_mark.draw_arc(centre, radius, from, to, 48, _edge(share), BORDER + 2.0, true)
+	_mark.draw_arc(centre, radius, from, to, 48, _white(share), BORDER, true)
 
-## The whole of it scaled up out of the centre.
-func _draw_chevron(centre: Vector2) -> void:
-	var share := _ease_out(_amounts[Shape.CHEVRON])
+func _draw_chevron(centre: Vector2, share: float) -> void:
 	var corner := centre + _points * CHEVRON_REACH * share
 	var arm := -_points * CHEVRON_ARM * share
 	var line := PackedVector2Array([corner + arm.rotated(CHEVRON_HALF_ANGLE), corner, corner + arm.rotated(-CHEVRON_HALF_ANGLE)])
-	_mark.draw_polyline(line, Color(0.0, 0.0, 0.0, 0.6 * share), BORDER + 2.0, true)
-	_mark.draw_polyline(line, Color(1.0, 1.0, 1.0, share), BORDER, true)
+	_mark.draw_polyline(line, _edge(share), BORDER + 2.0, true)
+	_mark.draw_polyline(line, _white(share), BORDER, true)
 
 ## [PKG] The lean as a band from the top of the arc, redder toward the fall, and a
 ## green spur from its end for where it is going: back to the middle is winning.
-func _draw_lean(centre: Vector2) -> void:
+func _draw_lean(centre: Vector2, share: float) -> void:
+	var radius := ARC_RADIUS * share
 	var top := -PI * 0.5
 	var at := top + ARC_SPAN * _lean
-	_mark.draw_arc(centre, ARC_RADIUS, top - ARC_SPAN, top + ARC_SPAN, 48, Color(0.0, 0.0, 0.0, 0.35), ARC_TRACK_WIDTH + 2.0, true)
-	_mark.draw_arc(centre, ARC_RADIUS, top - ARC_SPAN, top + ARC_SPAN, 48, Color(1.0, 1.0, 1.0, 0.5), ARC_TRACK_WIDTH, true)
+	_mark.draw_arc(centre, radius, top - ARC_SPAN, top + ARC_SPAN, 48, Color(0.0, 0.0, 0.0, 0.3 * share), ARC_TRACK_WIDTH + 2.0, true)
+	_mark.draw_arc(centre, radius, top - ARC_SPAN, top + ARC_SPAN, 48, Color(1.0, 1.0, 1.0, 0.4 * share), ARC_TRACK_WIDTH, true)
 	if absf(_lean) > 0.01:
-		_mark.draw_arc(centre, ARC_RADIUS, minf(top, at), maxf(top, at), 32,
-			Color.WHITE.lerp(Color(0.9, 0.2, 0.15), absf(_lean)), ARC_MARK_WIDTH, true)
+		var band := Color.WHITE.lerp(Color(0.9, 0.2, 0.15), absf(_lean))
+		_mark.draw_arc(centre, radius, minf(top, at), maxf(top, at), 32, Color(band, SHAPE_ALPHA * share), ARC_MARK_WIDTH, true)
 	if absf(_lean_rate) > 0.01:
 		var to := at + ARC_SPAN * _lean_rate * 0.5
-		_mark.draw_arc(centre, ARC_RADIUS + ARC_MARK_WIDTH, minf(at, to), maxf(at, to), 24,
-			Color(0.35, 0.85, 0.4, 0.95), ARC_TRACK_WIDTH, true)
+		_mark.draw_arc(centre, radius + ARC_MARK_WIDTH, minf(at, to), maxf(at, to), 24,
+			Color(0.35, 0.85, 0.4, SHAPE_ALPHA * share), ARC_TRACK_WIDTH, true)
