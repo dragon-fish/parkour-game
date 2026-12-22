@@ -81,6 +81,9 @@ var look_pitch := 0.0
 ## whole run. EASED, not snapped: a shot that jumps across the body reads as a
 ## cut.
 var _shoulder := DfChaseFraming.RIGHT
+## The share of the framing's sideways and upward offset in use: eased away over
+## a death, which needs no view of the way ahead and is framed in the middle.
+var _offset := 1.0
 var _probe := SphereShape3D.new()
 var _step_roll := 0.0
 var _doll: DfDoll = null
@@ -131,6 +134,7 @@ func toggle_chase() -> void:
 ## Forgets the kicks, the death camera, the nod and the shake: a new life.
 func reset() -> void:
 	_step_roll = 0.0
+	_offset = 1.0
 	damage.reset()
 	death.reset()
 	shake.clear()
@@ -143,7 +147,14 @@ func _process(delta: float) -> void:
 func _input(event: InputEvent) -> void:
 	if player == null or player.character == null:
 		return
-	var enabled: bool = chase and not player.rules.dead and not player.is_input_locked() \
+	# Dead and seen from outside, the distance is still the player's to set. Not
+	# the shoulder or the offset: a death is framed in the middle.
+	if player.rules.dead:
+		if outside and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+			framing.zoom(event)
+		framing.end(false)
+		return
+	var enabled: bool = chase and not player.is_input_locked() \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
 	# A framing drag shifts the chase view; its motion must not turn it as well.
 	if framing.handle(event, enabled):
@@ -162,6 +173,9 @@ func frame(alpha: float, seconds: float) -> void:
 	player.begin_death()
 	var physical: DfDeathRagdoll = ragdoll if ragdoll != null and ragdoll.corpse != null else null
 	var chase_on := chase
+	# KNOWN AND KEPT: a fatal fall from the eye view rides the doll's head with
+	# `ragdoll_eye` off, where every other death swings outside. It is
+	# inconsistent and it plays well under the death grade. DO NOT "fix" it.
 	var head_view := ragdoll != null and (ragdoll_eye or (rules.last_cause == PlayerContract.CAUSE_FALL and not chase_on))
 	dying = dead and figure != null and physical == null
 	var free_orbit := dead and ((not head_view) if physical != null else (figure == null and chase_on))
@@ -227,7 +241,7 @@ func frame(alpha: float, seconds: float) -> void:
 
 	if physical != null:
 		_doll.show_at(false, Vector3.ZERO, 0.0)
-		global_transform = physical.follow(global_position, c.body.sweeper, _probe, shown, seconds, head_view)
+		global_transform = physical.follow(global_position, c.body.sweeper, _probe, shown, framing.back, seconds, head_view)
 	elif figure != null:
 		var feet_at := c.render_feet(alpha)
 		# With the feet placed on the steps, the figure's height is eased over a
@@ -317,6 +331,7 @@ func _ease_shoulder(seconds: float) -> void:
 	var wanted := 0.0 if c.moves.current_name == MoveNames.LEDGE_WALK else side * absf(DfChaseFraming.RIGHT)
 	var rate := (absf(DfChaseFraming.RIGHT) * 2.0) / maxf(DfChaseFraming.SHOULDER_TIME, 1e-3)
 	_shoulder += clampf(wanted - _shoulder, -rate * seconds, rate * seconds)
+	_offset = move_toward(_offset, 0.0 if player.rules.dead else 1.0, seconds / maxf(DfChaseFraming.SHOULDER_TIME, 1e-3))
 
 ## Where the chase camera sits for a view from `pivot` along `forward`, pulled
 ## in short of anything behind.
@@ -330,8 +345,8 @@ func _chase_from(pivot: Vector3, forward: Vector3) -> Vector3:
 		along = Vector3(-sin(corridor) * horizontal, forward.y, -cos(corridor) * horizontal)
 	var right := along.cross(Vector3.UP).normalized()
 	var up := right.cross(along).normalized()
-	var across := 0.0 if not is_nan(corridor) else _shoulder + framing.x
-	var wanted := right * across + up * (DfChaseFraming.UP + framing.y) + along * -framing.back
+	var across := 0.0 if not is_nan(corridor) else (_shoulder + framing.x) * _offset
+	var wanted := right * across + up * (DfChaseFraming.UP + framing.y) * _offset + along * -framing.back
 	var hit := c.body.sweeper.sweep(_probe, pivot, wanted)
 	var fraction := clampf(hit.time, DfChaseFraming.MIN_FRACTION, 1.0) if hit.hit else 1.0
 	return pivot + wanted * fraction

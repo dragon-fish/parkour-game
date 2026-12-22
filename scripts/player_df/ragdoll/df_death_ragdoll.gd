@@ -41,10 +41,9 @@ const SAMPLE_MAX := 0.12
 const MAX_SPEED := 12.0
 ## The scene clearance kept when the pose is moved out of it, metres.
 const CLEARANCE := 0.004
-## The orbit: the pivot this far above the pelvis, the arm this long, the
-## pivot's lag behind the pelvis at most this (all within the 4 m leash).
+## The orbit: the pivot this far above the pelvis, its lag behind the pelvis at
+## most this. The arm is the chase view's own distance (DfChaseFraming.back).
 const LIFT := 0.32
-const ARM := 3.13
 const LEASH := 0.55
 const FOLLOW_RATE := 8.0
 
@@ -227,9 +226,10 @@ func _place_eye(position: Vector3, rotation: Quaternion, radius: float) -> Trans
 	return Transform3D(Basis.looking_at(forward, rotation * Vector3.UP), at)
 
 ## Where the eye is this frame while the doll lies: in its head (`head_view`),
-## or orbiting its pelvis along `direction` from `camera_at`, pulled in short
-## of anything behind (`probe` swept by `sweeper`).
-func follow(camera_at: Vector3, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, seconds: float, head_view: bool) -> Transform3D:
+## or orbiting its pelvis along `direction`, `arm_length` away and centred on it,
+## starting from `camera_at`, pulled in short of anything behind (`probe` swept
+## by `sweeper`).
+func follow(camera_at: Vector3, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, arm_length: float, seconds: float, head_view: bool) -> Transform3D:
 	if head_view:
 		var head := corpse.body_named("Head")
 		var radius := corpse.pose.part("Head").radius
@@ -239,15 +239,16 @@ func follow(camera_at: Vector3, sweeper: DfShapeSweeper, probe: Shape3D, directi
 	# Only the translation is eased. Easing the eye's place turns a mouse flick
 	# into a delayed orbit, and can cut straight through the body.
 	if _pivot == null:
-		_pivot = pivot
-		_distance = minf(ARM, camera_at.distance_to(pivot))
+		# From where the camera is, so taking over does not jump it to the middle.
+		_distance = clampf((pivot - camera_at).dot(direction), 0.0, arm_length)
+		_pivot = camera_at + direction * _distance
 	var ease := 1.0 - exp(-seconds * FOLLOW_RATE)
 	var eased: Vector3 = (_pivot as Vector3).lerp(pivot, ease)
 	var lag := eased - pivot
 	if lag.length_squared() > LEASH * LEASH:
 		eased = pivot + lag.normalized() * LEASH
 	_pivot = eased
-	_distance += (ARM - _distance) * ease
+	_distance += (arm_length - _distance) * ease
 	var at := eased - direction * _distance
 	var arm := at - pivot
 	var hit := sweeper.sweep(probe, pivot, arm)

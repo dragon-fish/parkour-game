@@ -116,12 +116,18 @@ func handle(event: InputEvent, enabled: bool) -> bool:
 		elif enabled and not event.is_echo():
 			_dragging = true
 			_travel = 0.0
-	if enabled and event.is_pressed():
-		if DfBindings.matches(event, "zoom_in"):
-			wheel(-1.0)
-		elif DfBindings.matches(event, "zoom_out"):
-			wheel(1.0)
+	if enabled:
+		zoom(event)
 	return false
+
+## The distance alone, by the zoom_in and zoom_out bindings.
+func zoom(event: InputEvent) -> void:
+	if not event.is_pressed():
+		return
+	if DfBindings.matches(event, "zoom_in"):
+		wheel(-1.0)
+	elif DfBindings.matches(event, "zoom_out"):
+		wheel(1.0)
 
 ## Ends a drag: a short one is a click.
 func end(click: bool) -> void:
