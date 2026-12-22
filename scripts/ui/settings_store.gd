@@ -153,6 +153,7 @@ static func apply_global(s: Dictionary) -> void:
 	viewport.use_occlusion_culling = false
 	physics_props_on = s.physics_props
 	InputBindings.use(s.bindings)
+	DfBindings.use_settings(InputBindings.current())
 	(Engine.get_main_loop() as SceneTree).call_group(PHYSICS_PROPS_GROUP, "simulate", physics_props_on)
 	lighting_mode = s.lighting if s.lighting in LIGHTING_MODES else LIGHTING_MODES[0]
 	(Engine.get_main_loop() as SceneTree).call_group(LIGHTING_GROUP, "use_lighting", lighting_mode)

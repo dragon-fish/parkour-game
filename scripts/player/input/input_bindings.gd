@@ -87,6 +87,8 @@ const RESERVED_KEYS: Array[int] = [
 	KEY_F1, KEY_F2, KEY_F3, KEY_F4, KEY_F5, KEY_F6,
 	KEY_F7, KEY_F8, KEY_F9, KEY_F10, KEY_F11, KEY_F12,
 	KEY_R, KEY_K, KEY_T, KEY_PAGEUP, KEY_PAGEDOWN,
+	# The df player's pause and single step (DfDebugTools).
+	KEY_P, KEY_N,
 ]
 
 ## The wheel's directions. A notch is an instantaneous press with no held

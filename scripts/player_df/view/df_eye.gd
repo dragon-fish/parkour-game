@@ -143,7 +143,7 @@ func _input(event: InputEvent) -> void:
 		return
 	var enabled: bool = chase and not player.rules.dead and not player.is_input_locked() \
 		and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
-	# A middle drag frames the chase view; its motion must not turn it as well.
+	# A framing drag shifts the chase view; its motion must not turn it as well.
 	if framing.handle(event, enabled):
 		get_viewport().set_input_as_handled()
 

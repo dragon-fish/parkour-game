@@ -644,27 +644,15 @@ func _unhandled_input(event: InputEvent) -> void:
 			and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
-## dfgk browser shortcuts.ts onPress(): a press of one of `action`'s bindings.
-## A key not repeated and with no Alt, Meta or Ctrl held; a mouse button or the
-## wheel only while the mouse is captured.
+## A fresh press of one of `action`'s bindings; a mouse button or the wheel only
+## while the mouse is captured. A held modifier does not matter: walk is held on
+## one, and one can be bound itself.
 func _presses(event: InputEvent, action: String) -> bool:
-	var binding: Variant = null
-	if event is InputEventKey:
-		var key := event as InputEventKey
-		if not key.pressed or key.echo or key.alt_pressed or key.meta_pressed or key.ctrl_pressed:
-			return false
-		binding = DfBindings.key(DfBindings.code_of(key))
-	elif event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-		if not button.pressed or Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
-			return false
-		var wheel := DfBindings.wheel_of(button.button_index)
-		var index := DfBindings.mouse_button_of(button.button_index)
-		if wheel != "":
-			binding = DfBindings.wheel(wheel)
-		elif index >= 0:
-			binding = DfBindings.mouse(index)
-	return binding != null and DfBindings.bound_to(DfBindings.current(), action, binding)
+	if not event.is_pressed() or event.is_echo():
+		return false
+	if event is InputEventMouseButton and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		return false
+	return DfBindings.matches(event, action)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and _keyboard != null:

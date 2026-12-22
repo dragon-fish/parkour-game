@@ -83,3 +83,40 @@ func test_diagonal_movement_is_normalised_without_weakening_the_strafe_command()
 	assert_almost_eq(input.move.x, -sqrt(0.5), 1e-6)
 	assert_almost_eq(input.move.y, sqrt(0.5), 1e-6)
 	assert_eq(input.strafe_axis, -1.0)
+
+func test_the_settings_pages_bindings_reach_the_body_and_the_chase_view() -> void:
+	var kept := DfBindings.current()
+	var kept_prefs := DfChaseFraming.prefs_path
+	DfChaseFraming.prefs_path = "user://df_bindings_test_%d.cfg" % OS.get_process_id()
+	var table := InputBindings.defaults()
+	table.jump = [InputBindings.key(KEY_E), InputBindings.mouse(MOUSE_BUTTON_WHEEL_DOWN)]
+	table.turn = [{}, {}]
+	table.walk = [InputBindings.key(KEY_KP_ADD), {}]
+	table.zoom_out = [InputBindings.key(KEY_EQUAL), {}]
+	DfBindings.use_settings(table)
+	assert_true(DfBindings.matches(_key(KEY_E), "jump"))
+	assert_false(DfBindings.matches(_key(KEY_SPACE), "jump"))
+	assert_false(DfBindings.matches(_key(KEY_Q), "turn"))
+	assert_true(DfBindings.matches(_key(KEY_KP_ADD), "walk"), "a key dfgk has no name for")
+	assert_true(DfBindings.matches(_key(KEY_SHIFT, KEY_LOCATION_LEFT), "crouch"))
+	assert_true(DfBindings.matches(_key(KEY_SHIFT, KEY_LOCATION_RIGHT), "crouch"))
+	var notch := InputEventMouseButton.new()
+	notch.button_index = MOUSE_BUTTON_WHEEL_DOWN
+	notch.pressed = true
+	assert_true(DfBindings.matches(notch, "jump"))
+	var framing := DfChaseFraming.new()
+	var before := framing.back
+	framing.handle(notch, true)
+	assert_eq(framing.back, before, "the wheel jumps now, it must not zoom as well")
+	framing.handle(_key(KEY_EQUAL), true)
+	assert_gt(framing.back, before)
+	DirAccess.remove_absolute(DfChaseFraming.prefs_path)
+	DfChaseFraming.prefs_path = kept_prefs
+	DfBindings._current = kept
+
+func _key(code: Key, location := KEY_LOCATION_UNSPECIFIED) -> InputEventKey:
+	var event := InputEventKey.new()
+	event.physical_keycode = code
+	event.location = location
+	event.pressed = true
+	return event

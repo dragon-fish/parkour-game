@@ -90,11 +90,11 @@ step height (`DfViewRig.feet_height`), as dfgk's sandbox does. Swimming
 
 Generic, not ME rules, and read in place rather than copied:
 
-- Not `scripts/player/input/`: the df player reads dfgk's own key map (walk is
-  Ctrl and C, keys named by position as dfgk names them) through
-  `input/DfBindings`, and dfgk's channel rules through `DfMovementChannels`.
-  The ME input source reads ME's InputBindings table through statics, so it
-  could not serve a second table.
+- From `scripts/player/input/`, only the settings page's key table
+  (`InputBindings`): `SettingsStore.apply_global()` hands it to
+  `DfBindings.use_settings()`, which puts it into dfgk's form. The input source
+  and the channel rules are dfgk's (`DfKeyboardInputSource`,
+  `DfMovementChannels`), not ME's.
 - `scripts/camera/screen_effects.gd`, `scripts/ui/toast.gd`,
   `scripts/ui/subtitle.gd` -- the screen-space layers the contract exposes.
 - `scripts/player_shared/` -- the contract, `MoveNames` (the names this player

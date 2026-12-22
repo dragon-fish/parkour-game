@@ -6,10 +6,13 @@ extends RefCounted
 # bindable action listens to. Pure data and rules; DfKeyboardInputSource reads
 # a table through these.
 #
-# THE df PLAYER'S OWN TABLE, dfgk's keys, not the ME player's InputBindings:
-# walk is Ctrl and C here, and a key is named the way dfgk names it, by its
-# POSITION (KeyboardEvent.code: "KeyW", "ShiftLeft"), so a layout change never
-# moves it and a table can be read on either side unchanged. code_of() turns a
+# WHAT IS BOUND IS THE SETTINGS PAGE'S (InputBindings, one table for both
+# players): SettingsStore.apply_global() hands it to use_settings(), which puts
+# it into this form. The defaults here stand only until then. DO NOT read a
+# fixed key or button for a bindable action anywhere in this player.
+#
+# A key is named the way dfgk names it, by its POSITION (KeyboardEvent.code:
+# "KeyW", "ShiftLeft"), so a layout change never moves it. code_of() turns a
 # Godot key event into that name.
 #
 # A binding is a Dictionary:
@@ -63,11 +66,15 @@ static func parkour_actions() -> Array:
 		{id = "turn", drives = DfMovementChannels.TURN, label = "转身", description = "快速转身 180 度。", defaults = [key("KeyQ")]},
 	]
 
-## What dfgk's sandbox binds on top of the parkour body's: the view switch.
-## Drives no movement channel; PlayerDf reads it as a press.
+## What is bound on top of the parkour body's: the view switch, read by PlayerDf
+## as a press, and the chase view's framing (DfChaseFraming). They drive no
+## movement channel.
 static func sandbox_actions() -> Array:
 	return [
 		{id = "toggle_view", label = "切换视角", description = "在第一人称与第三人称之间切换。", defaults = [key("KeyV")]},
+		{id = "zoom_in", label = "镜头拉近", description = "第三人称下拉近镜头。", defaults = [wheel("up")]},
+		{id = "zoom_out", label = "镜头拉远", description = "第三人称下拉远镜头。", defaults = [wheel("down")]},
+		{id = "frame_camera", label = "调整镜头", description = "第三人称下按住并移动鼠标调整镜头构图，单击切换左右肩。", defaults = [mouse(1)]},
 	]
 
 static func parkour_set() -> Dictionary:
@@ -84,6 +91,29 @@ static func current() -> Dictionary:
 
 static func use(table: Variant) -> void:
 	_current = sanitize_bindings(parkour_set(), table)
+
+## Puts the settings page's table (InputBindings) into use.
+##
+## The settings page does not tell a left Shift from a right one, so such a key
+## becomes both, and an action here can hold more than SLOTS bindings.
+static func use_settings(table: Dictionary) -> void:
+	var out := {}
+	for id: String in default_bindings(parkour_set()):
+		var slots: Array = []
+		for binding: Dictionary in table.get(id, []):
+			slots.append_array(_from_settings(binding))
+		out[id] = slots
+	_current = out
+
+static func _from_settings(binding: Dictionary) -> Array:
+	if not InputBindings.is_valid(binding):
+		return []
+	if binding.kind == InputBindings.KIND_KEY:
+		var left := code_for(int(binding.code), KEY_LOCATION_LEFT)
+		var right := code_for(int(binding.code), KEY_LOCATION_RIGHT)
+		return [key(left)] if left == right else [key(left), key(right)]
+	var direction := wheel_of(int(binding.button))
+	return [wheel(direction)] if direction != "" else [mouse(mouse_button_of(int(binding.button)))]
 
 static func valid_binding(binding: Variant) -> bool:
 	if not (binding is Dictionary):
@@ -222,9 +252,32 @@ const _NAMED_KEYS := {
 	KEY_SLASH: "Slash",
 }
 
+## The binding a key or button event is made of, pressed or released, or null.
+static func from_event(event: InputEvent) -> Variant:
+	if event is InputEventKey:
+		var code := code_of(event)
+		return key(code) if code != "" else null
+	if event is InputEventMouseButton:
+		var index := (event as InputEventMouseButton).button_index
+		var direction := wheel_of(index)
+		if direction != "":
+			return wheel(direction)
+		var button := mouse_button_of(index)
+		return mouse(button) if button >= 0 else null
+	return null
+
+## Whether `event` is one of `action`'s bindings in the table in use.
+static func matches(event: InputEvent, action: String) -> bool:
+	var binding: Variant = from_event(event)
+	return binding != null and bound_to(current(), action, binding)
+
 ## The KeyboardEvent.code a key event's physical key has, or "" when it has none.
 static func code_of(event: InputEventKey) -> String:
-	var k := event.physical_keycode
+	return code_for(event.physical_keycode, event.location)
+
+## A key this table has no dfgk name for is called by its number: the settings
+## page can bind any key, and each must reach the player.
+static func code_for(k: int, location: int) -> String:
 	if k >= KEY_A and k <= KEY_Z:
 		return "Key" + char(k)
 	if k >= KEY_0 and k <= KEY_9:
@@ -233,7 +286,7 @@ static func code_of(event: InputEventKey) -> String:
 		return "F%d" % (k - KEY_F1 + 1)
 	if k >= KEY_KP_0 and k <= KEY_KP_9:
 		return "Numpad%d" % (k - KEY_KP_0)
-	var side := "Right" if event.location == KEY_LOCATION_RIGHT else "Left"
+	var side := "Right" if location == KEY_LOCATION_RIGHT else "Left"
 	match k:
 		KEY_SHIFT:
 			return "Shift" + side
@@ -243,7 +296,7 @@ static func code_of(event: InputEventKey) -> String:
 			return "Alt" + side
 		KEY_META:
 			return "Meta" + side
-	return _NAMED_KEYS.get(k, "")
+	return _NAMED_KEYS.get(k, "" if k == KEY_NONE else "Physical%d" % k)
 
 ## A Godot mouse button in MouseEvent.button numbering, or -1 for a wheel.
 static func mouse_button_of(index: int) -> int:
@@ -258,7 +311,9 @@ static func mouse_button_of(index: int) -> int:
 			return 3
 		MOUSE_BUTTON_XBUTTON2:
 			return 4
-	return -1
+		MOUSE_BUTTON_NONE, MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT:
+			return -1
+	return index - 1
 
 ## The wheel direction a Godot mouse button is, or "".
 static func wheel_of(index: int) -> String:

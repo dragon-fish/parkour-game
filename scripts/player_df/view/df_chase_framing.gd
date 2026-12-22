@@ -2,8 +2,8 @@ class_name DfChaseFraming
 extends RefCounted
 
 # dfgk engine/player/chase-framing.ts and browser/chase-mouse.ts: the player's
-# own framing of the chase view -- which shoulder, an offset dragged with the
-# middle button, the distance wheeled -- and whether the chase view is chosen
+# own framing of the chase view -- which shoulder, an offset dragged, the
+# distance -- and whether the chase view is chosen
 # at all (dfgk keeps that as a persisted dial). ADDITIVE: a wall run and a
 # narrow passage only borrow the shoulder; what is kept here is the player's.
 #
@@ -23,14 +23,14 @@ static var UP := 0.35
 static var MIN_FRACTION := 0.15
 ## [PKG third_person_shoulder_time] Seconds a change of shoulder takes.
 static var SHOULDER_TIME := 0.25
-## The wheel's range, metres.
+## The distance's range, metres.
 const MIN_BACK := 1.2
 const MAX_BACK := 6.0
-## Metres per wheel notch.
+## Metres per zoom press or wheel notch.
 const WHEEL_STEP := 0.35
 ## Metres of offset per pixel dragged.
 const DRAG_SCALE := 0.004
-## A middle press that moved less than this many pixels is a click: it cycles
+## A frame_camera press that moved less than this many pixels is a click: it cycles
 ## the shoulder instead of ending a drag.
 const CLICK_TRAVEL := 6.0
 
@@ -90,38 +90,37 @@ func drag(dx: float, dy: float) -> void:
 	x += dx * DRAG_SCALE
 	y -= dy * DRAG_SCALE
 
-## One notch of the wheel: out for a positive `notches`.
+## One zoom step: out for a positive `notches`.
 func wheel(notches: float) -> void:
 	back += notches * WHEEL_STEP
 	save()
 
-## The mouse, while the chase view frames: the wheel pulls it in and out, a
-## middle-button drag shifts it, a middle click changes shoulder. Returns true
-## for an event it took, which must then not turn the view.
+## An input while the chase view frames, by what the settings bind: zoom_in and
+## zoom_out pull it in and out, a drag with frame_camera held shifts it, a click
+## of that changes shoulder. Returns true for an event it took, which must then
+## not turn the view.
 func handle(event: InputEvent, enabled: bool) -> bool:
-	if event is InputEventMouseButton:
-		var button := event as InputEventMouseButton
-		if button.button_index == MOUSE_BUTTON_WHEEL_UP or button.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-			if not enabled or not button.pressed or button.ctrl_pressed or button.meta_pressed:
-				return false
-			wheel(1.0 if button.button_index == MOUSE_BUTTON_WHEEL_DOWN else -1.0)
+	if event is InputEventMouseMotion:
+		if not _dragging:
 			return false
-		if button.button_index == MOUSE_BUTTON_MIDDLE:
-			if button.pressed:
-				if enabled:
-					_dragging = true
-					_travel = 0.0
-			else:
-				end(enabled)
-		return false
-	if event is InputEventMouseMotion and _dragging:
-		var motion := event as InputEventMouseMotion
-		if not enabled or not (motion.button_mask & MOUSE_BUTTON_MASK_MIDDLE):
+		if not enabled:
 			end(false)
 			return false
-		_travel += motion.screen_relative.length()
-		drag(motion.screen_relative.x, motion.screen_relative.y)
+		var moved := (event as InputEventMouseMotion).screen_relative
+		_travel += moved.length()
+		drag(moved.x, moved.y)
 		return true
+	if DfBindings.matches(event, "frame_camera"):
+		if not event.is_pressed():
+			end(enabled)
+		elif enabled and not event.is_echo():
+			_dragging = true
+			_travel = 0.0
+	if enabled and event.is_pressed():
+		if DfBindings.matches(event, "zoom_in"):
+			wheel(-1.0)
+		elif DfBindings.matches(event, "zoom_out"):
+			wheel(1.0)
 	return false
 
 ## Ends a drag: a short one is a click.
