@@ -11,6 +11,10 @@ extends RefCounted
 ## ahead (another bar, or a ladder faced with forward held), or null for none.
 ## The first reachable line wins, never the most distant one. Actual entry
 ## still goes through that line's normal offer.
+##
+## Not dfgk's: a ladder may stand off to the side, and lower than the bar, as
+## long as the hands can come onto it. DO NOT hold it to the bar's own line: it
+## is reached for by eye, and a bar is rarely hung square in front of one.
 static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vector3, forward: Vector3,
 		cfg: DfLineMoveConfig) -> Variant:
 	# DO NOT shorten the look with the swing's speed: it is nothing at the top, and
@@ -25,7 +29,7 @@ static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vect
 		var kind := String(p.line.get("kind", ""))
 		var ladder := kind == "ladder"
 		if ladder:
-			if not c.moves.can_enter(MoveNames.LADDER) or c.input.move.y <= 0.0 or c.forward.dot(p.front) >= -0.35:
+			if not c.moves.can_enter(MoveNames.LADDER) or c.input.move.y < 0.0 or c.forward.dot(p.front) >= -0.35:
 				continue
 		elif kind != "swing" or not c.moves.can_enter(MoveNames.SWING):
 			continue
@@ -37,12 +41,24 @@ static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vect
 		if ahead < 1.0 or ahead > range_ + p.reach:
 			continue
 		var probe := origin + forward * minf(ahead, range_)
-		at = p.at(p.nearest(probe))
-		if at.position.distance_squared_to(probe) > p.reach ** 2:
-			continue
+		if ladder:
+			# Hands under its top, so an arc that comes in high still has hold of it.
+			probe.y = minf(origin.y, p.at(p.length).position.y) - 0.5
+			at = p.at(maxf(p.nearest(probe), minf(cfg.ladder_hands, p.length)))
+			if absf(at.position.y - probe.y) > p.reach + 0.5 or DfLinePath.planar_distance(at.position, probe) \
+					> maxf(p.reach, ahead * tan(deg_to_rad(cfg.swing_ladder_angle))):
+				continue
+		else:
+			at = p.at(p.nearest(probe))
+			if at.position.distance_squared_to(probe) > p.reach ** 2:
+				continue
 		var delta := at.position - origin
 		ahead = delta.dot(forward)
-		if ahead < 1.0 or ahead >= best or (not ladder and absf(at.tangent.dot(forward)) > 0.8):
+		if ahead < 1.0:
+			continue
+		if ladder:
+			ahead += absf(delta.dot(DfLinePath.right_of(c.forward)))
+		if ahead >= best or (not ladder and absf(at.tangent.dot(forward)) > 0.8):
 			continue
 		if c.body.sweeper.raycast(origin, origin.lerp(at.position, 0.99)).hit:
 			continue
@@ -77,21 +93,21 @@ static func _clear_arc(c, velocity: Vector3, flight: float) -> bool:
 		step.y -= gravity_step
 	return true
 
-## `launch`, or a launch changed by at most `margin` so that a near miss of a
-## ledge becomes a catch. Checks a short ballistic flight against real geometry
+## `launch`, or a launch changed by at most `push` so that a near miss of a
+## ledge, by `margin` at the most, becomes a catch. Checks a short ballistic flight against real geometry
 ## before changing the launch; no wider grab volume and no correction after the
 ## hands let go.
-static func ledge_assist(c, launch: Vector3, forward: Vector3, margin: float) -> Vector3:
+static func ledge_assist(c, launch: Vector3, forward: Vector3, margin: float, push: float) -> Vector3:
 	if margin <= 0.0 or not c.moves.can_enter(MoveNames.GRAB) or not c.moves.can_enter(MoveNames.INTO_GRAB):
 		return launch
-	var candidate: Variant = _preview(c, launch, forward, margin)
+	var candidate: Variant = _preview(c, launch, forward, margin, push)
 	if candidate == null or candidate == launch:
 		return launch
-	var checked: Variant = _preview(c, candidate, forward, 0.0)
+	var checked: Variant = _preview(c, candidate, forward, 0.0, push)
 	return launch if checked == null else checked
 
 # A zero margin validates the corrected flight using the ordinary grab limits.
-static func _preview(c, launch: Vector3, forward: Vector3, margin: float) -> Variant:
+static func _preview(c, launch: Vector3, forward: Vector3, margin: float, push: float) -> Variant:
 	var cfg: DfIntoGrabMoveConfig = c.config.move(DfIntoGrabMoveConfig)
 	var dt: float = c.tick_seconds
 	var feet: Vector3 = c.footing
@@ -101,7 +117,7 @@ static func _preview(c, launch: Vector3, forward: Vector3, margin: float) -> Var
 	var reach := cfg.max_reach_distance
 	var vy := launch.y
 	state.velocity = Vector3(launch.x, 0.0, launch.z)
-	var best := 0.5
+	var best := push
 	var correction: Variant = null
 	var tick := 1
 	while tick * dt <= 1.6:

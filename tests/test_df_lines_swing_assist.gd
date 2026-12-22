@@ -90,6 +90,16 @@ func test_the_next_grip_can_be_a_ladder_with_empty_space_below_it() -> void:
 	assert_has(result.moves, MoveNames.LADDER)
 	assert_almost_eq(float(result.height), 10.0, 0.05)
 
+## As the tutorial's: further off than ME looks, to one side, and no higher than
+## the bar. Every tick of a swing forward has to do.
+func test_a_ladder_off_to_the_side_is_reached_whenever_in_the_forward_swing_jump_is_pressed() -> void:
+	for exit: int in [2, 8, 16, 24, 32, 40]:
+		var run := _course([_bar(-14.5), {kind = "ladder", points = [Vector3(1.6, 3.8, -21.3), Vector3(1.6, 7, -21.3)]}], 11.3, 10.0)
+		w.character.config.move(DfLineMoveConfig).swing_launch_min = 30.0
+		w.character.config.move(DfLineMoveConfig).swing_launch_max = 45.0
+		var result: Dictionary = run.call(0.75, exit)
+		assert_has(result.moves, MoveNames.LADDER, "let go after %d" % exit)
+
 func test_a_low_barrier_blocks_the_body_arc_even_when_the_grip_ray_is_clear() -> void:
 	DfWorld.drop(w)
 	w = DfWorld.make(self, "cylinder")

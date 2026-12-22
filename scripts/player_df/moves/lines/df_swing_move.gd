@@ -7,7 +7,8 @@ extends DfHandLineMove
 # missed), crouch drops, and the turn key queues a turn about the bar that
 # waits for the bottom of the swing.
 
-## The angle past which a jump lets go; short of it the key does nothing.
+## The angle past which a jump lets go. Short of it a press on the way forward
+## waits for it (swing_jump_wait); on the way back it does nothing.
 const RELEASE_FROM := 1.0 - PI / 4.0
 
 ## Every line the level has, the targets of a transfer.
@@ -19,6 +20,8 @@ var _omega := 0.0
 ## Horizontal, the way the body faces on the bar.
 var _forward := Vector3.ZERO
 var _queued := false
+## Seconds an early jump press is still kept.
+var _jump_wait := 0.0
 ## A turn about the bar in progress: {start, progress, yaw, pitch}, or null.
 var _turn: Variant = null
 
@@ -73,6 +76,7 @@ func _attach() -> void:
 	_forward = normal * -signf(from_bar.dot(normal))
 	_turn = null
 	_queued = false
+	_jump_wait = 0.0
 	cue = DfCue.Kind.NONE
 	# A small continuous backswing lets the hands settle without quantising the
 	# starting angle to either zero or a whole radian.
@@ -124,11 +128,15 @@ func _swing(dt: float) -> StringName:
 	if c.moves.time >= ATTACH_TIME and c.consume_buffered_turn() and _turn == null:
 		_queued = true
 	if _turn != null:
+		_jump_wait = 0.0
 		_turn_around(dt)
 		return &""
+	_jump_wait = maxf(_jump_wait - dt, 0.0)
+	if lc.swing_jump_wait > 0.0 and _angle <= RELEASE_FROM and _omega > 0.0 and _wants_jump():
+		_jump_wait = lc.swing_jump_wait
 	# A runner already swinging back can still jump forward until the body
 	# passes the angular threshold. The sign of omega is irrelevant.
-	if _angle > RELEASE_FROM and _wants_jump():
+	if _angle > RELEASE_FROM and (_wants_jump() or _jump_wait > 0.0):
 		var grip := path.at(offset).position
 		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, lc)
 		if assisted != null:
@@ -137,7 +145,7 @@ func _swing(dt: float) -> StringName:
 			return _release(assisted, true)
 		var out := clampf(_angle, deg_to_rad(lc.swing_launch_min), deg_to_rad(lc.swing_launch_max))
 		var launch := (_forward * cos(out) + Vector3.UP * sin(out)) * (lc.swing_exit_speed * cos(out - 1.0))
-		var velocity := DfSwingAssist.ledge_assist(c, launch, _forward, lc.swing_grab_margin)
+		var velocity := DfSwingAssist.ledge_assist(c, launch, _forward, lc.swing_grab_margin, lc.swing_grab_push)
 		if velocity != launch:
 			c.telemetry.log_event("swing ledge assist")
 		c.apply_gravity_window(0.75, 0.7)

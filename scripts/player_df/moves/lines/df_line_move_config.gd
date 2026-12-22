@@ -59,14 +59,20 @@ func body_lengths() -> PackedStringArray:
 ## Not dfgk's: degrees the launch is held between, whatever the swing's own angle.
 ## The tangent itself goes up and nowhere at the top of a swing, and out and down
 ## near its bottom, and leaves a few frames that carry the body anywhere.
-@export var swing_launch_min := 35.0
-@export var swing_launch_max := 55.0
-## Not dfgk's: how far ahead of the bar the next hold is looked for, metres. The
-## most ME looks, at its fastest swing. [ME:CONFIRMED N5 16]
-@export var swing_aim_range := 6.0
-## Metres a release may miss a ledge by and still be steered onto it; 0 for no
-## help.
-@export var swing_grab_margin := 0.4
+@export var swing_launch_min := 30.0
+@export var swing_launch_max := 45.0
+## Not dfgk's: how far ahead of the bar the next hold is looked for, metres. DO
+## NOT take ME's 6 m: the tutorial's pipes stand 6.8 m from their bar.
+@export var swing_aim_range := 8.0
+## Not dfgk's: how far to either side of straight ahead a ladder may stand,
+## degrees. Of several, the one nearest the view is taken.
+@export var swing_ladder_angle := 25.0
+## Metres a release may miss a ledge by and still be steered onto it, and the
+## most speed that may add, m/s; 0 for no help.
+@export var swing_grab_margin := 1.2
+@export var swing_grab_push := 2.5
+## Not dfgk's: seconds a jump pressed too early in a forward swing is kept for.
+@export var swing_jump_wait := 0.5
 ## Seconds a turn about the bar takes.
 @export var swing_turn_time := 0.9
 ## Degrees the view may turn either side of a cable's heading.
