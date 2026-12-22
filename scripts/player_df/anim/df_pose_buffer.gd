@@ -113,6 +113,13 @@ func set_scale(bone: int, s: Vector3) -> void:
 func invalidate_all() -> void:
 	_valid.fill(0)
 
+## `bone` and everything below it were written directly (rotation[] etc.):
+## nothing cached for them holds.
+func invalidate_subtree(bone: int) -> void:
+	var k := _at[bone]
+	for j in range(k, _end[k]):
+		_valid[_order[j]] = 0
+
 func _invalidate(bone: int) -> void:
 	# Already invalid means the whole subtree already is.
 	if _valid[bone] == 0:
@@ -147,6 +154,17 @@ func turn_in_world(bone: int, turn: Quaternion) -> void:
 	var p := parent[bone]
 	var parent_world := to_world.basis.get_rotation_quaternion() if p < 0 else world_rotation(p)
 	set_rotation(bone, (parent_world.inverse() * turn * parent_world * rotation[bone]).normalized())
+
+## Sets `bone`'s local position so its joint lands at `world`.
+func set_world_position(bone: int, world: Vector3) -> void:
+	var in_skeleton := to_world.affine_inverse() * world
+	var p := parent[bone]
+	set_position(bone, in_skeleton if p < 0 else global_pose(p).affine_inverse() * in_skeleton)
+
+## The bones below `bone`, itself not included, parents before children.
+func descendants(bone: int) -> PackedInt32Array:
+	var k := _at[bone]
+	return _order.slice(k + 1, _end[k])
 
 ## Writes every marked bone's local pose to the skeleton.
 func commit() -> void:
