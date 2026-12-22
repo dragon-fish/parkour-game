@@ -12,8 +12,8 @@ extends RefCounted
 # from its rest pose. Parked on the head joint itself, looking down shows the
 # neck and the chest from inside.
 #
-# The chase view's pivot is the same rig riding the head the same way,
-# `outside`, without what only puts an eye INSIDE the head: the step forward of
+# The chase view's pivot is the same rig riding the head the same way, without
+# (and on the way out to it, with less and less of) what only puts an eye INSIDE the head: the step forward of
 # the neck, the slide off a wall, the hold-back from one, the collar push, the
 # lifts for lying and falling flat.
 
@@ -90,14 +90,14 @@ var _rising := 0.0
 var _path_follow := 0.0
 
 ## The eye for this frame. `eye` is DfViewRig's, `yaw` the view's.
-## `death_blend` is the death camera's blend while dying, else NAN.
+## `blend` is how far out toward the chase camera the view is.
 func place(c: DfCharacter, view: DfViewRig, figure: DfFigure, eye: Vector3, yaw: float, alpha: float,
-		seconds: float, outside: bool = false, death_blend: float = NAN) -> Vector3:
+		seconds: float, blend: float = 0.0, dying: bool = false) -> Vector3:
 	var pose := c.moves.pose
 	var move := c.moves.current_name
 	var k := figure.mannequin_scale
 	var ease := 1.0 - exp(-seconds / blend_time)
-	var dying := not is_nan(death_blend)
+	var inside := 1.0 - blend
 	var on_wall := not dying and move == MoveNames.WALL_RUN
 
 	_follow_scale += ((wall_follow_scale if on_wall else 1.0) - _follow_scale) * ease
@@ -115,7 +115,7 @@ func place(c: DfCharacter, view: DfViewRig, figure: DfFigure, eye: Vector3, yaw:
 	_lift += clampf(lift_wanted - _lift, -lift_step, lift_step)
 
 	var placed := eye
-	var strength_follow := follow * (1.0 if outside or dying else gait_scale)
+	var strength_follow := follow * (1.0 if dying else lerpf(gait_scale, 1.0, blend))
 	# [PKG] The figure owns the eye's height: the eased drop for a shorter body
 	# is given back by as much as the head is followed, or a crouch lowers the
 	# eye twice and puts it under the floor.
@@ -123,19 +123,18 @@ func place(c: DfCharacter, view: DfViewRig, figure: DfFigure, eye: Vector3, yaw:
 	# [PKG] Written straight onto the eye, not eased: it goes down and comes up
 	# with the body.
 	_rising = _rising + seconds if move == MoveNames.LAY_ON_GROUND and pose.variant == "rising" else 0.0
-	if not dying and not outside and move == MoveNames.LAY_ON_GROUND:
+	if not dying and inside > 0.0 and move == MoveNames.LAY_ON_GROUND:
 		var get_up: float = (c.config.move(DfLayOnGroundMoveConfig) as DfLayOnGroundMoveConfig).get_up_time
 		var share := _rising / maxf(get_up, 1e-4)
-		placed.y += lay_eye_lift * k * (1.0 - clampf((share - lay_lift_hold) / maxf(1.0 - lay_lift_hold, 1e-4), 0.0, 1.0))
+		placed.y += inside * lay_eye_lift * k * (1.0 - clampf((share - lay_lift_hold) / maxf(1.0 - lay_lift_hold, 1e-4), 0.0, 1.0))
 	var falling := move == MoveNames.FALL_UNCONTROLLED or move == MoveNames.SOFT_LANDING \
 		or (move == MoveNames.TURN_180 and pose.variant == "air")
-	if not dying and not outside and falling:
-		placed.y += fall_eye_lift * k
+	if not dying and falling:
+		placed.y += inside * fall_eye_lift * k
 	# dfgk's Mannequin.headAtEye (afloat, the figure's head brought to the eye)
 	# belongs to swimming, which this player does not have: the eye keeps all of
 	# its own corrections.
 	var own := 1.0
-	var inside := 1.0 - (death_blend if dying else (1.0 if outside else 0.0))
 	var worn_forward: Variant = figure.eye_forward
 	var ahead := inside * (float(worn_forward) if worn_forward != null else eye_forward * k) * own
 	var lateral := inside * _lateral
@@ -151,19 +150,19 @@ func place(c: DfCharacter, view: DfViewRig, figure: DfFigure, eye: Vector3, yaw:
 	placed.x += forward_x * ahead + cos(body) * lateral
 	placed.z += forward_z * ahead - sin(body) * lateral
 	placed += carried * strength
-	if not outside and not dying:
-		placed += offset
+	if not dying:
+		placed += offset * inside
 
 	# Along the horizontal sight line only: the eye goes only as far forward as
 	# it must to keep ahead of the collar. The wall clearance below moves the
 	# figure with the eye, so this separation holds against a wall too.
-	if not outside and not dying and collar_clearance > 0.0 and own > 0.0:
+	if inside > 0.0 and not dying and collar_clearance > 0.0 and own > 0.0:
 		var push := 0.0
 		for point in figure.collar():
 			var lead := (placed.x - point.x) * forward_x + (placed.z - point.z) * forward_z
 			push = maxf(push, ahead * collar_clearance - lead)
-		placed.x += forward_x * push
-		placed.z += forward_z * push
+		placed.x += forward_x * push * inside
+		placed.z += forward_z * push * inside
 
 	# From a point INSIDE the body, which the world cannot be in, out to the eye
 	# and a clearance beyond: whatever that meets, the eye stops short of.
@@ -173,14 +172,14 @@ func place(c: DfCharacter, view: DfViewRig, figure: DfFigure, eye: Vector3, yaw:
 	var reach := placed - anchor
 	var length := reach.length()
 	held_back_by = Vector3.ZERO
-	if outside or length < 1e-4:
+	if inside <= 0.0 or length < 1e-4:
 		return placed
 	var hit := c.body.sweeper.raycast(anchor, anchor + reach * ((length + clearance) / length))
 	var blocked := clampf(length - (hit.time * (length + clearance) - clearance), 0.0, length) if hit.hit else 0.0
 	# In at once, out eased: let go at once, it pops back the frame the head
 	# leans away.
 	_held_back = blocked if blocked >= _held_back else _held_back + (blocked - _held_back) * (1.0 - exp(-seconds / release_time))
-	var held := minf(_held_back, length)
+	var held := minf(_held_back, length) * inside
 	if held <= 0.0:
 		return placed
 	held_back_by = reach * (-held / length)

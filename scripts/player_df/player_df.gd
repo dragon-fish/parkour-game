@@ -54,13 +54,21 @@ const WOUNDED_EDGE_COLOR := Color(0.6, 0.0, 0.0)
 ## How far in the red reaches, ScreenEffects.vignette_width: the rim only. DO NOT
 ## widen it to make the warning stronger, it then covers what is being run at.
 const WOUNDED_EDGE_WIDTH := 0.3
-## Dials: from this share of health down the red edge flickers, a warning: how
-## often, how much it adds to the edge at its brightest, the share of that it
-## falls back to, and the seconds it takes to come in and to go.
+## Dials: from this share of health down the red edge beats like a heart, a
+## warning: seconds from one beat to the next, how much it adds to the edge at
+## its brightest, the share of that it rests at, and the seconds it takes to come
+## in and to go.
 const ALARM_AT := 0.3
-const ALARM_HZ := 1.0
+const ALARM_BEAT_S := 1.0
 const ALARM_EDGE := 0.35
-const ALARM_LOW := 0.4
+const ALARM_LOW := 0.2
+## A beat is two thumps and a rest: when the second comes, how strong it is, and
+## the seconds a thump takes to rise and to fall away. DO NOT even them out into
+## one wave: it then reads as a lamp, not a heart.
+const ALARM_SECOND_AT := 0.27
+const ALARM_SECOND := 0.7
+const ALARM_RISE_S := 0.06
+const ALARM_FALL_S := 0.11
 const ALARM_IN_S := 0.6
 const ALARM_OUT_S := 1.2
 const ALARM_COLOR := Color(0.75, 0.0, 0.0)
@@ -424,6 +432,15 @@ func _fade_flash(delta: float) -> void:
 	_flash = maxf(_flash - delta / _flash_fade, 0.0)
 	screen_effects.set_tint(screen_effects.tint_color(), _flash)
 
+## One thump of the heart, 0 to 1, `t` seconds after it starts: up at once, away slower.
+static func _thump(t: float) -> float:
+	if t <= 0.0:
+		return 0.0
+	return smoothstep(0.0, 1.0, t / ALARM_RISE_S) if t < ALARM_RISE_S else exp(-(t - ALARM_RISE_S) / ALARM_FALL_S)
+
+func fall_blurring() -> bool:
+	return _fall_blur < INF
+
 ## The blur of a hard landing and the picture of the health left. Silent once
 ## dead, as _fade_flash().
 func _show_wounds(delta: float) -> void:
@@ -452,7 +469,8 @@ func _show_wounds(delta: float) -> void:
 	screen_effects.set_grade(lerpf(1.0, FAILING_BRIGHTNESS, failing), lerpf(1.0, FAILING_CONTRAST, failing))
 	_alarm_shown = move_toward(_alarm_shown, 1.0 if alarmed else 0.0, delta / (ALARM_IN_S if alarmed else ALARM_OUT_S))
 	_alarm = _alarm + delta if _alarm_shown > 0.0 else 0.0
-	var flicker := lerpf(ALARM_LOW, 1.0, 0.5 + 0.5 * cos(TAU * ALARM_HZ * _alarm))
+	var beat := fmod(_alarm, ALARM_BEAT_S)
+	var flicker := lerpf(ALARM_LOW, 1.0, maxf(_thump(beat), ALARM_SECOND * _thump(beat - ALARM_SECOND_AT)))
 	var eased := smoothstep(0.0, 1.0, _alarm_shown)
 	screen_effects.set_vignette(WOUNDED_EDGE_COLOR.lerp(ALARM_COLOR, eased),
 		WOUNDED_EDGE * _wound_shown + ALARM_EDGE * flicker * eased, WOUNDED_EDGE_WIDTH)

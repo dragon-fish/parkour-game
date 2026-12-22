@@ -9,7 +9,8 @@ extends RefCounted
 # and the head move through the collapse, so testing again would flip it.
 # A fatal fall stays in the eye (blend 0, the head's own view of the ground);
 # every other death, and any death in the chase view, swings out over the
-# shoulder in 0.12 s on a fifth-power curve and is then orbited by the mouse.
+# shoulder as any change of view does (DfViewBlend) and is then orbited by the
+# mouse.
 #
 # The ragdoll's follow orbit (flight guidance from the doll's velocity) is
 # orbit()'s `velocity`; the ragdoll's head view is update()'s `head_view`
@@ -17,8 +18,6 @@ extends RefCounted
 
 ## Metres ahead of the body a wall makes the death a "wall" one.
 const WALL_AHEAD := 1.5
-## Seconds the eye takes to swing out to the shoulder.
-const BLEND_TIME := 0.12
 
 ## The clip family: "fall", "wall", "forward"; "" before the first dying frame.
 var pose := ""
@@ -135,7 +134,7 @@ func update(c: DfCharacter, cause: int, p_body_yaw: float, chase: bool, dt: floa
 		_to = target
 		_elapsed = 0.0
 	_elapsed += dt
-	blend = lerpf(_from, _to, pow(minf(_elapsed / BLEND_TIME, 1.0), 5.0))
+	blend = lerpf(_from, _to, DfViewBlend.curve(minf(_elapsed / DfViewBlend.TIME, 1.0)))
 	if blend == 1.0:
 		orbit(c, mouse, dt)
 	else:
@@ -147,8 +146,7 @@ var lift: float:
 	get:
 		return 0.4 * (1.0 - blend)
 
-## The world's blur through the swing out, rising to its most a third of the way.
+## The world's blur through the swing out.
 var blur: float:
 	get:
-		var rise := blend / 0.35 if blend < 0.35 else (1.0 - blend) / 0.65
-		return 0.4 * sin(PI * 0.5 * rise)
+		return DfViewBlend.blur(blend)

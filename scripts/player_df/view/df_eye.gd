@@ -39,9 +39,9 @@ extends Node3D
 ## [PKG] A sphere of this radius, not a ray: a ray threads seams and railings
 ## and leaves half the near plane inside the wall it slipped past.
 const PROBE_RADIUS := 0.2
-## How far through the move between the eye and the shoulder the view counts
-## as seen from outside: the whole body drawn, the nods scaled.
-const OUTSIDE_BLEND := 0.35
+## Seconds a death takes to bring the view from where the player was looking to
+## where the death looks. [ours] Without it the pitch cuts on the first frame.
+const DEATH_TURN_TIME := 0.3
 ## Seconds from a death to the respawn's curtain (dfgk DEATH_SECONDS); the
 ## death grade ramps over it.
 const DEATH_SECONDS := 4.0
@@ -81,6 +81,15 @@ var look_pitch := 0.0
 ## whole run. EASED, not snapped: a shot that jumps across the body reads as a
 ## cut.
 var _shoulder := DfChaseFraming.RIGHT
+## Where the view is between the eye and the chase camera (0 to 1).
+var _view := DfViewBlend.new()
+## Whether the last frame blurred the picture for a change of view.
+var _blurred := false
+## The pitch a death began away from the death camera's, and the seconds since.
+var _death_lead := 0.0
+var _death_turn := INF
+## Where the eye was when a doll took the body from a view still in it.
+var _left := Vector3.ZERO
 ## The share of the framing's sideways and upward offset in use: eased away over
 ## a death, which needs no view of the way ahead and is framed in the middle.
 var _offset := 1.0
@@ -135,6 +144,8 @@ func toggle_chase() -> void:
 func reset() -> void:
 	_step_roll = 0.0
 	_offset = 1.0
+	_view.at = -1.0
+	_death_turn = INF
 	damage.reset()
 	death.reset()
 	shake.clear()
@@ -188,14 +199,15 @@ func frame(alpha: float, seconds: float) -> void:
 			death.update(c, rules.last_cause, figure.body_yaw, chase_on, seconds, mouse, head_view)
 		elif free_orbit:
 			death.orbit(c, mouse, seconds, physical.velocity if physical != null else null)
-	var blend: float
-	if physical != null:
-		blend = 0.0 if head_view else 1.0
+	var from_eye := _view.at < 1.0
+	if head_view:
+		_view.snap(0.0)
 	elif dying:
-		blend = death.blend
+		_view.snap(death.blend)
 	else:
-		blend = 1.0 if chase_on else 0.0
-	outside = blend >= OUTSIDE_BLEND
+		_view.advance(1.0 if chase_on or physical != null else 0.0, seconds)
+	var blend := _view.at
+	outside = blend >= DfViewBlend.SWAP
 	var look: PackedFloat64Array = player.frame_look(alpha)
 	var yaw: float = death.yaw if dying or free_orbit else look[0]
 	var kick := damage.update(seconds, outside)
@@ -205,7 +217,16 @@ func frame(alpha: float, seconds: float) -> void:
 	if dead and figure == null and not chase_on:
 		fallback = DfDeathCamera.unmounted_fall(player.death_time, c.config.view.eye_height, look[1])
 	var shown_pitch: float
-	if dying or free_orbit:
+	var turned := 1.0
+	if (dying or free_orbit) and not head_view:
+		if _death_turn == INF:
+			_death_turn = 0.0
+			_death_lead = (float(_frame.shown_pitch) if not _frame.is_empty() else look[1]) - death.pitch
+			_left = global_position
+		_death_turn += seconds
+		turned = smoothstep(0.0, 1.0, _death_turn / DEATH_TURN_TIME)
+		shown_pitch = death.pitch + _death_lead * (1.0 - turned)
+	elif dying or free_orbit:
 		shown_pitch = death.pitch
 	elif not fallback.is_empty():
 		shown_pitch = fallback.pitch
@@ -217,15 +238,15 @@ func frame(alpha: float, seconds: float) -> void:
 	# show, and the camera tumbling as well is the same event twice.
 	var spin := 0.0
 	var spinning: Variant = c.moves.pose.spin
-	if spinning != null and not chase_on and not dead:
+	if spinning != null and blend < 1.0 and not dead:
 		var t := clampf((c.moves.time + alpha / 60.0) / float(spinning.over), 0.0, 1.0)
-		spin = float(spinning.total) * t * t * (3.0 - 2.0 * t)
+		spin = float(spinning.total) * t * t * (3.0 - 2.0 * t) * (1.0 - blend)
 	var eye := rig.eye(alpha)
 	if not fallback.is_empty():
 		eye.y = c.footing.y + float(fallback.y)
 		eye += c.right * float(fallback.x)
 	if dying and not head_view:
-		eye.y += death.lift
+		eye.y += death.lift * turned
 	if blend > 0.0:
 		_ease_shoulder(seconds)
 	_frame = {alpha = alpha, seconds = seconds, yaw = yaw, shown = shown, shown_pitch = shown_pitch,
@@ -237,11 +258,17 @@ func frame(alpha: float, seconds: float) -> void:
 	look_yaw = yaw
 	look_pitch = look[1]
 	_apply_body_layers(outside)
-	_death_grade(dead)
+	if dead:
+		_death_grade(DfViewBlend.blur(blend))
+	else:
+		_view_blur(DfViewBlend.blur(blend))
 
 	if physical != null:
 		_doll.show_at(false, Vector3.ZERO, 0.0)
-		global_transform = physical.follow(global_position, c.body.sweeper, _probe, shown, framing.back, seconds, head_view)
+		var placed := physical.follow(null if from_eye else global_position, c.body.sweeper, _probe, shown, framing.back, seconds, head_view)
+		if not head_view and blend < 1.0:
+			placed.origin = _left.lerp(placed.origin, blend)
+		global_transform = placed
 	elif figure != null:
 		var feet_at := c.render_feet(alpha)
 		# With the feet placed on the steps, the figure's height is eased over a
@@ -279,9 +306,8 @@ func _on_posed(figure: DfFigure) -> void:
 	var c: DfCharacter = player.character
 	var seconds: float = _frame.seconds
 	var placed := first_person_eye.place(c, player.view_rig, figure, _frame.eye, _frame.yaw, _frame.alpha, seconds,
-		outside, _frame.blend if dying else NAN)
-	if not outside:
-		figure.shift(first_person_eye.held_back_by)
+		_frame.blend, dying)
+	figure.shift(first_person_eye.held_back_by)
 	# The final feet, after IK. The higher foot is the swing leg, so the view
 	# leans toward the other side with no clock of its own.
 	if outside or player.rules.dead or motion.run_roll_deg == 0.0:
@@ -363,16 +389,24 @@ func _apply_body_layers(from_outside: bool) -> void:
 	if camera.cull_mask != mask:
 		camera.cull_mask = mask
 
+## A change of view's blur, while alive. A hard landing's own blur has the
+## channel first.
+func _view_blur(amount: float) -> void:
+	var effects: ScreenEffects = player.screen_effects
+	if effects == null or player.fall_blurring() or (amount <= 0.0 and not _blurred):
+		return
+	_blurred = amount > 0.0
+	effects.set_blur(amount)
+
 ## dfgk browser/screen-feedback.ts deathGrade(): while dead the world dims, its
 ## contrast steepens and it goes soft as the seconds run out, on a square; the
 ## death camera's swing out blurs it on top. The grey and the curtain are
 ## DeathSequence's, which also puts the grade back when the death is over.
-func _death_grade(dead: bool) -> void:
+func _death_grade(transition: float) -> void:
 	var effects: ScreenEffects = player.screen_effects
-	if not dead or effects == null:
+	if effects == null:
 		return
 	var k := pow(clampf(float(player.death_time) / DEATH_SECONDS, 0.0, 1.0), 2.0)
-	var transition := death.blur if dying else 0.0
 	effects.set_blur(maxf(transition, k * 0.45))
 	# From where the wounds left it: a picture that was failing does not brighten
 	# as the body dies.

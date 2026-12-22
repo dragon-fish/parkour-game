@@ -58,6 +58,8 @@ var _previous := {}
 var _displayed: DfRagdollPose = null
 var _pivot: Variant = null
 var _distance := 0.0
+## How far the pivot may trail the pelvis now: from what it began at down to LEASH.
+var _leash := LEASH
 
 func _init(player: Node) -> void:
 	_player = player
@@ -227,9 +229,9 @@ func _place_eye(position: Vector3, rotation: Quaternion, radius: float) -> Trans
 
 ## Where the eye is this frame while the doll lies: in its head (`head_view`),
 ## or orbiting its pelvis along `direction`, `arm_length` away and centred on it,
-## starting from `camera_at`, pulled in short of anything behind (`probe` swept
+## starting from `camera_at` (null: from its full distance), pulled in short of anything behind (`probe` swept
 ## by `sweeper`).
-func follow(camera_at: Vector3, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, arm_length: float, seconds: float, head_view: bool) -> Transform3D:
+func follow(camera_at: Variant, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, arm_length: float, seconds: float, head_view: bool) -> Transform3D:
 	if head_view:
 		var head := corpse.body_named("Head")
 		var radius := corpse.pose.part("Head").radius
@@ -240,13 +242,18 @@ func follow(camera_at: Vector3, sweeper: DfShapeSweeper, probe: Shape3D, directi
 	# into a delayed orbit, and can cut straight through the body.
 	if _pivot == null:
 		# From where the camera is, so taking over does not jump it to the middle.
-		_distance = clampf((pivot - camera_at).dot(direction), 0.0, arm_length)
-		_pivot = camera_at + direction * _distance
+		_distance = arm_length
+		_pivot = pivot
+		if camera_at != null:
+			_distance = clampf((pivot - (camera_at as Vector3)).dot(direction), 0.0, arm_length)
+			_pivot = (camera_at as Vector3) + direction * _distance
+		_leash = maxf(LEASH, (_pivot as Vector3).distance_to(pivot))
 	var ease := 1.0 - exp(-seconds * FOLLOW_RATE)
 	var eased: Vector3 = (_pivot as Vector3).lerp(pivot, ease)
 	var lag := eased - pivot
-	if lag.length_squared() > LEASH * LEASH:
-		eased = pivot + lag.normalized() * LEASH
+	_leash += (LEASH - _leash) * ease
+	if lag.length_squared() > _leash * _leash:
+		eased = pivot + lag.normalized() * _leash
 	_pivot = eased
 	_distance += (arm_length - _distance) * ease
 	var at := eased - direction * _distance
