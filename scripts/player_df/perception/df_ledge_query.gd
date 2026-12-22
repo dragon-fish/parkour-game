@@ -62,16 +62,25 @@ class SideHit:
 ## Looks ahead, or the horizontal way `along`. `thin` also finds a rail not as
 ## deep as ANCHOR_MARGIN, its `edge` still given that far in.
 ##
+## `spacing` metres between the rays, and none under `min_height`, for a search
+## made once on a press: the ordinary column's are further apart than a rail is
+## thick. DO NOT ask for it every tick.
+##
 ## Whether a body fits on the top is not asked here; that is the move's
 ## question, asked of the body.
 static func query(rig: DfProbeRig, min_height: float, max_height: float, find_distance: float, feet: Variant = null,
-		along: Variant = null, thin := false) -> Ledge:
+		along: Variant = null, thin := false, spacing := 0.0) -> Ledge:
 	var way: Vector3 = rig.forward if along == null else along
 	var at_feet: Vector3 = rig.feet if feet == null else feet
 	rig.begin("ledge")
-	for i in range(COLUMN_SAMPLES - 1, -1, -1):
-		var t := float(i) / (COLUMN_SAMPLES - 1)
-		var height := COLUMN_FLOOR_MARGIN + (max_height - COLUMN_FLOOR_MARGIN) * t
+	var samples := COLUMN_SAMPLES
+	var lowest := COLUMN_FLOOR_MARGIN
+	if spacing > 0.0:
+		lowest = min_height
+		samples = maxi(2, ceili((max_height - lowest) / spacing) + 1)
+	for i in range(samples - 1, -1, -1):
+		var t := float(i) / (samples - 1)
+		var height := lowest + (max_height - lowest) * t
 		var from := Vector3(at_feet.x, at_feet.y + height, at_feet.z)
 		var face := rig.ray(from, from + way * find_distance)
 		if face == null:

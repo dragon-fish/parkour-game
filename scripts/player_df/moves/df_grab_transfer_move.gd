@@ -6,8 +6,9 @@ extends DfScriptedMove
 # TdMove_GrabTransfer, by the ME player's GrabTransferMove.
 #
 # Asked on the jump press, before the pull-up and the jump off, which take the
-# same key. The keys say which way; with none held, the view does. A pipe that
-# way is taken before a ledge. DO NOT take a ledge on the wall already held
+# same key. The keys say which way; with none held, the view does, and failing
+# what it points at, the side it is turned to: a pipe on the same wall lies well
+# off a view turned half-way to it. A pipe that way is taken before a ledge. DO NOT take a ledge on the wall already held
 # except upward: along it the hands travel.
 #
 # A rail a little in from the edge held cannot be hung from, the legs would be in
@@ -30,6 +31,8 @@ var _gather := Vector3.ZERO
 var _thrown := false
 var _from_normal := Vector3.ZERO
 var _turn := 0.0
+## How far the view is turned in all, and how much of it is done.
+var _look := 0.0
 var _carried := 0.0
 var _whole := 0.0
 
@@ -81,12 +84,21 @@ func offer(from: DfMove) -> bool:
 	if side == UP:
 		plan = _ledge_to(into, hold, true)
 	else:
-		var way: Vector3 = DfLinePath.right_of(into) * side if side != NONE else c.forward
 		if side == NONE and absf(turned) < 45.0:
 			return refuse("no way asked for")
-		plan = _ladder_to(way, hold)
-		if plan.is_empty():
-			plan = _ledge_to(way, hold, false)
+		var ways: Array[Vector3] = []
+		if side == NONE:
+			ways.append(c.forward)
+			if absf(turned) < transfer.side_look_deg:
+				ways.append(DfLinePath.right_of(into) * -signf(turned))
+		else:
+			ways.append(DfLinePath.right_of(into) * side)
+		for way in ways:
+			plan = _ladder_to(way, hold)
+			if plan.is_empty():
+				plan = _ledge_to(way, hold, false)
+			if not plan.is_empty():
+				break
 	if plan.is_empty():
 		return refuse("nothing to transfer to")
 	var slim: float = c.body.shape_half_width - transfer.slimmer
@@ -110,10 +122,12 @@ func _ledge_to(way: Vector3, hold: Dictionary, up: bool) -> Dictionary:
 	if not has(MoveNames.INTO_GRAB) or not has(MoveNames.GRAB):
 		return {}
 	var held: float = hold.hand.y - c.footing.y
+	# The query sees nothing under the feet it is given.
+	var under := 0.0 if up else maxf(0.0, 0.1 - transfer.side_ledge_min)
 	var ledge := DfLedgeQuery.query(c.probes,
-		held + transfer.up_min if up else transfer.side_ledge_min,
-		held + transfer.up_max if up else transfer.side_ledge_max,
-		transfer.up_reach if up else transfer.side_reach, c.footing, way, true)
+		held + transfer.up_min if up else transfer.side_ledge_min + under,
+		held + transfer.up_max if up else transfer.side_ledge_max + under,
+		transfer.up_reach if up else transfer.side_reach, c.footing + Vector3.DOWN * under, way, true, transfer.ledge_spacing)
 	if ledge == null:
 		return {}
 	var normal := DfLinePath.flat(ledge.face_normal)
@@ -152,16 +166,23 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	if _plan.has("over"):
 		flight = transfer.over_time
 	_windup = transfer.turn_time
-	if _plan.side == UP:
-		_windup = 0.0 if _plan.has("over") else transfer.up_gather_time
 	_flight = flight
+	if _plan.side == UP:
+		_windup = 0.0
+		if not _plan.has("over"):
+			_flight = minf(transfer.up_time, distance / transfer.up_speed)
 	_thrown = false
 	_start = c.footing
 	var way := DfLinePath.flat(_plan.to - c.footing) if _plan.side != UP else Vector3.ZERO
 	_gather = Vector3.DOWN * transfer.gather_down - way * transfer.gather_back
-	_whole = _windup + flight
+	_whole = _windup + _flight
 	_turn = DfCharacter.wrap_angle(_yaw_into(_plan.normal) - _yaw_into(_from_normal))
 	_carried = 0.0
+	_look = 0.0
+	if absf(_turn) > 0.1:
+		var off := DfCharacter.wrap_angle(c.yaw - _yaw_into(_plan.normal))
+		var most := deg_to_rad(transfer.look_off_wall_deg)
+		_look = clampf(off, -most, most) - off
 	if _windup <= 0.0:
 		_throw()
 
@@ -169,7 +190,7 @@ func _throw() -> void:
 	var c = character
 	var transfer: DfGrabTransferMoveConfig = cfg
 	_thrown = true
-	var options := {ease = transfer.up_ease}
+	var options := {}
 	if _plan.has("over"):
 		options = {apex_y = _plan.ledge.edge.y + 0.05, control_bias = 0.7}
 	elif _plan.side != UP:
@@ -187,10 +208,8 @@ func _throw() -> void:
 
 func tick(dt: float) -> StringName:
 	var c = character
-	# The head goes round with the body to a hold a key asked for; the view that
-	# chose one is there already.
-	if _plan.side != NONE:
-		var turn := _turn * _progress()
+	if _look != 0.0:
+		var turn := _look * smoothstep(0.0, 1.0, _progress())
 		c.carry_look(turn - _carried)
 		_carried = turn
 	if not _thrown:
@@ -201,7 +220,10 @@ func tick(dt: float) -> StringName:
 			return &""
 		_throw()
 		return &""
-	if not advance(dt):
+	if _plan.side == UP and not _plan.has("over"):
+		if not _rise(dt):
+			return &""
+	elif not advance(dt):
 		return &""
 	c.velocity = Vector3.ZERO
 	if _plan.has("over"):
@@ -210,6 +232,21 @@ func tick(dt: float) -> StringName:
 	if _plan.ladder != null:
 		return hand_to(MoveNames.LADDER, _plan)
 	return hand_to(MoveNames.GRAB, _plan.ledge)
+
+## Straight up, off a stop and onto one, quickest in the first half. Not a path:
+## a path that peaks at its end creeps the last of it.
+func _rise(dt: float) -> bool:
+	var c = character
+	var t := _progress()
+	var s := pow(t, 0.75)
+	var before: Vector3 = c.footing
+	c.place_footing(_start.lerp(_plan.to, s * s * (3.0 - 2.0 * s)))
+	c.velocity = (c.footing - before) / dt
+	return t >= 1.0
+
+## Whether it threw the body, for the jolt of catching hold again.
+func was_thrown() -> bool:
+	return _plan.side != UP
 
 func _progress() -> float:
 	return clampf(character.moves.time / maxf(_whole, 1e-3), 0.0, 1.0)

@@ -88,6 +88,61 @@ func test_a_body_going_to_a_pipe_is_thrown_over_and_out_unless_something_is_in_t
 		assert_eq(top > 0.1, not beam, "rose %.2f" % top)
 		assert_eq(out > 0.1, not beam, "out %.2f" % out)
 
+## Half-way round to it is enough: the pipe is then well off the line of sight.
+func test_a_view_turned_to_a_pipe_on_the_same_wall_goes_to_it_with_forward_held() -> void:
+	for degrees: float in [50.0, 70.0, 90.0]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		_pipes([0.0, -2.3])
+		w.character.yaw += deg_to_rad(degrees)
+		_press(0, 1)
+		assert_eq(_current(), MoveNames.GRAB_TRANSFER, "%d degrees" % degrees)
+		_until(MoveNames.LADDER)
+		assert_almost_eq(w.character.footing.x, -2.3, 0.02)
+
+func test_a_deck_beside_a_pipe_is_gone_to_from_over_its_top_as_from_under_it() -> void:
+	for over: float in [-1.2, 0.0, 0.4]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		_pipes([0.0])
+		w.step(100)
+		w.box(Vector3(-3.5, w.character.footing.y - over - 0.1, 0), Vector3(3, 0.2, 2))
+		w.step(1)
+		w.character.yaw += deg_to_rad(53.0)
+		_press(-1, 0)
+		assert_eq(_current(), MoveNames.GRAB_TRANSFER, "feet %.1f over it" % over)
+		_until(MoveNames.GRAB)
+
+## Bars a few centimetres thick, as a balcony's, are not to fall between the rays.
+func test_up_from_a_deck_goes_to_the_thin_bar_of_its_railing() -> void:
+	for lift: float in [0.0, 0.05, 0.1, 0.15]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		w.box(Vector3(0, 1.5, -4.5), Vector3(6, 3, 4))
+		w.box(Vector3(0, 3.5 + lift, -2.53), Vector3(6, 0.05, 0.05))
+		w.box(Vector3(0, 4.05 + lift, -2.53), Vector3(6, 0.05, 0.05))
+		_hang()
+		_press(0, 1)
+		assert_eq(_current(), MoveNames.GRAB_TRANSFER, "lift %.2f" % lift)
+
+## A quarter turn to the left between the walls. The view comes round only as far
+## as leaves the new hold usable, and not at all when it is already looking there.
+func test_the_view_is_turned_to_a_hold_round_a_corner_no_further_than_it_needs() -> void:
+	for turned: float in [0.0, 30.0, 70.0]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		_pipes([0.0])
+		w.step(100)
+		w.box(Vector3(-3.5, w.character.footing.y + 0.9, 0), Vector3(3, 0.2, 2))
+		w.step(1)
+		var from: float = w.character.yaw
+		w.character.yaw = from + deg_to_rad(turned)
+		_press(-1, 0)
+		assert_eq(_current(), MoveNames.GRAB_TRANSFER)
+		w.input.set_move(0, 0)
+		_until(MoveNames.GRAB)
+		assert_almost_eq(rad_to_deg(DfCharacter.wrap_angle(w.character.yaw - from)), maxf(turned, 50.0), 1.0)
+
 func test_a_wall_between_two_pipes_keeps_the_body_where_it_is() -> void:
 	w.box(Vector3(-1, 4, 0), Vector3(0.1, 8, 3))
 	_pipes([0.0, -2.0])

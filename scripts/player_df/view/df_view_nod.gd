@@ -102,7 +102,8 @@ func on_move_changed(_from: StringName, to: StringName) -> void:
 	if to == MoveNames.JUMP:
 		_take_off(_character.horizontal_speed)
 	# A hold caught out of a throw: the arms take the weight.
-	if _from == MoveNames.GRAB_TRANSFER and (to == MoveNames.LADDER or to == MoveNames.GRAB):
+	if _from == MoveNames.GRAB_TRANSFER and (to == MoveNames.LADDER or to == MoveNames.GRAB) \
+			and _character.moves.registered(_from).was_thrown():
 		_start(-deg_to_rad(CATCH_DEG), CATCH_RISE, CATCH_RECOVER, Easing.CUBIC_OUT, Easing.SINE_IN_OUT, 0.0)
 	# The take-off nod eases to level as the hands take the load.
 	if to == MoveNames.SWING or to == MoveNames.ZIPLINE:

@@ -173,8 +173,10 @@ func candidates(state: BodyState) -> Array:
 		"IntoGrab":
 			return ["Climb_Enter", "Jump_Start", "Idle"]
 		"GrabTransfer":
+			# DO NOT play Climb_Enter or Climb_Up: the head swings, or settles after, and
+			# the eye with it.
 			if state.variant == "up":
-				return ["Climb_Enter", "Jump_Start", "Idle"]
+				return ["Climb_Idle", "Idle"]
 			if state.variant == "over":
 				return ["ClimbUp_1m", "StepUp", "Jump_Start", "Idle"]
 			if state.variant == "thrown":
