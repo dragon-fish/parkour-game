@@ -289,7 +289,9 @@ func respawn_reset() -> void:
 	_fall_blur = INF
 	_caught_hard = false
 	_plunge_blur = 0.0
+	# The picture too: _show_falls() clears only a blur it still counts.
 	_haze = 0.0
+	screen_effects.set_blur(0.0)
 	_view.reset()
 	_place_here()
 

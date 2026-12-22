@@ -74,3 +74,14 @@ func test_a_fall_past_control_is_a_death_from_the_fall() -> void:
 	await step(150)
 	assert_eq(falls[0], 1)
 	assert_lt(p.current_hp(), 1e-6)
+
+func test_a_respawn_out_of_a_fall_leaves_no_blur_on_the_picture() -> void:
+	var p := _player()
+	p.character.place_footing(p.character.footing + Vector3.UP * 200.0)
+	p.character.moves._switch_to(MoveNames.FALL_UNCONTROLLED, false)
+	await step(60)
+	assert_gt(p.screen_effects.blur, 0.0)
+	arena.reset_player()
+	await step(5)
+	assert_ne(p.current_move_name(), MoveNames.FALL_UNCONTROLLED)
+	assert_eq(p.screen_effects.blur, 0.0)
