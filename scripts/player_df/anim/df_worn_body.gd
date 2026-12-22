@@ -73,6 +73,8 @@ var mount_scale := 1.0
 var eye_forward: Variant = null
 ## Whether the chase view shows the body this frame.
 var third_person := false
+## Its head's size against the model's own (HEAD_SCALES), 1 for most bodies.
+var head_scale := 1.0
 ## Microseconds the last second pass took.
 var ik_usec := 0
 ## The share of the clip's stride this body's legs take: see DfStrideWarp.legs.
@@ -149,8 +151,9 @@ func _build(profile: Resource, scene: PackedScene, first_layers: int, third_laye
 	if HEAD_SCALES.has(model_name) and head >= 0:
 		# Before anything is measured: the springs and the rests see the head
 		# at the size it is drawn.
+		head_scale = float(HEAD_SCALES[model_name])
 		var rest := skeleton.get_bone_rest(head)
-		skeleton.set_bone_rest(head, Transform3D(rest.basis.scaled_local(Vector3.ONE * float(HEAD_SCALES[model_name])), rest.origin))
+		skeleton.set_bone_rest(head, Transform3D(rest.basis.scaled_local(Vector3.ONE * head_scale), rest.origin))
 		skeleton.reset_bone_pose(head)
 	pose = DfPoseBuffer.new(skeleton)
 

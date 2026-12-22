@@ -80,9 +80,12 @@ var _anchors := PackedInt32Array()
 var _wing_roots := PackedInt32Array()
 var _hips := -1
 
+## The groups the chains were built from.
+var groups: Array[Group] = []
+
 ## Builds the chains from `chains` (SpringChains nodes) on the skeleton at rest.
 func build(skeleton: Skeleton3D, chains: Array) -> void:
-	var groups: Array[Group] = []
+	var from_chains: Array[Group] = []
 	for node: Node in chains:
 		var g := Group.new()
 		var weight := float(node.get("weight"))
@@ -93,9 +96,16 @@ func build(skeleton: Skeleton3D, chains: Array) -> void:
 		for c in node.get_children():
 			if c is SpringBoneCollisionPlane3D:
 				g.radius = FLOOR_RADIUS
-		groups.append(g)
+		from_chains.append(g)
 		if node is SkeletonModifier3D:
 			(node as SkeletonModifier3D).active = false
+	build_groups(skeleton, from_chains)
+
+## Builds the chains of `p_groups` on the skeleton at rest.
+func build_groups(skeleton: Skeleton3D, p_groups: Array[Group]) -> void:
+	groups = p_groups
+	_joints.clear()
+	_wing_roots.clear()
 	var count := skeleton.get_bone_count()
 	var group_of := func(bone: int) -> Group:
 		var n := skeleton.get_bone_name(bone)
@@ -105,6 +115,7 @@ func build(skeleton: Skeleton3D, chains: Array) -> void:
 		return null
 	var order := _parent_first(skeleton)
 	_affected.resize(count)
+	_affected.fill(0)
 	var is_joint := PackedByteArray()
 	is_joint.resize(count)
 	for bone in order:
@@ -166,17 +177,34 @@ func _process_modification_with_delta(delta: float) -> void:
 	var skeleton := get_skeleton()
 	if skeleton == null or _joints.is_empty() or figure_root == null:
 		return
+	var root_xf := figure_root.global_transform
+	# The floor is the root's own height, so in the root's space it is at 0.
+	simulate(skeleton, delta, root_xf.origin, root_xf.basis.get_rotation_quaternion(), 0.0)
+
+## Whether every tail has started and moved less than `tolerance` (metres)
+## on the last step.
+func settled(tolerance: float) -> bool:
+	for j in _joints:
+		if not j.live or j.cur.distance_squared_to(j.prev) >= tolerance * tolerance:
+			return false
+	return true
+
+## Steps the chains of `skeleton` by `delta` seconds (0: only turns the bones
+## again over a pose rebuilt under them), simulated in the space of `center`
+## turned by `center_turn`, the floor at `local_floor` in it. `motion`, if
+## given, has `inertia` (a Vector3 added to every tail each step) and
+## `project(tail) -> Vector3` (contact: a tail moved out of what it is in),
+## both in that space.
+func simulate(skeleton: Skeleton3D, delta: float, center: Vector3, center_turn: Quaternion, local_floor: float, motion: Object = null) -> void:
+	if _joints.is_empty():
+		return
 	var to_world := skeleton.global_transform
 	var sk_turn := to_world.basis.get_rotation_quaternion()
 	var drawn := to_world.basis.get_scale().x
-	var root_xf := figure_root.global_transform
-	var center := root_xf.origin
-	var center_turn := root_xf.basis.get_rotation_quaternion()
 	var unturn := center_turn.inverse()
 	var step := minf(delta, 1.0 / 30.0)
 	var down := unturn * Vector3.DOWN
-	# The floor is the root's own height, so in the root's space it is at 0.
-	var local_floor := 0.0
+	var inertia: Vector3 = motion.inertia if motion != null else Vector3.ZERO
 	# Every global pose this frame needs from outside the chains, read before
 	# anything is written.
 	var known := {}
@@ -199,7 +227,7 @@ func _process_modification_with_delta(delta: float) -> void:
 		if step > 0.0:
 			var g := j.group
 			var velocity := (j.cur - j.prev) * (1.0 - g.drag)
-			var next := j.cur + velocity + dir * (g.stiffness * step) + down * (g.gravity * step)
+			var next := j.cur + velocity + dir * (g.stiffness * step) + down * (g.gravity * step) + inertia
 			next = head + (next - head).normalized() * length
 			var pose_weight := WING_POSE_WEIGHT * slide_wings if j.wing else 0.0
 			if pose_weight > 0.0:
@@ -208,6 +236,9 @@ func _process_modification_with_delta(delta: float) -> void:
 				next = head + (next - head).normalized() * length
 			if next.y < local_floor + g.radius:
 				next.y = local_floor + g.radius
+				next = head + (next - head).normalized() * length
+			if motion != null:
+				next = motion.project(next)
 				next = head + (next - head).normalized() * length
 			j.prev = j.cur
 			j.cur = next
