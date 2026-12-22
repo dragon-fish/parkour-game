@@ -98,6 +98,15 @@ var lines: DfLines = null
 var _level_lines: Array = []
 ## ME InterestLine node -> the record made from it (DfLevelLines.read()).
 var _line_records := {}
+## Taking the lines mod off again (DfCharacter.on_reset()'s undo).
+var _lines_reset_off: Callable = Callable()
+## The F1 panel and the debug aids (DfDebugTools), once setup_for_level() made them.
+var debug_tools: DfDebugTools = null
+
+## The camera and the figure's frame (DfEye).
+var view: DfEye:
+	get:
+		return _view
 
 func _ready() -> void:
 	add_to_group(PlayerContract.GROUP)
@@ -132,9 +141,19 @@ func setup_for_level(_me_config: Resource) -> void:
 	# what some moves do, and a preference saved by play must not.
 	if DisplayServer.get_name() != "headless":
 		_view.restore_framing()
+	# The panel's move switches name the parkour moves, not the lines mod's
+	# (dfgk lists them before its mods are plugged).
+	var move_names := character.moves.names.duplicate()
 	refresh_level_lines()
 	_mount_figure()
 	_place_here()
+	if debug_tools == null:
+		debug_tools = DfDebugTools.new(self)
+		# Same rule as the framing above: a headless run neither reads nor
+		# writes what play kept.
+		debug_tools.dials.keep = DisplayServer.get_name() != "headless"
+		add_child(debug_tools)
+		DfPanelDials.register(self, debug_tools, move_names)
 
 ## The lines mod (DfLines), on as dfgk's sandbox has it: installed on the first
 ## call, and the level's lines read again on every call. A level that changes
@@ -147,11 +166,33 @@ func refresh_level_lines() -> void:
 	_level_lines.append_array(DfLevelLines.read(get_tree(), _line_records))
 	if lines == null:
 		lines = DfLines.install(character, _level_lines)
-		character.on_reset(lines.reset)
+		_lines_reset_off = character.on_reset(lines.reset)
 	else:
 		lines.refresh()
 	if _figure_ground != null:
 		_figure_ground.mark_dirty()
+
+## Whether the lines mod is on: dfgk's "mod: lines" switch. Off takes its moves
+## away (one that has the body finishes first); on puts them back, the level's
+## lines read again.
+var lines_installed: bool:
+	get:
+		return lines != null
+
+func set_lines_installed(on: bool) -> void:
+	if on == (lines != null):
+		return
+	if on:
+		refresh_level_lines()
+		return
+	lines.uninstall()
+	_lines_reset_off.call()
+	lines = null
+
+## Forgets every key held: keys let go of while this node took no input.
+func reset_input() -> void:
+	if _keyboard != null:
+		_keyboard.reset()
 
 ## Drives the body from `source` instead of the keyboard: tests and the parity
 ## harness.
@@ -365,24 +406,28 @@ func end_direct_body_animation() -> void:
 # --- the tick ----------------------------------------------------------------
 
 func _input(event: InputEvent) -> void:
-	if _keyboard != null:
-		_keyboard.accept(event)
+	if _keyboard == null:
+		return
+	# Typed into a text field (the F1 panel's search, a dial's number): not the
+	# body's. Releases still go through, so no key is left held.
+	if event is InputEventKey and (event as InputEventKey).pressed \
+			and get_viewport().gui_get_focus_owner() is LineEdit:
+		return
+	_keyboard.accept(event)
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo \
 			and (event as InputEventKey).physical_keycode == KEY_T:
 		toggle_noclip()
 		return
-	# dfgk debug tools: F9 draws the doll in the corner of the eye view.
-	if event is InputEventKey and event.pressed and not event.echo \
-			and (event as InputEventKey).physical_keycode == KEY_F9:
-		_view.show_doll = not _view.show_doll
-		return
 	if _presses(event, "toggle_view") and not is_input_locked():
 		_view.toggle_chase()
+		if debug_tools != null:
+			debug_tools.dials.sync()
 		return
 	if event is InputEventMouseButton and (event as InputEventMouseButton).pressed \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED \
+			and not (debug_tools != null and debug_tools.panel.open) \
 			and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 

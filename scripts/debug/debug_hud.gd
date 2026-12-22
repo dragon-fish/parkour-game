@@ -104,6 +104,10 @@ func set_tier(tier: int) -> void:
 	_tier = clampi(tier, 0, Tier.size() - 1)
 	visible = _tier != Tier.OFF
 
+## The tier showing now (Tier).
+func current_tier() -> int:
+	return _tier
+
 ## The rows the compact tier keeps: what the body is doing, where it is, and
 ## what is about to kill it. Everything else answers a SPECIFIC question --
 ## why will this shimmy not go, where is the model root -- and is worth

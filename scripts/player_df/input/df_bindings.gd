@@ -39,12 +39,12 @@ static func wheel(direction: String) -> Dictionary:
 
 ## Escape, Delete and Backspace are the capture's own controls; Tab and the
 ## F-keys the debug tools'; R, K, T and the page keys this project's level and
-## debug keys.
+## debug keys; P and N the df panel's pause and single step (DfDebugTools).
 static func menu_keys() -> PackedStringArray:
 	var keys := PackedStringArray(["Escape", "Delete", "Backspace", "Tab"])
 	for i in 12:
 		keys.append("F%d" % (i + 1))
-	keys.append_array(["KeyR", "KeyK", "KeyT", "PageUp", "PageDown"])
+	keys.append_array(["KeyR", "KeyK", "KeyT", "KeyP", "KeyN", "PageUp", "PageDown"])
 	return keys
 
 ## What every parkour body does, dfgk's defaults.
