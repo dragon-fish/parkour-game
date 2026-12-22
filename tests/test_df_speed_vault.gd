@@ -220,6 +220,27 @@ func test_a_gate_under_a_ceiling_too_low_to_stand_under_is_climbed_and_vaulted()
 	assert_lt(w.character.footing.z, FACE - 0.5)
 	assert_almost_eq(w.character.footing.y, 0.0, 0.05)
 
+## Hundreds of metres up, where a single precision height rounds by more than the
+## let-go's search steps can be told apart: that search has to end by itself.
+func test_a_wall_with_nowhere_to_stand_past_it_is_refused_high_up_too() -> void:
+	const UP := 739.52
+	_fresh()
+	w.box(Vector3(0, UP - 0.5, 0), Vector3(20, 1, 40))
+	w.box(Vector3(0, UP + 1.32, FACE - 0.03), Vector3(6, 2.64, 0.06))
+	w.box(Vector3(0, UP + 2.9, FACE - 1.6), Vector3(6, 1.8, 1.4))
+	w.place(Vector3(0, UP, FACE + 4.0))
+	w.input.set_move(0, 1)
+	var refused := false
+	var pressed := false
+	for i in 150:
+		if not pressed and w.character.footing.z < FACE + 1.2:
+			pressed = true
+			w.input.press_jump()
+		w.step(1)
+		for o in w.character.telemetry.offers:
+			refused = refused or (o.move == MoveNames.SPEED_VAULT and o.refusal == "no room where it lands")
+	assert_true(refused)
+
 func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 	var wall := _thin_box(1.1)
 	var run := _run_at(func(t: DfWorld) -> void:

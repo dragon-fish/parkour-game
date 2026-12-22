@@ -164,9 +164,12 @@ func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
 	if hit.far_point != null:
 		return (hit.far_point as Vector3) + direction * vault.exit_forward
 	var out := hit.top + direction * (vault.over_probe_distance + vault.exit_forward)
-	var least: float = out.y - (character.standing_height - vault.pass_height)
-	while not character.fits_standing_at(out) and out.y > least:
-		out.y = maxf(out.y - LET_GO_STEP, least)
+	# DO NOT loop until out.y reaches a limit: a Vector3 is single precision, and
+	# rounded up at a height of hundreds of metres it never gets there.
+	for i in ceili((character.standing_height - vault.pass_height) / LET_GO_STEP):
+		if character.fits_standing_at(out):
+			break
+		out.y -= LET_GO_STEP
 	return out
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
