@@ -220,7 +220,12 @@ func frame(alpha: float, seconds: float) -> void:
 	_death_grade(dead)
 
 	if figure != null and physical == null:
-		figure.update(c.render_feet(alpha), death.body_yaw if dying else yaw, 0.0 if dying else look[1], seconds,
+		var feet_at := c.render_feet(alpha)
+		# With the feet placed on the steps, the figure's height is eased over a
+		# step the way the eye's is, instead of moved the whole step in one tick.
+		if figure.ik.foot_placement and DfFootPlacement.SMOOTH_STEPS:
+			feet_at.y = rig.feet_height(alpha)
+		figure.update(feet_at, death.body_yaw if dying else yaw, 0.0 if dying else look[1], seconds,
 			death.pose if dying else "")
 		motion.apply(seconds, look_pitch, yaw, c.moves.current_name, figure.clip, dead, outside, first_person_eye, figure)
 		if not figure.posed.is_connected(_on_posed):

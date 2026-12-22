@@ -90,6 +90,8 @@ var _death_announced := false
 var death_time := 0.0
 var _shape := CylinderShape3D.new()
 var _synced_position := Vector3.INF
+## What the figure's feet and hands find in the level, once it is mounted.
+var _figure_ground: DfFigureGround = null
 ## The lines mod, once setup_for_level() has installed it.
 var lines: DfLines = null
 ## What DfLines reads: refilled in place by refresh_level_lines().
@@ -148,6 +150,8 @@ func refresh_level_lines() -> void:
 		character.on_reset(lines.reset)
 	else:
 		lines.refresh()
+	if _figure_ground != null:
+		_figure_ground.mark_dirty()
 
 ## Drives the body from `source` instead of the keyboard: tests and the parity
 ## harness.
@@ -347,6 +351,10 @@ func _mount_figure() -> void:
 	if figure != null or body_profile == null or character == null:
 		return
 	figure = DfFigure.mount(body_profile, character, self, FIRST_PERSON_BODY_LAYERS, THIRD_PERSON_BODY_LAYERS)
+	if figure != null:
+		# The feet stand on what is drawn and the hands grip it (DfFigureGround).
+		_figure_ground = DfFigureGround.new(get_world_3d(), get_tree(), collision_mask, [get_rid()])
+		figure.ik.set_world(_figure_ground.ray, _figure_ground.ground)
 
 func begin_direct_body_animation() -> AnimationPlayer:
 	return null

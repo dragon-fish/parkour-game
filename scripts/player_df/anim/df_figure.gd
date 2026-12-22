@@ -148,10 +148,18 @@ var clip_offset := Vector3.ZERO
 var vault_bank: Variant = null
 ## First-person slide correction for the springs, 0 to 1.
 var slide_wings := 0.0
-## Called with this figure after the clips, the head's turn and the corrective
-## poses, before anything is measured or written: IK writes into `pose` here.
-## Batch the writes, then read; see DfPoseBuffer.
+## dfgk's IK (DfFigureIk): the stride warp, foot placement, the hands on
+## ledges, tops and the floor, the line contacts. Runs after the clips, the
+## head's turn and the corrections; its switches are its `hand_grip`,
+## `foot_placement` and `stride_warp`.
+var ik: DfFigureIk
+## Called with this figure after its own IK, before anything is measured or
+## written: further IK writes into `pose` here. Batch the writes, then read;
+## see DfPoseBuffer.
 var ik_pass: Array[Callable] = []
+## Microseconds the last frame's IK took, the worn body's second pass included:
+## for the debug panel and the capture tool.
+var ik_usec := 0
 ## The view yaw and pitch of the last update, and its frame length.
 var view_yaw := 0.0
 var view_pitch := 0.0
@@ -208,6 +216,8 @@ var _acc_pos := PackedVector3Array()
 var _acc_scl := PackedVector3Array()
 var _acc_rot: Array[Quaternion] = []
 var _touched := PackedInt32Array()
+## The clip pack the mannequin came from: what its measured strides are kept by.
+var _model_key := ""
 
 ## Clip libraries read once per process, by path: {name: Animation}.
 static var _libraries := {}
@@ -238,6 +248,7 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 		var found := _find_skeleton(instance)
 		if instance is Node3D and found != null and found.find_bone("Hips") >= 0 and found.find_bone("Neck") >= 0:
 			model = instance
+			_model_key = packed.resource_path
 			break
 		instance.free()
 	if model == null:
@@ -316,6 +327,13 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 				tracks.append([entry[0], entry[2]])
 		_arm_overlay = {clip = overlay, tracks = tracks}
 		break
+	ik = DfFigureIk.new(self)
+	for b in ik.written_bones():
+		pose.write_bone(b)
+	# Measured before any clip plays: measuring poses the bones.
+	ik.measure_strides(_model_key, clips, func(c: DfClip, t: float) -> void:
+		pose.reset()
+		_sample([[c, 1.0, t]]))
 	pose.reset()
 	worn = DfWornBody.wear(profile, self, first_layers, third_layers)
 	return worn != null
@@ -466,9 +484,9 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	var step_round := ""
 	## The body is following the view in layers this frame, rather than holding a heading.
 	var following := false
-	# The hang turn's swing about the hand still holding is the hand grip's
-	# (IK): none without it.
-	var swing := 0.0
+	# The hang turn: past the angle, the body swings open toward the view about
+	# the hand still holding.
+	var swing := ik.turn_hang(move, move_pose, p_view_yaw, p_seconds)
 	if not is_nan(facing):
 		# The move says where the body faces: into its wall, along it.
 		body_yaw += _clamp_abs(_wrap(facing + swing - body_yaw), TURN_SPEED * p_seconds)
@@ -555,6 +573,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	_chest_lag_carried = absf(_wrap(p_view_yaw - _chest_yaw))
 	var pitch_wanted: float = float(move_pose.head.pitch) if move_pose.head != null else p_view_pitch
 	_head_pitch += _clamp_abs(pitch_wanted - _head_pitch, head_step)
+	ik.read_move(move, move_pose, c.grounded, p_seconds)
 
 	var v := c.velocity
 	var speed := Vector2(v.x, v.z).length()
@@ -659,7 +678,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 			_active.append(next)
 	poses.update(clip, p_seconds)
 	if _playing != null:
-		_playing.speed_ratio = 1.0 if _once != "" else _stride_rate(clip,
+		_playing.speed_ratio = 1.0 if _once != "" else ik.play_rate(clip,
 			policy.play_rate(clip, _playing.seconds, _playing.looping, state, move_pose.duration), speed, c.grounded)
 
 	var step := p_seconds / BLEND_TIME if BLEND_TIME > 0.0 else 1.0
@@ -679,6 +698,8 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	else:
 		_swing_offset *= maxf(0.0, 1.0 - step)
 	root_position += _swing_offset
+	# Swung about the holding hand's grip, not the feet: that hand stays where it holds.
+	root_position = ik.swing_root(root_position, swing)
 	# Snapped on, eased off: eased on, the hips drift off the path for as long as
 	# the ramp lasts.
 	_lift_cancel = 1.0 if move_pose.duration > 0.0 else _lift_cancel * (1.0 - minf(step, 1.0))
@@ -697,10 +718,6 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 		if each.weight > 0.0 or each == _playing:
 			kept.append(each)
 	_active = kept
-
-## The stride warp's say in the play rate (IK): the clip's own without it.
-func _stride_rate(_clip: String, rate: float, _speed: float, _grounded: bool) -> float:
-	return rate
 
 ## The clips move on by `dt`, and their weighted pose is sampled into `pose`.
 ## The weights handed over add up to one: short of one, the pose would jump the
@@ -807,6 +824,7 @@ func _measure_lean(c: DfClip) -> Dictionary:
 ## of what the neck and head add.
 func _turn_head() -> void:
 	pose.to_world = skeleton.global_transform
+	ik.begin_pose()
 	_overlay_arms()
 	# The clip's own lean, before the head's turn reaches the hips.
 	var measured: Dictionary = _vault_lean.get(_playing, {}) if _playing != null else {}
@@ -864,6 +882,9 @@ func _turn_head() -> void:
 		global_position.y -= maxf(lift, 0.0) * _lift_cancel
 		pose.to_world = skeleton.global_transform
 
+	var ik_from := Time.get_ticks_usec()
+	ik.bend(character.moves.current_name, _move_pose)
+	ik_usec = Time.get_ticks_usec() - ik_from
 	for pass_fn in ik_pass:
 		pass_fn.call(self)
 
@@ -872,6 +893,7 @@ func _turn_head() -> void:
 	head_displacement = pose.world_position(skull) - feet - rest
 	pose.commit()
 	worn.follow(seconds, clip)
+	ik_usec += worn.ik_usec
 	posed.emit(self)
 
 ## Turns one bone about its own joint, in the WORLD's axes whatever its rest
