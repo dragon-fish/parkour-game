@@ -8,9 +8,8 @@ extends RefCounted
 # the debug tools' (DfDebugTools.register()) and the pause menu's action.
 #
 # Each control is bound to the live value it controls, never to a copy. Left
-# out, for want of the thing they switch in this port: the death ragdoll and
-# its first-person view (no ragdoll), the mec and swim mods, and the body
-# choice (the figure is never drawn without the worn body).
+# out, for want of the thing they switch in this port: the mec and swim mods,
+# and the body choice (the figure is never drawn without the worn body).
 
 ## dfgk body/hand-grip.ts HANDS.
 const HANDS := preload("res://scripts/player_df/ik/df_hands.gd")
@@ -46,6 +45,9 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 			view.damage_shake = on
 			if not on:
 				view.damage.reset(), "受击镜头晃动")
+	# Read once, when a death begins.
+	dials.add_switch("死亡布娃娃", func() -> bool: return player.ragdoll_death,
+		func(on: bool) -> void: player.ragdoll_death = on, "死亡布娃娃")
 	dials.add_choice("body shape", PackedStringArray(["cylinder", "box"]), func() -> String: return c.body.shape,
 		func(shape: String) -> void:
 			c.body.shape = shape

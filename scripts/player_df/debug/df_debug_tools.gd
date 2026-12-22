@@ -6,6 +6,8 @@ extends Node
 # (F3 collision, F4 paths, F6 body, F7 probes, F8 history, F9 doll), slow
 # motion, pause (P) and single steps (N). Noclip (T) stays the player's key.
 # The HUD is PKG's DebugHud (Tab), whose tier the panel's status choice sets.
+# With F3 on, a death ragdoll's capsules and joint limits are drawn as well
+# (DfRagdollDebug), as dfgk's scene debug draws the corpse.
 #
 # PAUSE STOPS THE LEVEL, not the tree: the level's root goes
 # PROCESS_MODE_DISABLED, as dfgk's loop stops ticking everything. DO NOT use
@@ -40,6 +42,7 @@ var state := {paths = false, body = false, probes = false, history = false}
 var time_scale := "1"
 
 var _draw: DfCharacterDebug
+var _ragdoll_draw: DfDebugDraw
 var _history: DfHistoryView
 var _triggers: TriggerDebug
 var _layer: CanvasLayer
@@ -61,6 +64,8 @@ func _ready() -> void:
 	_draw = DfCharacterDebug.new()
 	_draw.player = player
 	add_child(_draw)
+	_ragdoll_draw = DfDebugDraw.new()
+	add_child(_ragdoll_draw)
 	_layer = CanvasLayer.new()
 	_layer.layer = 5
 	add_child(_layer)
@@ -84,6 +89,8 @@ func _exit_tree() -> void:
 ## `dev` keeps a development build's overlays apart from a release build's.
 func register() -> void:
 	var dev := "dev." if OS.is_debug_build() else "prod."
+	dials.add_switch("布娃娃第一人称", func() -> bool: return player.view.ragdoll_eye,
+		func(on: bool) -> void: player.view.ragdoll_eye = on, dev + "ragdollEye")
 	for overlay: Array in OVERLAYS:
 		var key: String = overlay[1]
 		dials.add_switch(overlay[2], overlay_shown.bind(key), show_overlay.bind(key), dev + key)
@@ -198,6 +205,11 @@ func _process(_delta: float) -> void:
 		if level != null:
 			level.process_mode = Node.PROCESS_MODE_DISABLED
 	_draw.render(Engine.get_physics_interpolation_fraction(), state)
+	var doll: DfRagdoll = player.death_ragdoll.corpse if player.death_ragdoll != null else null
+	var collision := overlay_shown("collision")
+	if collision and doll != null:
+		DfRagdollDebug.draw_doll(_ragdoll_draw, doll)
+	_ragdoll_draw.flush(collision and doll != null)
 	if state.history:
 		_history.refresh()
 

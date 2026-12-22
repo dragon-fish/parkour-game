@@ -22,9 +22,13 @@ extends Node3D
 # nod, kick and bank is laid over the drawn view only: the roll turns the up
 # vector and nothing else, so it never changes where the view aims.
 #
-# The ragdoll's camera (its pelvis-follow orbit and its head view) is for the
-# ragdoll task: `ragdoll` is where it plugs in. Until then a death plays the
-# figure's death clips, as dfgk's sandbox does with its ragdoll switched off.
+# A DEATH WITH A RAGDOLL (`ragdoll`, the player's DfDeathRagdoll) keeps the
+# death camera's rules. Once the doll has the body the chase view follows its
+# pelvis (DfDeathRagdoll.follow(): the place eased, the direction the mouse's,
+# turned toward where it flies), and the eye view rides its head. The head view
+# is the ragdoll first-person switch (`ragdoll_eye`) or a fatal fall seen from
+# the eye; it starts on the first dying frame, on the clip's head, with the
+# head hidden and the look locked, never swinging out over the shoulder.
 
 ## [PKG CameraRig third person] The chase camera hangs off the same rig as the
 ## eye -- the steps eased out, the head's movement ridden -- pulled back over
@@ -56,8 +60,11 @@ var shake := DfLevelShake.new()
 var damage_shake := true
 ## The doll in the corner of the eye view (F9).
 var show_doll := false
-## The ragdoll the body became, once there is one: its camera takes over.
-var ragdoll: Object = null
+## The death ragdoll (DfDeathRagdoll) of this death, from the death to the
+## respawn; its camera takes over once its doll has the body.
+var ragdoll: DfDeathRagdoll = null
+## dfgk view.ragdollEye (F1 「布娃娃第一人称」): a ragdoll death is seen from its head.
+var ragdoll_eye := false
 ## Seen from outside on the last frame, and dying in the figure's clips.
 var outside := false
 var dying := false
@@ -150,9 +157,10 @@ func frame(alpha: float, seconds: float) -> void:
 	var rules: DfLevelRules = player.rules
 	var figure: DfFigure = player.figure
 	var dead := rules.dead
-	var physical: Object = ragdoll
-	var head_view := false
+	player.begin_death()
+	var physical: DfDeathRagdoll = ragdoll if ragdoll != null and ragdoll.corpse != null else null
 	var chase_on := chase
+	var head_view := ragdoll != null and (ragdoll_eye or (rules.last_cause == PlayerContract.CAUSE_FALL and not chase_on))
 	dying = dead and figure != null and physical == null
 	var free_orbit := dead and ((not head_view) if physical != null else (figure == null and chase_on))
 	if dead:
@@ -163,7 +171,7 @@ func frame(alpha: float, seconds: float) -> void:
 				nod.reset()
 			death.update(c, rules.last_cause, figure.body_yaw, chase_on, seconds, mouse, head_view)
 		elif free_orbit:
-			death.orbit(c, mouse, seconds)
+			death.orbit(c, mouse, seconds, physical.velocity if physical != null else null)
 	var blend: float
 	if physical != null:
 		blend = 0.0 if head_view else 1.0
@@ -206,7 +214,7 @@ func frame(alpha: float, seconds: float) -> void:
 		_ease_shoulder(seconds)
 	_frame = {alpha = alpha, seconds = seconds, yaw = yaw, shown = shown, shown_pitch = shown_pitch,
 		pitch_limit = pitch_limit, spin = spin, kick = kick, roll = nodded.y, blend = blend, eye = eye,
-		shake = shake.offset(seconds)}
+		shake = shake.offset(seconds), head_view = head_view}
 	if physical == null:
 		_aim(_orbit(eye), 0.0)
 	camera.fov = rig.fov
@@ -215,7 +223,10 @@ func frame(alpha: float, seconds: float) -> void:
 	_apply_body_layers(outside)
 	_death_grade(dead)
 
-	if figure != null and physical == null:
+	if physical != null:
+		_doll.show_at(false, Vector3.ZERO, 0.0)
+		global_transform = physical.follow(global_position, c.body.sweeper, _probe, shown, seconds, head_view)
+	elif figure != null:
 		var feet_at := c.render_feet(alpha)
 		# With the feet placed on the steps, the figure's height is eased over a
 		# step the way the eye's is, instead of moved the whole step in one tick.
@@ -232,13 +243,22 @@ func frame(alpha: float, seconds: float) -> void:
 		# The doll is for the eye view only; the chase view already shows the figure.
 		_doll.adopt(figure.worn.model)
 		_doll.show_at(not chase_on and show_doll and not dead, figure.pelvis, figure.body_yaw)
+		# dfgk Player.rendered(): the pose just drawn is what a death clip hands
+		# the doll over from.
+		if dying and ragdoll != null and seconds > 0.0:
+			ragdoll.sample(c, player.death_time)
 	else:
 		_doll.show_at(false, Vector3.ZERO, 0.0)
 
 ## The figure's bones are final: the eye rides its head, and the figure is
 ## moved back with an eye held off a wall.
 func _on_posed(figure: DfFigure) -> void:
-	if _frame.is_empty() or player.rules.dead and ragdoll != null:
+	if _frame.is_empty():
+		return
+	# A ragdoll's head view before the doll exists: the eye on the clip's head.
+	if _frame.head_view:
+		if ragdoll != null:
+			global_transform = ragdoll.follow_animated_head()
 		return
 	var c: DfCharacter = player.character
 	var seconds: float = _frame.seconds

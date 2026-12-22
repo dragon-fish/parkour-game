@@ -102,6 +102,14 @@ var _line_records := {}
 var _lines_reset_off: Callable = Callable()
 ## The F1 panel and the debug aids (DfDebugTools), once setup_for_level() made them.
 var debug_tools: DfDebugTools = null
+## dfgk session.ragdollDeath (F1 「死亡布娃娃」): a death leaves a ragdoll; off,
+## the body falls as its death clips play it, pushed by a killing blow.
+var ragdoll_death := true
+## dfgk session.physicalDeath: this life's death ragdoll, from the death to
+## the respawn. Its `corpse` exists once the doll has the body.
+var death_ragdoll: DfDeathRagdoll = null
+var _death_started := false
+var _ragdoll_model: DfRagdollModel = null
 
 ## The camera and the figure's frame (DfEye).
 var view: DfEye:
@@ -201,6 +209,7 @@ func use_input_source(source: DfInputSource) -> void:
 	_gate.source = source
 
 func respawn_reset() -> void:
+	clear_death()
 	rules.reset()
 	_death_announced = false
 	death_time = 0.0
@@ -216,9 +225,12 @@ func reset_fall_height(world_y: float) -> void:
 		character.fall.reset(world_y - standing_height() * 0.5)
 
 func stop_ragdoll() -> void:
-	pass
+	clear_death()
 
+## A doll's pelvis while one has the body.
 func body_world_position() -> Vector3:
+	if death_ragdoll != null and death_ragdoll.corpse != null:
+		return death_ragdoll.corpse.bodies[0].global_position
 	return global_position
 
 ## The viewing preference: the chase view, or the eye. Not saved: a level
@@ -302,6 +314,59 @@ func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> 
 		return false
 	rules.damage(amount, cause, impulse)
 	return rules.dead
+
+## dfgk Player.strike(): takes `amount` of `cause` with `forces` ([{part,
+## point, impulse}] on the parts of `pose`, a DfRagdollPose from pose()). A
+## killing blow throws the doll by them; with the death ragdoll off it pushes
+## the body by their sum. Survived, the view is kicked the way they push.
+func strike(amount: float, cause: int, forces: Array = [], pose_now: DfRagdollPose = null) -> void:
+	if rules == null or rules.dead:
+		return
+	var net := Vector3.ZERO
+	for force: Dictionary in forces:
+		net += force.impulse
+	rules.damage(amount, cause, net)
+	if rules.dead:
+		begin_death({pose = pose_now, forces = forces} if pose_now != null else null)
+
+## The worn body as it is posed now, as a ragdoll pose: what shots are aimed
+## at. Null while dead or with no figure.
+func pose() -> DfRagdollPose:
+	if rules.dead or figure == null or ragdoll_model() == null:
+		return null
+	return DfDeathRagdoll.player_pose(figure, ragdoll_model())
+
+## The worn body fitted for a ragdoll, made once per figure; null with none.
+func ragdoll_model() -> DfRagdollModel:
+	if _ragdoll_model == null and figure != null:
+		_ragdoll_model = DfRagdollModel.make(figure.worn, figure.worn.skeleton, "beriul", figure.worn.head_scale)
+		if _ragdoll_model != null:
+			_ragdoll_model.spring_groups = figure.worn.springs.groups
+	return _ragdoll_model
+
+## dfgk PlayerSession.beginDeath(): once the rules say the body is dead, the
+## death starts, once: a ragdoll when the death ragdoll is on and there is a
+## figure, else a push by `impact`'s forces. `impact` is {pose, forces} or null.
+func begin_death(impact: Variant = null) -> void:
+	if _death_started or rules == null or not rules.dead:
+		return
+	_death_started = true
+	if ragdoll_death and figure != null and ragdoll_model() != null:
+		death_ragdoll = DfDeathRagdoll.new(self)
+		_view.ragdoll = death_ragdoll
+		death_ragdoll.begin(character, rules.last_cause, impact)
+	elif impact != null:
+		DfDeathRagdoll.knockback(character, impact.pose, impact.forces)
+
+## dfgk PlayerSession.clearDeath(): the ragdoll goes and the body is the
+## figure's again. Before a respawn.
+func clear_death() -> void:
+	_death_started = false
+	if death_ragdoll != null:
+		death_ragdoll.dispose()
+		death_ragdoll = null
+	if _view != null:
+		_view.ragdoll = null
 
 func die_in_volume() -> void:
 	if _dying or rules == null:
@@ -392,6 +457,7 @@ func _mount_figure() -> void:
 	if figure != null or body_profile == null or character == null:
 		return
 	figure = DfFigure.mount(body_profile, character, self, FIRST_PERSON_BODY_LAYERS, THIRD_PERSON_BODY_LAYERS)
+	_ragdoll_model = null
 	if figure != null:
 		# The feet stand on what is drawn and the hands grip it (DfFigureGround).
 		_figure_ground = DfFigureGround.new(get_world_3d(), get_tree(), collision_mask, [get_rid()])
@@ -464,11 +530,17 @@ func _physics_process(delta: float) -> void:
 		return
 	_take_external_shift()
 	if rules.dead:
-		character.tick_passive(delta)
+		begin_death()
+		# dfgk: the body is the doll's once it has one, and the character waits.
+		if death_ragdoll != null and death_ragdoll.corpse != null:
+			death_ragdoll.step(delta)
+		else:
+			character.tick_passive(delta)
 		death_time += delta
 	else:
 		character.tick(delta)
 		rules.tick(delta)
+		begin_death()
 	view_rig.tick(delta)
 	_sync()
 

@@ -11,9 +11,9 @@ extends RefCounted
 # every other death, and any death in the chase view, swings out over the
 # shoulder in 0.12 s on a fifth-power curve and is then orbited by the mouse.
 #
-# The ragdoll's follow orbit (flight guidance from the corpse's velocity) is
-# orbit()'s `velocity`; the ragdoll's head view is update()'s `head_view`. The
-# df player has no ragdoll yet, so neither is used.
+# The ragdoll's follow orbit (flight guidance from the doll's velocity) is
+# orbit()'s `velocity`; the ragdoll's head view is update()'s `head_view`
+# (DfEye passes both).
 
 ## Metres ahead of the body a wall makes the death a "wall" one.
 const WALL_AHEAD := 1.5
