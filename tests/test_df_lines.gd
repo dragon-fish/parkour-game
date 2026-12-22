@@ -658,3 +658,21 @@ func test_a_slot_whose_mouth_is_wide_on_one_side_only_is_stepped_out_of_to_that_
 	_until(MoveNames.WALKING)
 	assert_lt(c.footing.z, -7.0)
 	assert_almost_eq(c.body.shape_half_width, w.config.body.half_width, 1e-4)
+
+func test_the_turn_key_looks_back_from_a_ladder_but_not_while_climbing() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 9, -4)]}])
+	w.place(Vector3(0, 0, -3.55))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.step(30)
+	w.input.press_turn()
+	w.step(30)
+	assert_almost_eq(DfCharacter.wrap_angle(c.yaw), 0.0, 1e-3)
+	w.input.set_move(0, 0)
+	w.step(5)
+	w.input.press_turn()
+	w.step(30)
+	assert_eq(c.moves.current_name, MoveNames.LADDER)
+	assert_lt(DfCharacter.wrap_angle(c.yaw), deg_to_rad(-150.0))

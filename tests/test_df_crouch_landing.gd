@@ -176,3 +176,16 @@ func test_an_uncontrolled_fall_holds_both_the_tick_look_and_the_pending_look() -
 	assert_eq([c.yaw, c.pitch], [yaw, pitch])
 	var held := c.clamp_look(yaw + 1, pitch - 1)
 	assert_eq([held[0], held[1]], [yaw, pitch])
+
+func test_the_turn_key_in_a_crouch_turns_round_without_standing_up() -> void:
+	_crouch_world()
+	w.step(10)
+	w.input.press_crouch()
+	w.step(5)
+	var from := w.character.yaw
+	w.input.press_turn()
+	for i in 40:
+		w.step(1)
+		assert_eq(_current(), MoveNames.CROUCH)
+		assert_almost_eq(_height(), w.config.body.crouch_height, 1e-3)
+	assert_almost_eq(absf(DfCharacter.wrap_angle(w.character.yaw - from)), PI, 1e-3)

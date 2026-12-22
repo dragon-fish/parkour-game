@@ -417,3 +417,21 @@ func test_a_crate_over_the_ceiling_is_not_caught_through_it() -> void:
 	w.ceiling(2.2)
 	w.step(2)
 	assert_null(DfLedgeQuery.query(w.character.probes, 1.2, 3.0, 1.0))
+
+func test_the_turn_key_looks_back_from_a_hang_and_the_hands_stay() -> void:
+	_world(2.4)
+	_jump_at_ledge()
+	assert_eq(_current(), MoveNames.GRAB)
+	var c := w.character
+	var at := c.footing
+	var reach := deg_to_rad((w.config.move(DfGrabMoveConfig) as DfGrabMoveConfig).hang_look_yaw_deg)
+	w.input.press_turn()
+	w.step(30)
+	assert_eq(_current(), MoveNames.GRAB)
+	assert_almost_eq(c.footing, at, Vector3.ONE * 1e-3)
+	# The wall is ahead at yaw 0; over the right shoulder.
+	assert_almost_eq(DfCharacter.wrap_angle(c.yaw), -reach, 1e-3)
+	w.input.press_jump()
+	w.step(1)
+	assert_ne(_current(), MoveNames.GRAB)
+	assert_gt(c.velocity.z, 0.0)

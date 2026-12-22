@@ -118,6 +118,9 @@ func body_lengths() -> PackedStringArray:
 ## the wall the view may turn while hanging, degrees. The owner's measured 170,
 ## not HangFree's 90.
 @export var hang_look_yaw_deg := 170.0
+## [ME:CONFIRMED decompile] TdMove_Grab / TdMove_Climb HandleMoveAction(Turn):
+## seconds the turn key takes to bring the view round behind.
+@export var look_behind_time := 0.2
 ## Dial: the view's floor while hanging, degrees. PKG keeps the view level until
 ## it is turned well off the wall; here it may look down from any angle. DO NOT
 ## bring the level floor back: not being able to glance at the drop while
@@ -149,6 +152,17 @@ func grip_limits(yaw_centre: float, moving: bool, pulling_up: bool) -> DfLookLim
 	var half: float = pull_up_look_yaw_deg / 2.0 if pulling_up else (pull_up_angle_deg if moving else hang_look_yaw_deg)
 	return DfLookLimits.yaw(yaw_centre, deg_to_rad(half)).with_pitch(
 		deg_to_rad(hang_pitch_min_deg), deg_to_rad(hang_pitch_max_deg))
+
+## ME HandleMoveAction(Turn): the turn key looks back over the shoulder, as far as
+## the hang lets the view go; the body stays where it is. Over the right one, or
+## the left when the view is already well round that way: from there the right
+## would be a sweep across the whole wall.
+func look_behind(character, wall_yaw: float) -> void:
+	if not character.consume_buffered_turn():
+		return
+	var off := DfCharacter.wrap_angle(character.yaw - wall_yaw)
+	var side := 1.0 if off > deg_to_rad(pull_up_angle_deg) else -1.0
+	character.sweep_look(side * deg_to_rad(hang_look_yaw_deg) - off, look_behind_time)
 
 ## Preserve the into-wall component: it can carry the body over the lip.
 func jump_velocity(forward: Vector3, view_pitch: float) -> Vector3:

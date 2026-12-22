@@ -38,8 +38,19 @@ func exit(_to: StringName) -> void:
 	# falls crouched rather than standing up into the roof.
 	character.posture.stand()
 
+## Turning round, the whole body comes with the view.
+func pose() -> DfMovePose:
+	var out := DfMovePose.of()
+	if character.sweeping_look:
+		out.facing = character.yaw
+	return out
+
 func tick(dt: float) -> StringName:
 	var c = character
+	# The half turn, made here. DO NOT hand it to Turn180: that one is made
+	# standing up, and in a duct its figure goes through the roof.
+	if c.input.turn_pressed and not c.sweeping_look and c.consume_buffered_turn():
+		c.sweep_look(DfTurn180Move.CLOCKWISE * PI, (c.config.move(DfTurn180MoveConfig) as DfTurn180MoveConfig).turn_time)
 	if not ground_step(dt).on_floor:
 		c.velocity.y = 0.0
 		return MoveNames.FALLING

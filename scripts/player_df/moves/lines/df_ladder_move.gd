@@ -241,6 +241,8 @@ func tick(dt: float) -> StringName:
 	if jump and can_enter(MoveNames.JUMP) and _turned() > deg_to_rad(_grip.jump_angle_deg):
 		return _release(_grip.jump_velocity(c.forward, c.pitch), false)
 	var speed: float = c.input.move.y * line_cfg.climb_speed if _climbing() else 0.0
+	if not _climbing():
+		_grip.look_behind(c, DfLinePath.yaw_of(-front))
 	var low := _bottom_offset
 	offset = clampf(offset + speed * dt, low, path.length)
 	var feet: Vector3 = path.at(offset).position + front * _stand

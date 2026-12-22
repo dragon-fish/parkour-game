@@ -244,6 +244,9 @@ func tick(dt: float) -> StringName:
 			c.consume_buffered_jump()
 		return &""
 	_advance_shimmy(dt)
+	# Travelling keeps the view on the wall.
+	if not _shimmy_wanted:
+		grab.look_behind(c, _wall_yaw())
 	return &""
 
 ## PKG _push_off(): leaves the ledge along the view, never flatter than
