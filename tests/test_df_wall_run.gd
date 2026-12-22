@@ -240,3 +240,21 @@ func test_no_approach_angle_between_the_climb_and_the_run_is_left_unanswered() -
 	for off: float in [20.0, 32.0, 36.0, 45.0, 55.0, 58.0, 65.0]:
 		var seen := _slanted(off, 5.0)
 		assert_has(seen, MoveNames.WALL_CLIMB if off < 33.0 else MoveNames.WALL_RUN, "%.0f degrees off head-on" % off)
+
+func test_a_wall_hung_clear_of_the_floor_is_run_along_to_its_end() -> void:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder")
+	# Its lower edge 0.6 m up: over the feet, under the height a run attaches at.
+	w.box(Vector3(FACE + 0.5, 1.7, -13), Vector3(1, 2.2, 30))
+	w.input.set_move(0, 1)
+	var seen: Array = []
+	_jump_after(90, seen)
+	assert_eq(seen.count(MoveNames.WALL_RUN), 1)
+	var ticks := 0
+	_world(0)
+	w.box(Vector3(FACE + 0.5, 1.7, -13), Vector3(1, 2.2, 30))
+	_onto_the_wall()
+	while w.character.moves.current_name == MoveNames.WALL_RUN:
+		w.step(1)
+		ticks += 1
+	assert_gt(ticks, 20)

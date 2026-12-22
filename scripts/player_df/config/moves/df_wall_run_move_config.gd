@@ -33,7 +33,8 @@ func body_lengths() -> PackedStringArray:
 @export var side_ray_height := 1.1
 ## PKG WALL_CONTACT_FOOT_MARGIN: the tracking ray's height above the feet,
 ## metres. DO NOT raise it to the chest: the run would end with a body-length
-## of wall still under the feet.
+## of wall still under the feet. Where the feet have no wall, side_ray_height is
+## asked as well.
 @export var foot_contact_height := 0.15
 
 # --- the run ---

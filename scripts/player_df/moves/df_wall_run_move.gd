@@ -129,6 +129,11 @@ func tick(dt: float) -> StringName:
 	# Tracked by the normal it already has, not by the body's sides: the run
 	# follows the wall (curves included) wherever the player looks.
 	var wall := DfWallSideQuery.tracked(c.probes, -_normal, run.foot_contact_height, run.check_distance)
+	# A panel hung clear of the floor has nothing at the feet: the height the run
+	# attached at holds it too. DO NOT hold a run to the feet alone: such a wall is
+	# attached to and let go the next tick, and the lockout then refuses it.
+	if wall == null:
+		wall = DfWallSideQuery.tracked(c.probes, -_normal, run.side_ray_height, run.check_distance)
 	if wall == null:
 		return MoveNames.FALLING
 	_normal = wall.normal.normalized()
