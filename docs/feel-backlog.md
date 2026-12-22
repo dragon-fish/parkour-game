@@ -2832,3 +2832,9 @@ GrabMove 的贝塞尔曲线负责，只有姿势被换掉了。
 轨迹和节奏已经满意，不要动；要改的只是手的目标点：起手和落手时按 `Ladder` 的握法贴到管子上，
 空中放开。入口在 `scripts/player_df/anim/df_figure.gd` 的 `HANDS_ON_LEDGE` 和
 `DfGrabTransferMove.pose()`（到管子时没有给出 `ladder` 信息）。
+
+## DF：挂单杠时手肘和手腕像断了一样（**未修复，低优先级**）
+
+慢放可见手肘、手腕折向不自然的方向，正常速度和第一人称下不明显。手臂由 `DfLinePose.pose_line()` 的
+`Swing` 分支按两骨 IK 弯到杠上，手掌方向取“脚指向杠”，没有约束肘部朝向，也没有限制手腕角度。
+和钢管横跳的手部 IK 一起处理。

@@ -44,6 +44,8 @@ var time_scale := "1"
 var _draw: DfCharacterDebug
 var _ragdoll_draw: DfDebugDraw
 var _history: DfHistoryView
+var replay := DfReplayLog.new()
+var _notice: Label
 var _triggers: TriggerDebug
 var _layer: CanvasLayer
 var _level: Node = null
@@ -73,6 +75,15 @@ func _ready() -> void:
 	_history.player = player
 	_history.visible = false
 	_layer.add_child(_history)
+	_notice = Label.new()
+	_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_notice.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_notice.offset_top = 40.0
+	_notice.add_theme_constant_override("outline_size", 6)
+	_notice.add_theme_color_override("font_outline_color", Color.BLACK)
+	_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_notice.modulate.a = 0.0
+	_layer.add_child(_notice)
 	_triggers = TriggerDebug.new()
 	_triggers.name = "TriggerDebug"
 	add_child(_triggers)
@@ -102,6 +113,7 @@ func register() -> void:
 	dials.add_choice("F2  状态 (Tab)", PackedStringArray(MODES), hud_mode, set_hud_mode, dev + "mode")
 	dials.add_choice("time scale", PackedStringArray(TIME_SCALES), func() -> String: return time_scale, _set_time_scale)
 	dials.add_action("step one frame (N)", step_once)
+	dials.add_action("F5  保存最近 10 秒", save_replay)
 
 # --- overlays ------------------------------------------------------------------
 
@@ -152,6 +164,18 @@ func _hud() -> DebugHud:
 			return node
 	return null
 
+## The last ten seconds of play to a file, whose path goes to the clipboard.
+func save_replay() -> void:
+	var path := replay.save(_level_root().scene_file_path)
+	if path != "":
+		path = ProjectSettings.globalize_path(path)
+		DisplayServer.clipboard_set(path)
+	_notice.text = "已保存最近 10 秒，路径已复制\n%s" % path if path != "" else "保存失败：没有可保存的记录，或无法写入文件"
+	_notice.modulate.a = 1.0
+	var fade := _notice.create_tween()
+	fade.tween_interval(3.0)
+	fade.tween_property(_notice, "modulate:a", 0.0, 0.5)
+
 # --- the clock -----------------------------------------------------------------
 
 func set_paused(on: bool) -> void:
@@ -189,8 +213,11 @@ func _physics_process(_delta: float) -> void:
 			level.process_mode = Node.PROCESS_MODE_INHERIT if _step_pending else Node.PROCESS_MODE_DISABLED
 		_step_pending = false
 		return
-	if player.character == null or player.rules.dead:
+	if player.character == null:
 		return
+	if player.rules.dead:
+		return
+	replay.record(player.character, player.figure)
 	if state.paths:
 		_draw.trail.append(player.character.footing)
 		if _draw.trail.size() > TRAIL:
@@ -238,6 +265,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			set_paused(not _paused)
 		KEY_N:
 			step_once()
+		KEY_F5:
+			save_replay()
 		_:
 			var found := false
 			for overlay: Array in OVERLAYS:
