@@ -138,6 +138,18 @@ func nearest(point: Vector3) -> float:
 			offset = s.offset + along
 	return offset
 
+## Metres a ladder's front stands out from its line. As ME's stand on theirs, a
+## pipe centred on it and a ladder's uprights just out from it, and as much
+## further as the line says.
+var depth: float:
+	get:
+		return (0.08 if pipe else 0.03) + float(line.get("modelOut", 0.0))
+
+## A ladder that is one pipe up a wall.
+var pipe: bool:
+	get:
+		return bool(line.get("pipe", false))
+
 var spacing: float:
 	get:
 		return float(line.get("spacing", 0.3))

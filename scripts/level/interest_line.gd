@@ -68,6 +68,9 @@ const KIND_REACH := {
 ## (LadderVolume), the top one 96 uu under the top. A LEDGE_WALK: TdLedgeWalkVolume's
 ## LedgeWalkType (a narrow space, walked with a 10 uu radius, no jump off).
 @export var pipe: bool = false
+## Not the original's: metres a LADDER's model stands further out from its line than
+## most do, toward front(). The hands of a drawn figure go to it; no move reads it.
+@export var model_out: float = 0.0
 @export var can_exit_at_top: bool = true
 @export var narrow_space: bool = false
 ## Lets a level forbid THIS line by name -- see Status.Effect.BLOCK_INTEREST_LINE.

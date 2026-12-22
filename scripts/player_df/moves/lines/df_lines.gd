@@ -60,7 +60,7 @@ func refresh() -> void:
 				"ladder":
 					move = DfLadderMove.new(_character, group)
 				"swing":
-					move = DfSwingMove.new(_character, group, _paths)
+					move = DfSwingMove.new(_character, group)
 				"zipline":
 					move = DfZiplineMove.new(_character, group)
 				_:

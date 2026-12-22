@@ -73,6 +73,8 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 	var record := {kind = kind, points = points}
 	if kind == "ladder":
 		record["front"] = line.front()
+		record["pipe"] = line.pipe
+		record["modelOut"] = line.model_out
 	elif kind == "ledge":
 		record["front"] = -line.front()
 		if line.narrow_space:

@@ -14,6 +14,11 @@ extends DfAlongLineMove
 ## ME IntoClimb.CanDoMove: the facing may point this far off the ladder (cosine)
 ## and still catch it.
 const SIDE_ON := 0.1
+## The same for a body not leaving the wall the ladder is on, faster than
+## LEAVING m/s. Not ME's: a wall run lets the view out from the wall, and past
+## SIDE_ON the pipe goes by within a hand's breadth.
+const SIDE_ON_ALONG := 0.77
+const LEAVING := 0.5
 
 var _exit_start: Variant = null
 var _exit_time := 0.0
@@ -47,14 +52,22 @@ func _contact() -> Vector3:
 
 func _accepts(p_path: DfLinePath, point: Vector3, _tangent: Vector3, _offset: float) -> bool:
 	var c = character
-	# Off the ground a ladder is caught passing it side on, as ME's IntoClimb
-	# does. DO NOT ask for a facing into the wall there: a wall run holds the view
-	# between along the wall and away from it, and could never catch a pipe.
-	var facing_limit := -0.35 if c.grounded else SIDE_ON
+	if c.grounded:
+		return c.input.move.y > 0.0 and c.forward.dot(p_path.front) < -0.35 \
+			and (c.footing - point).dot(p_path.front) > 0.0
 	# In the air it takes no push either, only no pull away.
-	var asked: bool = c.input.move.y > 0.0 if c.grounded else c.input.move.y >= 0.0
-	return asked and c.forward.dot(p_path.front) < facing_limit \
-		and (c.footing - point).dot(p_path.front) > 0.0
+	return c.input.move.y >= 0.0 and _passes(p_path, point)
+
+## Whether a body in the air goes by the front of `p_path` at `point`, side on or
+## facing it, as ME's IntoClimb takes it. DO NOT ask for a facing into the wall:
+## a wall run holds the view between along the wall and away from it. DO NOT ask
+## for the body to be out past the line either: a pipe's stands off its wall by
+## more than a body flat on that wall does.
+func _passes(p_path: DfLinePath, point: Vector3) -> bool:
+	var c = character
+	var limit := SIDE_ON_ALONG if c.velocity.dot(p_path.front) < LEAVING else SIDE_ON
+	return c.forward.dot(p_path.front) < limit \
+		and (c.footing - point).dot(p_path.front) > -c.body.shape_half_width
 
 ## Not dfgk's: also out of the moves that throw the body at a wall. A spring
 ## board holds the body until its apex, a wall climb until its top.
@@ -77,8 +90,7 @@ func covers(edge: Vector3) -> bool:
 			continue
 		var on_line := candidate.at(candidate.nearest(edge)).position
 		if on_line.distance_squared_to(edge) <= candidate.reach ** 2 \
-				and character.forward.dot(candidate.front) < SIDE_ON \
-				and (character.footing - on_line).dot(candidate.front) > 0.0:
+				and _passes(candidate, on_line):
 			return true
 	return false
 
@@ -179,6 +191,13 @@ func _attach() -> void:
 	var floor_hit: DfShapeSweeper.Hit = body.sweeper.raycast(bottom + Vector3(0.0, 0.1, 0.0), bottom - Vector3(0.0, height, 0.0))
 	_bottom_offset = clampf(height + floor_hit.point.y - bottom.y, 0.0, height) if floor_hit.hit else 0.0
 
+## Puts into `out` what a figure's hands and feet need to hold `p_path`.
+func show_hold(out: DfMovePose, p_path: DfLinePath, p_offset: float) -> void:
+	out.anchor = p_path.at(p_offset).position
+	out.bar = DfLinePath.right_of(-p_path.front)
+	out.ladder = {bottom = p_path.at(0.0).position.y, top = p_path.at(p_path.length).position.y, spacing = p_path.spacing,
+		pipe = p_path.pipe, depth = p_path.depth}
+
 func pose() -> DfMovePose:
 	var front := path.front
 	var v: float = character.velocity.y
@@ -188,9 +207,7 @@ func pose() -> DfMovePose:
 		lip.y = _deck.y
 	var out := DfMovePose.of(variant, 0, _exit_whole if _exit_start != null else 0.0)
 	out.facing = DfLinePath.yaw_of(-front)
-	out.anchor = path.at(offset).position
-	out.bar = DfLinePath.right_of(-front)
-	out.ladder = {bottom = path.at(0.0).position.y, top = path.at(path.length).position.y, spacing = path.spacing}
+	show_hold(out, path, offset)
 	if _exit_start != null:
 		out.ledge = {lip = lip, face_normal = front}
 	return out
@@ -204,13 +221,14 @@ func tick(dt: float) -> StringName:
 		# the way was asked before it began, and the rails stand beside it.
 		_exit_time += dt
 		var t := clampf(_exit_time / _exit_whole, 0.0, 1.0)
+		t = t * t * (3.0 - 2.0 * t)
 		var from: Vector3 = _exit_start
 		var over := Vector3(from.x, maxf(from.y, _deck.y), from.z)
 		var feet := from.lerp(over, t).lerp(over.lerp(_deck, t), t)
 		c.velocity = (feet - c.footing) / dt
 		c.place_footing(feet)
 		c.fall.reset(c.body.feet.y)
-		if t < 1.0:
+		if _exit_time < _exit_whole:
 			return &""
 		c.velocity = c.wish_direction() * _grip.mantle_exit_speed
 		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
@@ -237,5 +255,5 @@ func tick(dt: float) -> StringName:
 			_deck = deck
 			_exit_start = feet
 			_exit_time = 0.0
-			_exit_whole = clampf(line_cfg.deck_time * (_deck.y - feet.y) / line_cfg.ladder_hands, line_cfg.deck_time_min, line_cfg.deck_time)
+			_exit_whole = line_cfg.deck_time
 	return &""
