@@ -5,6 +5,7 @@
 [ext_resource type="Script" path="res://scripts/ui/toast.gd" id="3_toast"]
 [ext_resource type="Script" path="res://scripts/ui/subtitle.gd" id="4_sub"]
 [ext_resource type="Script" path="res://scripts/player_df/view/df_eye.gd" id="5_eye"]
+[ext_resource type="Script" path="res://scripts/player_df/view/df_crosshair.gd" id="6_cross"]
 
 [sub_resource type="CylinderShape3D" id="CylinderShape3D_body"]
 height = 1.8
@@ -30,3 +31,7 @@ script = ExtResource("4_sub")
 
 [node name="Toast" type="CanvasLayer" parent="."]
 script = ExtResource("3_toast")
+
+[node name="Crosshair" type="CanvasLayer" parent="." node_paths=PackedStringArray("player")]
+script = ExtResource("6_cross")
+player = NodePath("..")

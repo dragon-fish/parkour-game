@@ -18,7 +18,9 @@ extends Arena
 # return panel respawns at the hub with the group still shown.
 #
 # Buttons are pressed by aiming at one within its reach and pressing E, as in
-# dfgk. The number row 1-7 picks the travel entries in panel order without
+# dfgk. The one aimed at is looked up every frame: its face lights and the df
+# player's crosshair (DfCrosshair, through its group) opens into a ring with
+# the key under it. E presses only that button. The number row 1-7 picks the travel entries in panel order without
 # walking to the panels.
 #
 # The "ragdoll" group runs while it is shown: its lab's drop (DfRagdollLab,
@@ -38,15 +40,23 @@ const CUE_EMISSION := 0.25
 
 const INTERACT_KEY := KEY_E
 
+## dfgk InteractionButton.highlight: the face's emissive while aimed at.
+const BUTTON_HIGHLIGHT := Color(0.0, 0.24, 0.27)
+
 ## A travel panel's light for a group not shown, as a fraction of its accent.
 const TRAVEL_LIGHT_OFF := 0.08
 
 var _courses: Node3D
 var ragdoll_lab: DfRagdollLab = null
 var impact_lab: DfImpactLab = null
+var _focused: Node3D = null
+## Face material -> its lit copy. Faces share one material, so lighting one
+## button swaps its own override rather than editing the shared one.
+var _lit_faces := {}
 
 func _ready() -> void:
 	_courses = get_node_or_null("Courses")
+	add_to_group(DfCrosshair.GROUP)
 	select_courses(initial_courses)
 	super._ready()
 	# The player is set up only now: a lab shown from the start opens here.
@@ -106,8 +116,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var key := (event as InputEventKey).physical_keycode
 		if key == INTERACT_KEY:
-			var button := _aimed_button()
-			if button != null:
+			var button := _target()
+			if button != null and button == _focused:
+				_focus(null)
 				_activate(button.get_meta(DfLevelData.META_BUTTON))
 			return
 		if key >= KEY_1 and key <= KEY_9:
@@ -204,6 +215,46 @@ func _aimed_button() -> Node3D:
 func _process(delta: float) -> void:
 	super._process(delta)
 	_update_cues()
+	_focus(_target())
+
+## For DfCrosshair: the button aimed at this frame, or null.
+func focused_button() -> Node3D:
+	return _focused
+
+func interact_label() -> String:
+	return OS.get_keycode_string(INTERACT_KEY)
+
+## dfgk interaction target(): nothing while the player is dead or has no
+## control, otherwise the aimed button.
+func _target() -> Node3D:
+	if player == null or player.is_input_locked() or player.current_hp() <= 0.0:
+		return null
+	return _aimed_button()
+
+func _focus(button: Node3D) -> void:
+	if button == _focused:
+		return
+	if is_instance_valid(_focused):
+		_highlight(_focused, false)
+	_focused = button
+	if _focused != null:
+		_highlight(_focused, true)
+
+func _highlight(button: Node3D, on: bool) -> void:
+	var face := button.get_node_or_null("Face") as MeshInstance3D
+	if face == null:
+		return
+	if on:
+		var base := face.material_override as StandardMaterial3D
+		if not _lit_faces.has(base):
+			var lit := base.duplicate() as StandardMaterial3D
+			lit.albedo_color = base.albedo_color + BUTTON_HIGHLIGHT
+			_lit_faces[base] = lit
+		face.set_meta(&"df_unlit_face", base)
+		face.material_override = _lit_faces[base]
+	elif face.has_meta(&"df_unlit_face"):
+		face.material_override = face.get_meta(&"df_unlit_face")
+		face.remove_meta(&"df_unlit_face")
 
 ## dfgk RouteCues.update: distance from the feet to the closest point of the
 ## marked segment. One material per mark, so each is computed once.
