@@ -201,7 +201,7 @@ where noted.
 | zipline_two_segments | 337 | Zipline over a bend to its end, Walking | 0.00011 | 0.00080 | 0 / 0 |
 | zipline_drop | 298 | Zipline, a crouch drop, Walking | 0.00278 | 0.16674 | 0 / 0 |
 
-Every line move agrees to under a millimetre. The three past a limit:
+Every line move agrees to under a millimetre. Past a limit:
 
 - `ledge_walk_through` and `ledge_narrow_slot`: the first tick of Walking
   after a ledge's end. The ledge hands over with the velocity of its last
@@ -211,6 +211,11 @@ Every line move agrees to under a millimetre. The three past a limit:
   zero (DfMove.ground_step's sprint test is `velocity . wish > 0`), so the
   two set off at different rates; the through scenario then walks off the
   deck end a tick apart. Which way the residue falls is rounding in dfgk itself.
+- `swing_gap_release`, `swing_pump_release`, `swing_turn_180`, `triple_bars`
+  and `bar_to_ladder`: on purpose, from the release on. The bar is left at one
+  speed and angle here, and at the arc's own in dfgk.
+- `ladder_top_out`: on purpose. The deck is looked for, and climbing onto it
+  takes a fixed second.
 - `zipline_drop`: the stopped-against-a-wall creep described above, after
   the landing.
 - A catch at exactly the edge of a line's reach can fall on adjacent ticks

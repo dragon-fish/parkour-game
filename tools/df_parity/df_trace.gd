@@ -79,12 +79,6 @@ func _trace(scenario: Dictionary) -> Array:
 	(config.move(DfSpeedVaultMoveConfig) as DfSpeedVaultMoveConfig).rising_still = INF
 	(config.move(DfIntoGrabMoveConfig) as DfIntoGrabMoveConfig).bar_ahead_time = 0.0
 	var line_config := config.move(DfLineMoveConfig) as DfLineMoveConfig
-	line_config.swing_launch_min = 0.0
-	line_config.swing_launch_max = 90.0
-	line_config.swing_aim_range = 6.0
-	line_config.swing_grab_margin = 0.4
-	line_config.swing_grab_push = 0.5
-	line_config.swing_jump_wait = 0.0
 	if scenario.has("shape"):
 		config.body.shape = scenario.shape
 	var input := DfScriptedInputSource.new()

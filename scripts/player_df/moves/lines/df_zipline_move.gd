@@ -35,7 +35,7 @@ func pose() -> DfMovePose:
 	var out := DfMovePose.of()
 	out.facing = DfLinePath.yaw_of(sample.tangent)
 	out.anchor = sample.position
-	out.bar = DfLinePath.right_of(sample.tangent)
+	out.bar = sample.tangent
 	return out
 
 func tick(dt: float) -> StringName:

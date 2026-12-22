@@ -28,7 +28,15 @@ const H := preload("res://scripts/player_df/ik/df_hands.gd")
 ## The hang's hand-over-hand clips, whose cycle the hands' steps keep to (TRAIL_UNTIL).
 const SHIMMY_CLIPS: Array[String] = ["Climb_Left", "Climb_Right"]
 
+## The share of its length an arm is straightened to hanging from a bar.
+const HANG_STRAIGHT := 0.94
+## Degrees each finger joint closes about what the hand holds, and seconds to do it.
+const GRIP_CURL := 55.0
+const GRIP_TIME := 0.1
+
 var figure: DfFigure
+## The body hangs from a bar or a cable by its hands.
+var hanging := false
 var pose: DfPoseBuffer
 ## The legs, and the arms bent by the same two-bone IK.
 var rig: DfLegRig
@@ -68,6 +76,9 @@ var _ladder_gait := DfLinePose.LadderGait.new()
 var _spine := PackedInt32Array()
 ## Per hand, the index and little finger roots: across the palm.
 var _palm_edges: Array = []
+## Per hand, its fingers but the thumb: bones from the knuckle out.
+var _fingers: Array = [[], []]
+var _curl := 0.0
 ## Where the ankle rests over the floor, at the body's size.
 var _ankle_rest := 0.0
 ## The hips sunk so a leg reaches its target, eased.
@@ -102,6 +113,9 @@ func _init(p_figure: DfFigure) -> void:
 		legs.append(DfLegRig.Limb.new(b.call(s + "UpperLeg"), b.call(s + "LowerLeg"), b.call(s + "Foot"), b.call(s + "Toes")))
 		arms.append(DfLegRig.Limb.new(b.call(s + "UpperArm"), b.call(s + "LowerArm"), b.call(s + "Hand"), b.call(s + "MiddleProximal")))
 		_palm_edges.append([b.call(s + "IndexProximal"), b.call(s + "LittleProximal")])
+		for finger in ["Index", "Middle", "Ring", "Little"]:
+			_fingers[_palm_edges.size() - 1].append(PackedInt32Array([b.call(s + finger + "Proximal"),
+				b.call(s + finger + "Intermediate"), b.call(s + finger + "Distal")]))
 	var in_root := figure._skeleton_in_root
 	var hips := figure.bone("Hips")
 	rig = DfLegRig.new(pose, hips, legs, figure.scale_factor, in_root)
@@ -158,7 +172,8 @@ func turn_hang(move: StringName, move_pose: DfMovePose, view_yaw: float, seconds
 func read_move(move: StringName, move_pose: DfMovePose, grounded: bool, seconds: float) -> void:
 	# Step one of the hands: hanging and shimmying. The pull-up and the corner
 	# swing keep the clip's.
-	_ledge = move_pose.ledge if move == &"Grab" and move_pose.variant == "hang" else null
+	_ledge = move_pose.ledge if (move == &"Grab" and move_pose.variant == "hang") or move == &"GrabTransfer" else null
+	hanging = (move == &"Swing" or move == &"Zipline") and move_pose.anchor != null
 	var cornering := move == &"Grab" and move_pose.variant == "corner" and move_pose.ledge != null and move_pose.turn_ledge != null
 	_corner_time = _corner_time + seconds if cornering else 0.0
 	_corner = {ledge = move_pose.ledge, next = move_pose.turn_ledge,
@@ -223,9 +238,17 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 	if move == &"Zipline" and anchor != null:
 		anchor = (anchor as Vector3) + figure.feet - figure.character.footing
 	var contact := String(move) if (anchor != null or not is_nan(move_pose.lean)) and move_pose.variant != "exit" else ""
+	if move == &"GrabTransfer":
+		contact = "Ladder" if move_pose.ladder != null else ""
 	var gait: Variant = _ladder_gait.update(move_pose, figure.feet.y, figure.body_height / 1.8, figure.seconds)
 	if contact != "":
-		DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
+		var grips := DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
+		_curl = minf(1.0, _curl + figure.seconds / GRIP_TIME)
+		for side in 2:
+			if grips[side] != null:
+				_hold_with(side, grips[side].fingers, grips[side].palm, deg_to_rad(grips[side].get("curl", GRIP_CURL)) * _curl)
+	else:
+		_curl = 0.0
 	arm_rig.blend_contact(contact, figure.seconds)
 	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds)
 
@@ -365,11 +388,16 @@ func _find_prop() -> void:
 		at.y = (float(hit.y) if hit != null else floor_y) + H.PLANT_ABOVE * f.scale_factor
 		_prop_targets[side] = at
 
-## A palm laid flat, facing down, its fingers along `ahead`, by `weight`. Sets
+## A hand closed on something: its fingers along `ahead`, its palm to `palm`.
+func _hold_with(side: int, ahead: Vector3, palm: Vector3, closed: float) -> void:
+	_flatten_palm(side, ahead, 1.0, (palm - ahead * palm.dot(ahead)).normalized())
+	arm_rig.curl(side, _fingers[side], ahead.cross(palm).normalized(), closed)
+
+## A palm laid flat, facing `facing`, its fingers along `ahead`, by `weight`. Sets
 ## the whole hand, not only the fingers' line: left to the clip the palm rolls on
 ## its side and the knuckles go into the surface. DO NOT only level the
 ## wrist-to-knuckle line.
-func _flatten_palm(side: int, ahead: Vector3, weight: float) -> void:
+func _flatten_palm(side: int, ahead: Vector3, weight: float, facing := Vector3.DOWN) -> void:
 	var arm := arm_rig.legs[side]
 	var wrist := pose.world_position(arm.foot)
 	var fingers := (pose.world_position(arm.ball) - wrist).normalized()
@@ -381,7 +409,7 @@ func _flatten_palm(side: int, ahead: Vector3, weight: float) -> void:
 	var point := DfLegRig._arc(fingers, ahead)
 	var rolled := point * palm
 	rolled = (rolled - ahead * rolled.dot(ahead)).normalized()
-	var roll := DfLegRig._arc(rolled, Vector3.DOWN)
+	var roll := DfLegRig._arc(rolled, facing)
 	arm_rig.turn_foot(side, Quaternion.IDENTITY.slerp(roll * point, weight))
 
 ## Lying on the back: the palms on the floor beside the hips, a little ahead of

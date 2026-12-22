@@ -18,6 +18,8 @@ const COLUMN_FLOOR_MARGIN := 0.1
 ## PKG INSET_LADDER: fractions of the anchor margin tried, in order, when the
 ## first finds no top (a railing on it).
 const INSET_LADDER := [1.0, 0.5, 0.25, 0.1]
+## How far over a top open_over() looks along it, metres.
+const OVER_TOP := 0.06
 
 ## A lip the hands can reach. Passed from IntoGrab to Grab.
 class Ledge:
@@ -141,12 +143,14 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 	if rig.buried(origin):
 		return null
 	var top := rig.ray(origin, Vector3(origin.x, feet_y - DfProbeRig.SURFACE_UNDERSHOOT, origin.z))
+	var inset := Vector3.ZERO
 	if thin and (top == null or top.point.y < face_point.y - DfProbeRig.MIN_HEIGHT_EPSILON):
 		for fraction: float in INSET_LADDER:
 			var back := way * (ANCHOR_MARGIN * (1.0 - fraction))
 			top = rig.ray(origin - back, Vector3(origin.x, feet_y - DfProbeRig.SURFACE_UNDERSHOOT, origin.z) - back)
 			if top != null and top.point.y >= face_point.y - DfProbeRig.MIN_HEIGHT_EPSILON:
 				top.point += back
+				inset = back
 				break
 	if top == null or not rig.is_walkable(top.normal):
 		return null
@@ -159,6 +163,8 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 	var height := edge.y - feet_y
 	if height <= DfProbeRig.MIN_HEIGHT_EPSILON or height < min_height or height > max_height:
 		return null
+	if not open_over(rig, edge - inset, face.normal):
+		return null
 	var out := Ledge.new()
 	out.edge = edge
 	out.normal = top.normal
@@ -166,6 +172,18 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 	out.face_normal = face.normal
 	out.face_distance = face_distance
 	return out
+
+## Not dfgk's: whether nothing stands between the air before a face (`outward`
+## its normal) and the point `edge` on its top. A wall in a level is one skin,
+## met from its front only: over a trim narrower than ANCHOR_MARGIN the ray for
+## the top comes down behind the wall, and the room asked for there is the inside
+## of it. DO NOT leave this to the room on top: that too is blind from behind.
+static func open_over(rig: DfProbeRig, edge: Vector3, outward: Vector3) -> bool:
+	var flat := Vector3(outward.x, 0.0, outward.z)
+	if flat.length_squared() < 1e-4:
+		return true
+	var over := edge + Vector3.UP * OVER_TOP
+	return rig.ray(over + flat.normalized() * (ANCHOR_MARGIN + DfProbeRig.CEILING_PROBE_INSET), over) == null
 
 ## PKG ledge_beside(): whether the same ledge top is still there at
 ## `edge + step`, within `tolerance` of the edge's own height; the point there,
@@ -188,7 +206,7 @@ static func ledge_beside(rig: DfProbeRig, edge: Vector3, step: Vector3, outward:
 		# 0.3 and 0.15); here a buried origin is that refusal.
 		if not rig.buried(from):
 			var hit := rig.ray(from, Vector3(at.x, at.y - tolerance, at.z))
-			if hit != null and absf(hit.point.y - edge.y) <= tolerance:
+			if hit != null and absf(hit.point.y - edge.y) <= tolerance and open_over(rig, hit.point, flat):
 				return hit.point
 		if not has_face:
 			break

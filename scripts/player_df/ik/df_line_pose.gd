@@ -5,6 +5,18 @@ extends RefCounted
 # beam's centre line, a swing bar, a zipline handle, the wall behind a ledge
 # walk. A worn body copies these contacts from the figure's IK, not its clip.
 
+## Metres from a ladder's middle to each upright, and half an upright's
+## thickness. The hands go up the uprights, not the rungs: those are wherever the
+## model has them, and a hand sent to one it does not have holds air. ME's ladders
+## are all this one, and its pipes all this thick.
+const RAIL := 0.22
+const RAIL_HALF := 0.02
+const PIPE_HALF := 0.075
+## How far round a pipe's near side from its flank a palm lies, radians, and
+## degrees each finger joint is bent on it.
+const PIPE_ROUND := 0.6
+const PIPE_CURL := 30.0
+
 ## Amplifies small corrections without changing the physics or the camera's bank.
 static func balance_tilt(lean: float) -> float:
 	return 0.32 * tanh(lean * 6.0)
@@ -86,11 +98,14 @@ static func _rung(origin: Vector3, grid: Dictionary, side: int, forward: Vector3
 
 ## Ladders, the beam, a ledge walk and two-handed rides: the contacts for
 ## `move` from its pose. `feet` is where the body is drawn, `gait` the ladder's
-## (LadderGait.update).
+## (LadderGait.update). Returns per hand {fingers, palm}, the ways a hand closed
+## on what it holds points and faces, with `curl` where it does not make a fist,
+## or null for one that only touches.
 static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: Vector3, anchor: Variant,
-		arms: DfLegRig, legs: DfLegRig, gait: Variant) -> void:
+		arms: DfLegRig, legs: DfLegRig, gait: Variant) -> Array:
+	var grips: Array = [null, null]
 	if is_nan(pose.facing):
-		return
+		return grips
 	var forward := Vector3(-sin(pose.facing), 0.0, -cos(pose.facing))
 	var right := Vector3(-forward.z, 0.0, forward.x)
 	var scale := body_height / 1.8
@@ -119,36 +134,64 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 			target.y -= 0.05 * scale
 		elif move == "Ladder" and anchor != null and pose.ladder != null and gait != null:
 			var foot := _rung(feet, pose.ladder, 1 - side, forward, gait.height, gait.stride, gait.foot)
-			foot += right * (sign * 0.16 * scale) + forward * (0.21 * scale)
+			foot += right * (sign * (0.1 if pose.ladder.pipe else 0.16) * scale) + forward * (0.21 * scale)
 			foot.y += 0.09 * scale
 			if foot.y - feet.y <= 0.85 * scale:
 				legs.reach(side, foot, forward, true)
-			target = _rung(anchor, pose.ladder, side, forward, gait.height, gait.stride, gait.hand) + across * (sign * 0.25 * scale)
-			target -= forward * (0.08 * scale)
-			target.y -= 0.08 * scale
-			fingers = (forward * 0.45 + Vector3.UP).normalized()
+			target = _rung(anchor, pose.ladder, side, forward, gait.height, gait.stride, gait.hand)
+			if pose.ladder.pipe:
+				# Too thick to close a fist on: the palm on its near outer quarter, one
+				# hand over the other, the fingers laid on round the back of it.
+				var outward := across * (sign * cos(PIPE_ROUND)) - forward * sin(PIPE_ROUND)
+				fingers = (forward * cos(PIPE_ROUND) + across * (sign * sin(PIPE_ROUND)) + Vector3.UP * 0.35).normalized()
+				target += forward * (PIPE_HALF - float(pose.ladder.depth)) + outward * (PIPE_HALF + 0.02) - fingers * (0.07 * scale)
+				grips[side] = {fingers = fingers, palm = -outward, curl = PIPE_CURL}
+			else:
+				# Closed on an upright from outside, the wrist behind and a little under.
+				target += across * (sign * (RAIL + RAIL_HALF + 0.02))
+				target += forward * (RAIL_HALF - float(pose.ladder.depth) - 0.06 * scale)
+				target.y -= 0.06 * scale
+				fingers = (forward * 0.75 + Vector3.UP).normalized()
+				grips[side] = {fingers = fingers, palm = across * -sign}
+			arms.ways[side] = across * (sign * 0.6) + Vector3.DOWN - forward * 0.3
 		elif move == "LedgeWalk" and anchor != null:
 			var inward := pose.variant == "inward"
 			target = (anchor as Vector3) + right * (sign * (0.48 if inward else 0.38) * scale)
 			target += forward * ((-0.07 if inward else 0.07) * scale)
 			target.y += (-0.12 if inward else -0.16) * scale
 			fingers = Vector3.UP if inward else Vector3.DOWN
-		elif (move == "Swing" or move == "Zipline") and anchor != null:
+		elif move == "Zipline" and anchor != null and bar != null:
+			# On the cable itself, one hand before the other, a palm from either side.
+			fingers = (Vector3.UP + forward * 0.2).normalized()
+			target = (anchor as Vector3) + (bar as Vector3) * (sign * 0.07 * scale) + right * (sign * 0.03 * scale)
+			target.y -= 0.07 * scale
+			grips[side] = {fingers = fingers, palm = right * -sign}
+			arms.ways[side] = right * sign + forward * 0.5
+		elif move == "Swing" and anchor != null:
 			fingers = ((anchor as Vector3) - feet).normalized()
 			var t := pose.swing_turn
+			var palm := forward
 			if not is_nan(t) and bar != null:
 				# Reach across with the right hand first. The other hand stays
 				# planted until the new grip has taken the load.
 				var u := clampf((t - (0.0 if side == 1 else 0.5)) * 2.0, 0.0, 1.0)
 				var arc := sin(PI * u)
+				# The hand stays as it was put until it lets go.
+				palm = Quaternion(Vector3.UP, PI * (t - u)) * forward
 				var along := sign * 0.23 * cos(PI * u) + (0.1 * sin(PI * t) if side == 1 else 0.0)
 				target = (anchor as Vector3) + (bar as Vector3) * (along * scale)
 				target += forward * (0.14 * arc * scale)
 				target.y -= (0.09 + 0.18 * arc) * scale
 			else:
-				target = (anchor as Vector3) + across * (sign * 0.23 * scale) - fingers * (0.09 * scale)
+				target = (anchor as Vector3) + across * (sign * 0.23 * scale) - fingers * (0.07 * scale)
+				target -= (palm - fingers * palm.dot(fingers)).normalized() * (0.03 * scale)
+			grips[side] = {fingers = fingers, palm = palm}
+			arms.ways[side] = right * sign + forward * 0.5
 		else:
-			return
+			return grips
 		arms.reach(side, target, forward, true)
+		if grips[side] != null:
+			continue
 		var current := (p.world_position(arm.ball) - p.world_position(arm.foot)).normalized()
 		arms.turn_foot(side, DfLegRig._arc(current, fingers))
+	return grips

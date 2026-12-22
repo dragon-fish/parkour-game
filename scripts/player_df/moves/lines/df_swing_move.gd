@@ -2,17 +2,14 @@ class_name DfSwingMove
 extends DfHandLineMove
 
 # dfgk mods/lines/index.ts Swing: a pendulum under a bar, caught in the air
-# from either side. The forward key pumps it, jump lets go along the arc's
-# tangent (or, with DfSwingAssist, onto the next line ahead or a ledge just
-# missed), crouch drops, and the turn key queues a turn about the bar that
+# from either side. The forward key pumps it, jump lets go at a speed and angle
+# of its own (swing_exit_*, PKG's, not dfgk's), crouch drops, and the turn key queues a turn about the bar that
 # waits for the bottom of the swing.
 
-## The angle past which a jump lets go. Short of it a press on the way forward
-## waits for it (swing_jump_wait); on the way back it does nothing.
-const RELEASE_FROM := 1.0 - PI / 4.0
+## How light the body is after a jump off a bar, and for how many seconds.
+const EXIT_GRAVITY := 0.75
+const EXIT_GRAVITY_TIME := 0.7
 
-## Every line the level has, the targets of a transfer.
-var _targets: Array
 ## Pendulum angle from vertical, radians, positive on the forward arc.
 var _angle := 0.0
 ## rad/s.
@@ -20,16 +17,15 @@ var _omega := 0.0
 ## Horizontal, the way the body faces on the bar.
 var _forward := Vector3.ZERO
 var _queued := false
-## Seconds an early jump press is still kept.
-var _jump_wait := 0.0
+## Seconds a jump still lets go for (swing_exit_grace).
+var _grace := 0.0
 ## A turn about the bar in progress: {start, progress, yaw, pitch}, or null.
 var _turn: Variant = null
 
-func _init(p_character, bars: Array, targets: Array) -> void:
+func _init(p_character, bars: Array) -> void:
 	super(p_character, bars)
 	name = MoveNames.SWING
 	cooldown = 1.0
-	_targets = targets
 
 func _accepts(_path: DfLinePath, point: Vector3, tangent: Vector3, _offset: float) -> bool:
 	var c = character
@@ -70,13 +66,17 @@ func flown_to(seconds: float) -> bool:
 
 func _attach() -> void:
 	var c = character
+	# In from the ends, which are bent up or bolted to something the body would
+	# swing into.
+	var margin := minf(line_cfg.swing_end_margin, path.length / 2.0)
+	offset = clampf(offset, margin, path.length - margin)
 	var sample := path.at(offset)
 	var from_bar: Vector3 = c.body.position - sample.position
 	var normal := DfLinePath.right_of(sample.tangent)
 	_forward = normal * -signf(from_bar.dot(normal))
 	_turn = null
 	_queued = false
-	_jump_wait = 0.0
+	_grace = 0.0
 	cue = DfCue.Kind.NONE
 	# A small continuous backswing lets the hands settle without quantising the
 	# starting angle to either zero or a whole radian.
@@ -117,8 +117,79 @@ func _turn_around(dt: float) -> void:
 
 func tick(dt: float) -> StringName:
 	var next := _swing(dt)
-	cue = DfCue.Kind.UP if _turn == null and _angle > RELEASE_FROM else DfCue.Kind.NONE
+	cue = DfCue.Kind.UP if _turn == null and _lets_go() else DfCue.Kind.NONE
 	return next
+
+## Whether a jump lets go now.
+func _lets_go() -> bool:
+	return _omega > line_cfg.swing_exit_omega or _grace > 0.0
+
+## The angle a jump leaves at, radians: the steepest, no steeper than
+## swing_exit_angle, that brings the hands to another bar with nothing in the
+## body's way; swing_exit_angle where none does. The speed is not touched.
+func _exit_angle() -> float:
+	var lc := line_cfg
+	var from := path.at(offset).position
+	var ahead: Array[DfLinePath] = []
+	for bar: DfLinePath in paths:
+		var to := bar.at(bar.nearest(from + _forward * 5.0)).position - from
+		if bar != path and bar.ready_at <= character.telemetry.tick and to.dot(_forward) > 1.0 and to.length() < lc.swing_bar_range:
+			ahead.append(bar)
+	if not ahead.is_empty():
+		var degrees := lc.swing_exit_angle
+		while degrees >= lc.swing_exit_angle_min:
+			var at := deg_to_rad(degrees)
+			if _reaches(ahead, (_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed):
+				return at
+			degrees -= 5.0
+	return deg_to_rad(lc.swing_exit_angle)
+
+func _reaches(bars: Array[DfLinePath], velocity: Vector3) -> bool:
+	var c = character
+	var centre: Vector3 = c.body.position
+	var hand := _contact()
+	var state: DfLocomotion.State = c.locomotion_state(true)
+	state.velocity = Vector3(velocity.x, 0.0, velocity.z)
+	var dt := 0.05
+	var t := 0.0
+	while t < 1.3:
+		# As the keys held now will push it: they take it a fifth faster, and into
+		# what the plain arc clears.
+		var asked := DfLocomotion.sprint_acceleration(state, c.config.speed, c.accel_curve, c.input.move.y, c.input.move.x, 0.0, dt)
+		state.velocity += DfLocomotion.air_acceleration_bound(state.velocity, asked, dt, c.config.speed, c.config.air) * dt
+		velocity.x = state.velocity.x
+		velocity.z = state.velocity.z
+		var pull: float = c.config.air.gravity * (EXIT_GRAVITY if t < EXIT_GRAVITY_TIME else 1.0) * dt
+		t += dt
+		# Half the pull: with all of it a step this long runs 0.15 m under the flight,
+		# and under what the flight meets.
+		var step := Vector3(velocity.x, velocity.y - pull / 2.0, velocity.z) * dt
+		velocity.y -= pull
+		if c.body.sweep(step, centre).hit:
+			return false
+		centre += step
+		hand += step
+		for bar in bars:
+			# Well inside its reach, for keys that change on the way.
+			var grip := bar.at(bar.nearest(hand)).position
+			if hand.distance_to(grip) < bar.reach * 0.7 and not _blocked(bar, hand, grip):
+				return true
+	return false
+
+## The pull onto the bar brings the body in under it, and one caught from as high
+## as the bar meets the bar itself on the way. It goes through, where the body has
+## room to hang. DO NOT let go there: the bar is held.
+func _place(feet: Vector3, dt: float) -> bool:
+	if super(feet, dt):
+		return true
+	var c = character
+	if c.moves.time > ATTACH_TIME or not c.body.fits_at(feet, c.body.shape_height, c.body.shape_half_width):
+		return false
+	var from: Vector3 = c.footing
+	c.place_footing(_entry.lerp(feet, minf(c.moves.time / ATTACH_TIME, 1.0)))
+	c.velocity = (c.footing - from) / dt
+	c.fall.reset(c.body.feet.y)
+	return true
 
 func _swing(dt: float) -> StringName:
 	var c = character
@@ -128,28 +199,13 @@ func _swing(dt: float) -> StringName:
 	if c.moves.time >= ATTACH_TIME and c.consume_buffered_turn() and _turn == null:
 		_queued = true
 	if _turn != null:
-		_jump_wait = 0.0
 		_turn_around(dt)
 		return &""
-	_jump_wait = maxf(_jump_wait - dt, 0.0)
-	if lc.swing_jump_wait > 0.0 and _angle <= RELEASE_FROM and _omega > 0.0 and _wants_jump():
-		_jump_wait = lc.swing_jump_wait
-	# A runner already swinging back can still jump forward until the body
-	# passes the angular threshold. The sign of omega is irrelevant.
-	if _angle > RELEASE_FROM and (_wants_jump() or _jump_wait > 0.0):
-		var grip := path.at(offset).position
-		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, lc)
-		if assisted != null:
-			c.apply_gravity_window(0.73, 0.75)
-			c.telemetry.log_event("swing transfer")
-			return _release(assisted, true)
-		var out := clampf(_angle, deg_to_rad(lc.swing_launch_min), deg_to_rad(lc.swing_launch_max))
-		var launch := (_forward * cos(out) + Vector3.UP * sin(out)) * (lc.swing_exit_speed * cos(out - 1.0))
-		var velocity := DfSwingAssist.ledge_assist(c, launch, _forward, lc.swing_grab_margin, lc.swing_grab_push)
-		if velocity != launch:
-			c.telemetry.log_event("swing ledge assist")
-		c.apply_gravity_window(0.75, 0.7)
-		return _release(velocity, true)
+	_grace = lc.swing_exit_grace if _omega > lc.swing_exit_omega else maxf(_grace - dt, 0.0)
+	if _lets_go() and _wants_jump():
+		var at := _exit_angle()
+		c.apply_gravity_window(EXIT_GRAVITY, EXIT_GRAVITY_TIME)
+		return _release((_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed, true)
 
 	# Pull onto the bar before spending the arrival momentum. Damping precedes
 	# the pump. Only cap travel OUT toward a peak, never the return.

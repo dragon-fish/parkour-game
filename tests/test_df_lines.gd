@@ -210,8 +210,13 @@ func test_a_ladder_higher_than_its_deck_is_left_onto_the_deck_and_not_over_the_t
 	_until(MoveNames.LADDER)
 	var highest := -INF
 	var seen := []
+	var topped := -1
+	var left := 0
 	for i in 400:
 		w.step(1)
+		left = i
+		if topped < 0 and c.moves.pose.variant == "exit":
+			topped = i
 		highest = maxf(highest, c.footing.y)
 		if seen.is_empty() or seen[-1] != c.moves.current_name:
 			seen.append(c.moves.current_name)
@@ -220,6 +225,8 @@ func test_a_ladder_higher_than_its_deck_is_left_onto_the_deck_and_not_over_the_t
 	assert_eq(seen, [MoveNames.LADDER, MoveNames.WALKING])
 	assert_lt(c.footing.z, -4.0)
 	assert_almost_eq(highest, 4.03, 0.05)
+	assert_gt(topped, 0)
+	assert_gt(left - topped, 45, "the top of a ladder costs no time")
 
 ## A pipe up a wall that goes on over it: the hands stop at its end, and so does
 ## the climbing.
@@ -365,11 +372,11 @@ func _swing_launch(lines: DfLines, side: float, frames: int, look: float) -> Vec
 	assert_eq(c.moves.current_name, MoveNames.JUMP)
 	assert_gt(-side * c.velocity.z, 0.0)
 	var lines_cfg := c.config.move(DfLineMoveConfig) as DfLineMoveConfig
-	var held := clampf(angle, deg_to_rad(lines_cfg.swing_launch_min), deg_to_rad(lines_cfg.swing_launch_max))
-	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), held, 0.005)
+	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), deg_to_rad(lines_cfg.swing_exit_angle), 0.005)
+	assert_almost_eq(c.velocity.length(), lines_cfg.swing_exit_speed, 0.005)
 	return c.velocity
 
-func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_on_the_arc_independent_of_aim() -> void:
+func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_the_same_whatever_the_arc_or_the_aim() -> void:
 	_fresh()
 	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
 	var early := _swing_launch(lines, 1.0, 20, 0.0)
@@ -378,8 +385,7 @@ func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_on_the_a
 	var reverse := _swing_launch(lines, -1.0, 20, 3000.0)
 	assert_almost_eq(reverse.z, -early.z, 0.005)
 	var late := _swing_launch(lines, 1.0, 30, 0.0)
-	assert_gt(late.y, early.y)
-	assert_lt(absf(late.z), absf(early.z))
+	assert_almost_eq(late.distance_to(early), 0.0, 0.005)
 
 func test_a_swing_ignores_a_passing_runner_a_retreat_and_a_backwards_approach() -> void:
 	_fresh()
@@ -390,37 +396,6 @@ func test_a_swing_ignores_a_passing_runner_a_retreat_and_a_backwards_approach() 
 		c.velocity = Vector3(case[1], 0, case[2])
 		w.step(1)
 		assert_ne(c.moves.current_name, MoveNames.SWING)
-
-func _phase_launch(lines: DfLines, returning: bool) -> Variant:
-	var c := w.character
-	w.place(Vector3(0, 5, 0.7))
-	lines.reset()
-	w.input.release_jump()
-	w.input.set_move(0, 1)
-	c.velocity.z = -6.0
-	_until(MoveNames.SWING)
-	var previous := 0.0
-	for i in 140:
-		w.step(1)
-		var angle: float = c.moves.pose.swing_angle
-		if (previous > 0.9 and angle <= 0.9) if returning else (previous < 0.9 and angle >= 0.9):
-			w.input.press_jump()
-			w.step(1)
-			assert_eq(c.moves.current_name, MoveNames.JUMP)
-			assert_lt(c.velocity.z, 0.0)
-			return c.velocity
-		previous = angle
-	fail_test("bar never reached the requested swing phase")
-	return null
-
-func test_the_same_forward_swing_angle_launches_forward_on_the_outward_and_return_passes() -> void:
-	_fresh()
-	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
-	var outward: Variant = _phase_launch(lines, false)
-	var back: Variant = _phase_launch(lines, true)
-	if outward == null or back == null:
-		return
-	assert_lt((outward as Vector3).distance_to(back), 0.4)
 
 func test_turn_waits_for_the_bottom_holds_the_grip_and_ignores_look_and_jump_until_the_reversal_is_complete() -> void:
 	_fresh()
@@ -497,6 +472,36 @@ func test_a_wall_run_catches_a_pipe_it_passes_without_turning_to_it() -> void:
 	_until(MoveNames.WALL_RUN)
 	_until(MoveNames.LADDER)
 
+## ME's pipes stand up to half a metre off their wall: a body running on the wall
+## has its middle behind their line, and its view well out from the wall.
+func test_a_wall_run_catches_a_pipe_that_stands_out_past_it_with_the_view_let_out() -> void:
+	for out: float in [0.0, 20.0, 40.0]:
+		_fresh()
+		w.box(Vector3(1.0, 3, 0), Vector3(1, 6, 60))
+		_install([{kind = "ladder", points = [Vector3(-0.01, 0.3, -15), Vector3(-0.01, 5.8, -15)], front = Vector3(-1, 0, 0)}])
+		w.input.set_move(0, 1)
+		var c := w.character
+		while c.footing.z > -10.0:
+			w.step(1)
+		w.input.press_jump()
+		_until(MoveNames.WALL_RUN)
+		c.yaw = deg_to_rad(out)
+		for i in 60:
+			w.step(1)
+			if c.moves.current_name == MoveNames.LADDER:
+				break
+		assert_eq(c.moves.current_name, MoveNames.LADDER, "view %d degrees out" % out)
+
+func test_a_jump_off_the_wall_is_not_taken_back_by_a_pipe_beside_it() -> void:
+	_fresh()
+	_install([{kind = "ladder", points = [Vector3(0, 0.3, 0), Vector3(0, 7, 0)], front = Vector3(-1, 0, 0)}])
+	var c := w.character
+	w.place(Vector3(-0.3, 3, 0.3), deg_to_rad(30.0))
+	c.velocity = Vector3(-4, 2, -4)
+	w.input.set_move(0, 1)
+	w.step(20)
+	assert_ne(c.moves.current_name, MoveNames.LADDER)
+
 func test_walking_past_a_ladder_side_on_does_not_catch_it() -> void:
 	_fresh()
 	_install([{kind = "ladder", points = [Vector3(0.35, 0.3, -4), Vector3(0.35, 5.8, -4)], front = Vector3(-1, 0, 0)}])
@@ -557,10 +562,10 @@ func test_a_bar_met_while_reaching_for_a_lip_over_it_is_swung_on() -> void:
 			assert_has(seen, MoveNames.INTO_GRAB)
 		assert_eq(seen[-1], MoveNames.SWING if bar else MoveNames.GRAB, str(seen))
 
-## Wherever on the forward arc jump is pressed, its very top and the way back
+## Wherever on the way forward jump is pressed, its very top and a moment after
 ## included, the body gets to the next bar.
 func test_a_jump_anywhere_on_the_forward_swing_reaches_the_next_bar() -> void:
-	for frames: int in [14, 26, 40, 52, 66]:
+	for frames: int in [14, 26, 40, 52]:
 		_fresh()
 		_install([{kind = "swing", points = [Vector3(-1, 7, 0), Vector3(1, 7, 0)]},
 			{kind = "swing", points = [Vector3(-1, 7, -5), Vector3(1, 7, -5)]}])
@@ -576,6 +581,44 @@ func test_a_jump_anywhere_on_the_forward_swing_reaches_the_next_bar() -> void:
 		assert_eq(c.moves.current_name, MoveNames.JUMP, "%d ticks in" % frames)
 		_until(MoveNames.SWING)
 		assert_lt(c.footing.z, -3.0, "%d ticks in" % frames)
+
+## A lamp hung over the way between two bars, as in ME's storm drain: the steepest
+## launch meets it. The body goes under, at the one speed.
+func test_a_jump_to_the_next_bar_goes_under_what_hangs_over_the_way() -> void:
+	for frames: int in [26, 40]:
+		_fresh()
+		_install([{kind = "swing", points = [Vector3(-1, 7, 0), Vector3(1, 7, 0)]},
+			{kind = "swing", points = [Vector3(-1, 7, -4.64), Vector3(1, 7, -4.64)]}])
+		w.box(Vector3(0, 8.0, -4.2), Vector3(2, 1.0, 0.4))
+		var c := w.character
+		w.place(Vector3(0, 5, 0.7))
+		w.input.set_move(0, 1)
+		c.velocity = Vector3(0, 0, -6)
+		w.step(1)
+		w.step(frames)
+		w.input.press_jump()
+		w.step(1)
+		var cfg := c.config.move(DfLineMoveConfig) as DfLineMoveConfig
+		assert_almost_eq(c.velocity.length(), cfg.swing_exit_speed, 0.005)
+		assert_lt(c.velocity.y, sin(deg_to_rad(cfg.swing_exit_angle)) * cfg.swing_exit_speed - 0.1)
+		_until(MoveNames.SWING)
+		w.step(40)
+		assert_eq(c.moves.current_name, MoveNames.SWING, "%d ticks in" % frames)
+		assert_lt(c.footing.z, -3.0)
+
+## Between two bends of a pipe there is only room to hang from the middle.
+func test_a_bar_caught_near_its_end_is_swung_on_clear_of_what_holds_it() -> void:
+	_fresh()
+	_install([{kind = "swing", points = [Vector3(-0.5, 7, 0), Vector3(0.5, 7, 0)]}])
+	for side: float in [-1.0, 1.0]:
+		w.box(Vector3(side * 0.7, 6.8, 0), Vector3(0.2, 0.6, 0.2))
+	var c := w.character
+	w.place(Vector3(0.35, 5.1, 1.0))
+	w.input.set_move(0, 1)
+	c.velocity = Vector3(0, 0, -5)
+	_until(MoveNames.SWING)
+	w.step(60)
+	assert_eq(c.moves.current_name, MoveNames.SWING)
 
 ## A walk along a line drawn 0.25 m over the floor it is for, with a 0.15 m bump
 ## in the way: the feet keep to the floor, over the bump, to the end and off it.

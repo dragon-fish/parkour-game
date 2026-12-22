@@ -110,6 +110,9 @@ const HEAD_YAW_LIMIT := PI / 2.0
 const LOWER_TWIST_LIMIT := 50.0 * PI / 180.0
 ## [PKG] RATE: radians a second the head moves toward where it is asked to look.
 const HEAD_RATE := 10.0
+## Seconds a hanging body takes to come down onto straight arms, and metres it may.
+const HANG_TIME := 0.06
+const HANG_MOST := 0.35
 
 ## The simulation this figure is drawn for. Read only.
 var character: DfCharacter
@@ -201,6 +204,8 @@ var _chest_yaw := NAN
 var _head_pitch := 0.0
 var _twist := 0.0
 var _lift_cancel := 0.0
+## Metres the figure is let down from its hands.
+var _hang_drop := 0.0
 var _move_pose: DfMovePose = null
 var _vault_lean := {}
 var _arm_overlay: Dictionary = {}
@@ -703,6 +708,15 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	else:
 		_swing_offset *= maxf(0.0, 1.0 - step)
 	root_position += _swing_offset
+	# Let down until the arms are all but straight: a body hung by its hands with
+	# arm to spare folds its elbows behind its head. Asked of the worn body, whose
+	# arms are the ones seen, on the frame before.
+	if ik.hanging:
+		if worn.slack > -INF and is_nan(move_pose.swing_turn):
+			_hang_drop = clampf(_hang_drop + worn.slack * _ease(p_seconds, HANG_TIME), 0.0, HANG_MOST * mannequin_scale)
+	else:
+		_hang_drop *= maxf(0.0, 1.0 - step)
+	root_position -= _up * _hang_drop
 	# Swung about the holding hand's grip, not the feet: that hand stays where it holds.
 	root_position = ik.swing_root(root_position, swing)
 	# Snapped on, eased off: eased on, the hips drift off the path for as long as

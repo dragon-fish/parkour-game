@@ -84,6 +84,9 @@ var _own_hang := false
 ## This body's own limbs, bent to the figure's targets.
 var _legs: DfLegRig
 var _arms: DfLegRig
+## Metres of arm to spare hanging by the hands, of the arm with more; -INF for
+## no hang this frame.
+var slack := -INF
 ## Metres its hips are down for its feet, eased.
 var _sink := 0.0
 
@@ -325,6 +328,7 @@ func follow(seconds: float, clip: String) -> void:
 	_legs.restore()
 	_arms.restore()
 	_reach(ik.rig, _legs, forward, seconds, ik)
+	slack = -INF
 	_reach(ik.arm_rig, _arms, forward, -1.0, ik)
 	# Solved again at this body's own lengths: the final pose is blended too, or
 	# switching the line targets on and off snaps the wrists.
@@ -392,6 +396,9 @@ func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, 
 			var rest := Vector3(0.0, -HANG_DOWN, 0.0) + (hang.out as Vector3) * HANG_OUT + (hang.back as Vector3) * -HANG_FORWARD
 			var own := pose.world_position(arm.thigh) + rest * mine.length(side)
 			target += (own - (hang.at as Vector3)) * float(hang.free)
+		if not sinks and ik.hanging:
+			slack = maxf(slack, mine.length(side) * DfFigureIk.HANG_STRAIGHT - pose.world_position(mine.legs[side].thigh).distance_to(target))
+		mine.ways[side] = theirs.ways[side]
 		mine.reach(side, target, forward, true, theirs.anchors[side])
 
 ## The neck and head joints in the world, this frame: what the first-person eye
