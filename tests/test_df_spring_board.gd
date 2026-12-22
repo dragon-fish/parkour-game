@@ -128,6 +128,19 @@ func test_no_room_to_stand_on_the_second_tier_is_a_plain_jump() -> void:
 	assert_eq(run.seen[1], MoveNames.JUMP)
 	assert_has(run.refusals, "no room on the second plant")
 
+## A platform 3.6 m up, thinner than the vault's looks are apart, with a beam under
+## its edge and a deck a little over it: the throw carries the body onto it.
+func test_the_throw_carries_the_body_onto_a_thin_platform_and_not_to_a_hang() -> void:
+	for deck: float in [0.0, 0.08]:
+		var run := _attempt(func(t: DfWorld) -> void:
+			_two_tiers(t)
+			t.box(Vector3(0, 3.55, FACE - 5.2), Vector3(4, 0.1, 4))
+			if deck > 0.0:
+				t.box(Vector3(0, 3.6 + deck / 2.0, FACE - 5.35), Vector3(4, deck, 4)), {press_at = 1.5})
+		assert_has(run.seen, MoveNames.SPEED_VAULT, "%s" % [run.seen])
+		assert_does_not_have(run.seen, MoveNames.GRAB)
+		assert_gt(w.character.footing.y, 3.5)
+
 func test_the_throw_goes_where_the_view_points_at_the_launch_not_along_the_plants() -> void:
 	var state := {turned = false}
 	var run := _attempt(_two_tiers, {press_at = 1.5, during = func() -> void:

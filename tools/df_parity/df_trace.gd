@@ -75,6 +75,12 @@ func _trace(scenario: Dictionary) -> Array:
 		level.add_child(body)
 
 	var config := DfTraversalConfig.new()
+	# Not dfgk's: off, so that the hang and the swing are still compared.
+	(config.move(DfSpeedVaultMoveConfig) as DfSpeedVaultMoveConfig).rising_still = INF
+	(config.move(DfIntoGrabMoveConfig) as DfIntoGrabMoveConfig).bar_ahead_time = 0.0
+	var line_config := config.move(DfLineMoveConfig) as DfLineMoveConfig
+	line_config.swing_launch_min = 0.0
+	line_config.swing_launch_max = 90.0
 	if scenario.has("shape"):
 		config.body.shape = scenario.shape
 	var input := DfScriptedInputSource.new()

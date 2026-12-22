@@ -364,7 +364,9 @@ func _swing_launch(lines: DfLines, side: float, frames: int, look: float) -> Vec
 	w.step(1)
 	assert_eq(c.moves.current_name, MoveNames.JUMP)
 	assert_gt(-side * c.velocity.z, 0.0)
-	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), angle, 0.005)
+	var lines_cfg := c.config.move(DfLineMoveConfig) as DfLineMoveConfig
+	var held := clampf(angle, deg_to_rad(lines_cfg.swing_launch_min), deg_to_rad(lines_cfg.swing_launch_max))
+	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), held, 0.005)
 	return c.velocity
 
 func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_on_the_arc_independent_of_aim() -> void:
@@ -531,8 +533,11 @@ func test_a_spring_board_at_a_pipe_takes_the_pipe_and_not_the_beam_behind_it() -
 ## A bar with a lip a metre over it: the reach for the lip starts first, and the
 ## bar is met on the way.
 func test_a_bar_met_while_reaching_for_a_lip_over_it_is_swung_on() -> void:
-	for bar: bool in [false, true]:
+	# With the look ahead for a bar off, the bar is met on the way to the lip.
+	for case: Array in [[false, 0.6], [true, 0.0], [true, 0.6]]:
+		var bar: bool = case[0]
 		_fresh()
+		(w.config.move(DfIntoGrabMoveConfig) as DfIntoGrabMoveConfig).bar_ahead_time = case[1]
 		w.box(Vector3(0, 9.7, -4.13), Vector3(6, 0.6, 0.26))
 		if bar:
 			_install([{kind = "swing", points = [Vector3(-2, 9.0, -4.1), Vector3(2, 9.0, -4.1)]}])
@@ -548,8 +553,29 @@ func test_a_bar_met_while_reaching_for_a_lip_over_it_is_swung_on() -> void:
 				seen.append(c.moves.current_name)
 			if c.moves.current_name in [MoveNames.SWING, MoveNames.GRAB]:
 				break
-		assert_has(seen, MoveNames.INTO_GRAB)
+		if not bar or case[1] == 0.0:
+			assert_has(seen, MoveNames.INTO_GRAB)
 		assert_eq(seen[-1], MoveNames.SWING if bar else MoveNames.GRAB, str(seen))
+
+## Wherever on the forward arc jump is pressed, its very top and the way back
+## included, the body gets to the next bar.
+func test_a_jump_anywhere_on_the_forward_swing_reaches_the_next_bar() -> void:
+	for frames: int in [14, 26, 40, 52, 66]:
+		_fresh()
+		_install([{kind = "swing", points = [Vector3(-1, 7, 0), Vector3(1, 7, 0)]},
+			{kind = "swing", points = [Vector3(-1, 7, -5), Vector3(1, 7, -5)]}])
+		var c := w.character
+		w.place(Vector3(0, 5, 0.7))
+		w.input.set_move(0, 1)
+		c.velocity = Vector3(0, 0, -6)
+		w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.SWING)
+		w.step(frames)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.JUMP, "%d ticks in" % frames)
+		_until(MoveNames.SWING)
+		assert_lt(c.footing.z, -3.0, "%d ticks in" % frames)
 
 ## A walk along a line drawn 0.25 m over the floor it is for, with a 0.15 m bump
 ## in the way: the feet keep to the floor, over the bump, to the end and off it.

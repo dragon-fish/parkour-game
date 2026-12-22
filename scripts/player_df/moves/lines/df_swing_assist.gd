@@ -12,10 +12,10 @@ extends RefCounted
 ## The first reachable line wins, never the most distant one. Actual entry
 ## still goes through that line's normal offer.
 static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vector3, forward: Vector3,
-		omega: float, cfg: DfLineMoveConfig) -> Variant:
-	if omega <= 0.0 or cfg.swing_max_omega <= 0.0:
-		return null
-	var range_ := 1.0 + 5.0 * minf(1.0, omega / cfg.swing_max_omega)
+		cfg: DfLineMoveConfig) -> Variant:
+	# DO NOT shorten the look with the swing's speed: it is nothing at the top, and
+	# a jump pressed there then misses the bar it was meant for.
+	var range_ := cfg.swing_aim_range
 	var end := origin + forward * range_
 	var best := INF
 	var launch: Variant = null

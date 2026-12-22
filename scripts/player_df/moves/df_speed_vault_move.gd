@@ -84,6 +84,7 @@ func _detect() -> String:
 	limits.over_probe_distance = vault.over_probe_distance
 	limits.deep_over_distance = vault.deep_over_distance(c.horizontal_speed)
 	limits.deep_over_drop = vault.deep_over_drop
+	limits.slabs = not c.grounded and c.velocity.y > 0.0
 	limits.fall_drop = -c.velocity.y * c.tick_seconds if falling else 0.0
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
@@ -100,7 +101,7 @@ func _detect() -> String:
 		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
 	# Every vault carries the body through the space over the top, and has to
 	# leave it somewhere it can stand.
-	if not c.fits_at(hit.top, vault.pass_height):
+	if is_nan(c.rise_to_fit(hit.top, vault.pass_height)):
 		return "no room over the top"
 	if not c.fits_standing_at(_landing_for(hit, _direction())):
 		return "no room where it lands"
@@ -114,6 +115,18 @@ func _detect() -> String:
 		return "%.2f m short" % (hit.distance - contact_reach())
 	_plan = {hit = hit, variant = variant}
 	return ""
+
+## Whether a body rising through the air will come up level enough with `edge` to
+## be carried onto it, and there is room for it there.
+func will_reach(edge: Vector3) -> bool:
+	var c = character
+	var vault: DfSpeedVaultMoveConfig = cfg
+	if c.velocity.y <= 0.0:
+		return false
+	var short: float = edge.y - c.footing.y - vault.max_edge_above_feet
+	var left: float = c.velocity.y * c.velocity.y - 2.0 * c.effective_gravity * maxf(short, 0.0)
+	return left >= vault.rising_still * vault.rising_still and not is_nan(c.rise_to_fit(edge, vault.pass_height)) \
+		and not is_nan(c.rise_to_fit(edge + _direction() * vault.exit_forward, c.standing_height))
 
 ## "" when a falling body will meet this face with its side, below the top and
 ## still in the air: the edge it would otherwise bounce off, which is what the
@@ -162,7 +175,11 @@ func _direction() -> Vector3:
 func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
 	var vault: DfSpeedVaultMoveConfig = cfg
 	if not hit.over:
-		return hit.top + direction * vault.exit_forward
+		# What lies past the edge may be a little higher: a deck laid on a beam.
+		# DO NOT ask for the edge's own height, the body is then in the deck.
+		var onto := hit.top + direction * vault.exit_forward
+		var rise: float = character.rise_to_fit(onto, character.standing_height)
+		return onto if is_nan(rise) else onto + Vector3.UP * rise
 	if hit.far_point != null:
 		return (hit.far_point as Vector3) + direction * vault.exit_forward
 	var out := hit.top + direction * (hit.over_distance + vault.exit_forward)

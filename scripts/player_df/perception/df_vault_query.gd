@@ -80,6 +80,10 @@ class Limits:
 	## now is met by the body's flat side within this tick: a wall, not a
 	## landing, and no tick is left to see it as a rescue.
 	var fall_drop := 0.0
+	## Not dfgk's: look from above too where the column met nothing. For a body
+	## rising through the air: the edge of a platform is thinner than the column's
+	## rays are apart, and is passed between two of them.
+	var slabs := false
 
 ## PKG COLUMN_SAMPLES: rays in the column, feet to hand reach.
 const COLUMN_SAMPLES := 6
@@ -91,6 +95,10 @@ const COLUMN_FLOOR_MARGIN := 0.1
 const ANCHOR_MARGIN := 0.1
 ## Dial: how far short of the face the floor before it is looked for, metres.
 const FLOOR_BEFORE_INSET := 0.05
+## Dials: how far apart the looks from above are, and how far under a top its
+## edge is looked for, metres.
+const SLAB_STEP := 0.15
+const SLAB_UNDER := 0.03
 
 static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	rig.begin("vault")
@@ -120,6 +128,12 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 		if face_point == null:
 			face_point = hit.point
 			face_normal = hit.normal
+	if face_point == null and limits.slabs:
+		var edge := _slab_ahead(rig, limits)
+		if edge != null:
+			face_point = edge.point
+			face_normal = edge.normal
+			highest_hit = edge.point.y
 	if face_point == null or face_normal == null:
 		return null
 	var distance := rig.axis_distance(face_point)
@@ -175,6 +189,20 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	out.standable = rig.is_walkable(top_normal)
 	out.floor_before = _floor_before(rig, face_point, face_normal, limits) if falling else null
 	return out
+
+## The edge of the nearest level top ahead, looked for from above: what a ray
+## just under that top meets. Null for none.
+static func _slab_ahead(rig: DfProbeRig, limits: Limits) -> DfProbeRig.ProbeHit:
+	var from_height := limits.table_ceiling + DfProbeRig.SURFACE_ORIGIN_MARGIN
+	var ahead := SLAB_STEP
+	while ahead <= limits.reach:
+		var from := rig.at(from_height, ahead)
+		var top := rig.ray(from, Vector3(from.x, rig.feet.y + rig.max_step_height, from.z)) if not rig.buried(from) else null
+		if top != null and rig.is_walkable(top.normal):
+			var face := rig.ray_ahead(top.point.y - SLAB_UNDER - rig.feet.y, limits.reach)
+			return face if face != null and not rig.is_walkable(face.normal) else null
+		ahead += SLAB_STEP
+	return null
 
 ## The first surface below `from` that lies above the highest ray that hit (that
 ## ray's sample above missed), or null.

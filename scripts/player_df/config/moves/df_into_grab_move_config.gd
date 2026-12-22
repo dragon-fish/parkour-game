@@ -18,6 +18,9 @@ func body_lengths() -> PackedStringArray:
 ## PKG max_duration: seconds the approach, and again the carry, may take before
 ## the reach gives up and falls.
 @export var max_duration := 1.5
+## Not dfgk's: a bar the body will fly to within this many seconds is waited for,
+## and no edge on the way to it is taken.
+@export var bar_ahead_time := 0.6
 ## PKG: the hang's crown above the lip, metres. PKG places the eye
 ## eye_below_ledge 0.05 under the lip, with eye_height 0.76 above a 0.9 m half
 ## body, so the crown is 0.9 - 0.76 - 0.05 above it.

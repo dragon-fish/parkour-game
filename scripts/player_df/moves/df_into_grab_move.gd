@@ -40,7 +40,7 @@ func _init(p_character) -> void:
 func collides() -> bool:
 	return not _touched
 
-func offer(_from: DfMove) -> bool:
+func offer(from: DfMove) -> bool:
 	var c = character
 	var reach_cfg: DfIntoGrabMoveConfig = cfg
 	# PKG: gated on GRAB's cooldown, not this move's: Grab is what a drop leaves,
@@ -61,6 +61,13 @@ func offer(_from: DfMove) -> bool:
 	# PKG: not onto the top of the wall just pushed off: the legs are on it.
 	if c.recent_wall_refuses_climb_onto(ledge.edge):
 		return refuse("behind the wall just left")
+	# ME: a body still rising is carried onto an edge it will come level with. DO
+	# NOT take hold of it first: the throw of a spring board then ends hanging.
+	if from is DfAirborneMove and from.cfg.check_for_vault_over and can_enter(MoveNames.SPEED_VAULT) \
+			and c.moves.registered(MoveNames.SPEED_VAULT).will_reach(ledge.edge):
+		return refuse("rising to where it is vaulted")
+	if can_enter(MoveNames.SWING) and c.moves.registered(MoveNames.SWING).flown_to(reach_cfg.bar_ahead_time):
+		return refuse("a bar to swing on is ahead")
 	if can_enter(MoveNames.LADDER) and c.moves.registered(MoveNames.LADDER).covers(ledge.edge):
 		return refuse("a ladder to climb is in front of it")
 	_found = ledge

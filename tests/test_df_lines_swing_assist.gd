@@ -23,6 +23,9 @@ func _course(records: Array, gap: float, top: float = 4.0) -> Callable:
 	var thickness := 4.0 if top == 4.0 else 0.5
 	w.box(Vector3(0, top - thickness / 2.0, -16.5 - gap), Vector3(10, thickness, 13))
 	var lines := DfLines.install(c, records)
+	# The tangent itself: the gaps below are measured for it.
+	c.config.move(DfLineMoveConfig).swing_launch_min = 0.0
+	c.config.move(DfLineMoveConfig).swing_launch_max = 90.0
 	return func(mark: float, exit: int, margin: float = 0.4) -> Dictionary:
 		c.config.move(DfLineMoveConfig).swing_grab_margin = margin
 		w.place(Vector3(0, 4, 0))
@@ -96,7 +99,7 @@ func test_a_low_barrier_blocks_the_body_arc_even_when_the_grip_ray_is_clear() ->
 	w.place(Vector3(0, 5, 0))
 	var paths: Array = records.map(func(r: Dictionary) -> DfLinePath: return DfLinePath.new(r))
 	var attempt := func() -> Variant:
-		return DfSwingAssist.transfer_velocity(c, paths, paths[0], Vector3(0, 7, 0), c.forward, 4.0,
+		return DfSwingAssist.transfer_velocity(c, paths, paths[0], Vector3(0, 7, 0), c.forward,
 			c.config.move(DfLineMoveConfig))
 	assert_not_null(attempt.call())
 	w.box(Vector3(0, 3.4, -2), Vector3(4, 6.8, 0.2))

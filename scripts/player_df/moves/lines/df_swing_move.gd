@@ -35,6 +35,33 @@ func _accepts(_path: DfLinePath, point: Vector3, tangent: Vector3, _offset: floa
 	var side := signf(toward)
 	return side * c.approach_direction().dot(normal) > 0.2 and side * c.forward.dot(normal) > 0.3
 
+## Whether the flight the body is on brings its hands to a bar within `seconds`,
+## which it may catch, with nothing between. What is in front of such a bar is not
+## to be taken hold of.
+func flown_to(seconds: float) -> bool:
+	var c = character
+	if c.grounded or c.input.crouch_held:
+		return false
+	var hand := _contact()
+	var speed: Vector3 = c.velocity
+	var dt := 0.05
+	var t := 0.0
+	while t < seconds:
+		t += dt
+		speed.y -= c.effective_gravity * dt
+		var next := hand + speed * dt
+		if c.body.sweeper.raycast(hand, next).hit:
+			return false
+		hand = next
+		for bar: DfLinePath in paths:
+			if bar.ready_at > c.telemetry.tick:
+				continue
+			var along := bar.nearest(hand)
+			var sample := bar.at(along)
+			if hand.distance_squared_to(sample.position) <= bar.reach ** 2 and _accepts(bar, sample.position, sample.tangent, along):
+				return true
+	return false
+
 func _attach() -> void:
 	var c = character
 	var sample := path.at(offset)
@@ -94,14 +121,13 @@ func tick(dt: float) -> StringName:
 	var timing := _angle - 1.0
 	if timing > -PI / 4.0 and _wants_jump():
 		var grip := path.at(offset).position
-		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, _omega, lc)
+		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, lc)
 		if assisted != null:
 			c.apply_gravity_window(0.73, 0.75)
 			c.telemetry.log_event("swing transfer")
 			return _release(assisted, true)
-		var tangent := _forward * cos(_angle)
-		tangent.y = sin(_angle)
-		var launch := tangent * (lc.swing_exit_speed * cos(timing))
+		var out := clampf(_angle, deg_to_rad(lc.swing_launch_min), deg_to_rad(lc.swing_launch_max))
+		var launch := (_forward * cos(out) + Vector3.UP * sin(out)) * (lc.swing_exit_speed * cos(out - 1.0))
 		var velocity := DfSwingAssist.ledge_assist(c, launch, _forward, lc.swing_grab_margin)
 		if velocity != launch:
 			c.telemetry.log_event("swing ledge assist")

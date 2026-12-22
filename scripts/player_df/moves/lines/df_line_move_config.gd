@@ -56,6 +56,14 @@ func body_lengths() -> PackedStringArray:
 @export var pump := 3.0
 ## m/s along the arc's tangent at release.
 @export var swing_exit_speed := 6.0
+## Not dfgk's: degrees the launch is held between, whatever the swing's own angle.
+## The tangent itself goes up and nowhere at the top of a swing, and out and down
+## near its bottom, and leaves a few frames that carry the body anywhere.
+@export var swing_launch_min := 35.0
+@export var swing_launch_max := 55.0
+## Not dfgk's: how far ahead of the bar the next hold is looked for, metres. The
+## most ME looks, at its fastest swing. [ME:CONFIRMED N5 16]
+@export var swing_aim_range := 6.0
 ## Metres a release may miss a ledge by and still be steered onto it; 0 for no
 ## help.
 @export var swing_grab_margin := 0.4

@@ -208,7 +208,7 @@ func test_a_sloping_top_is_pulled_onto_from_its_side_and_the_body_ends_standing_
 			w.step(1)
 			seen[c.moves.current_name] = true
 			i += 1
-		assert_true(seen.has(MoveNames.GRAB), "%d degrees" % degrees)
+		assert_true(seen.has(MoveNames.GRAB) or seen.has(MoveNames.SPEED_VAULT), "%d degrees" % degrees)
 		assert_eq(c.moves.current_name, MoveNames.WALKING, "%d degrees" % degrees)
 		assert_gt(c.footing.y, 1.5, "%d degrees" % degrees)
 		assert_eq(c.body.shape_height, c.standing_height, "%d degrees" % degrees)
