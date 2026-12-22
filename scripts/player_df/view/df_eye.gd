@@ -29,7 +29,8 @@ extends Node3D
 # dying frame on the clip's head, with the head hidden and the look locked.
 # Which of the two a death starts in is settled as it happens: the head for a
 # player in the eye view with the setting on (`ragdoll_eye`), outside for
-# everyone else. V changes it at any time until the respawn, for that death only.
+# everyone else. V changes it at any time until the respawn, and the setting
+# with it.
 
 ## [PKG CameraRig third person] The chase camera hangs off the same rig as the
 ## eye -- the steps eased out, the head's movement ridden -- pulled back over
@@ -137,14 +138,18 @@ var chase: bool:
 		if player != null and player.character != null:
 			player.character.view_from_outside = on
 
-## V: the view the player chose, kept. While dead it changes how this death is
-## seen and not what was chosen.
+## V: the view the player chose, kept. While dead it is the ragdoll's view that is
+## chosen, and kept as the setting (`ragdoll_eye`); the living view stays.
 func toggle_chase() -> void:
 	if player == null:
 		return
 	if player.rules.dead:
 		if _death_inside != null:
 			_death_inside = not _death_inside
+			ragdoll_eye = _death_inside
+			var settings := SettingsStore.load_settings()
+			settings.ragdoll_first_person = ragdoll_eye
+			SettingsStore.save_settings(settings)
 		return
 	chase = not chase
 	framing.on = chase
