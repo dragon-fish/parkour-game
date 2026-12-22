@@ -430,12 +430,15 @@ func _s_cam_hang() -> void:
 	_input.set_move(0, 0)
 
 ## A drop past the hard landing's height: the 20 degree press, coming back.
-## The picture at 85, 60, 40 and 15 health.
+## The picture at 85, 60, 40 and 15 health, then through one flash of the alarm.
 func _s_cam_wounds() -> void:
 	await _station(2)
 	for amount: float in [15.0, 25.0, 20.0, 25.0]:
 		_player.take_damage(amount, 2)
 		await _ticks(60)
+		await _frame_shot()
+	for i in 4:
+		await _ticks(12)
 		await _frame_shot()
 	_player.reset_health()
 

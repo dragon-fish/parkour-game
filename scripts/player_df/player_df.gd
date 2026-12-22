@@ -45,12 +45,21 @@ const FALL_BLUR_OUT_S := 0.75
 const FALL_TINT := Color(0.6, 0.0, 0.0, 0.6)
 const FALL_BLUR := 0.6
 ## The picture is the health bar: anything lost shows, in proportion, with no
-## threshold. [ME:CONFIRMED MirrorsEdge.exe HudEffectManager: on below 100
+## threshold but the alarm's below. [ME:CONFIRMED MirrorsEdge.exe HudEffectManager: on below 100
 ## health, its material given Health * 0.01] How much of each at no health is a
 ## dial: the original's is inside the material.
 const WOUNDED_DESATURATION := 0.8
 const WOUNDED_EDGE := 0.6
 const WOUNDED_EDGE_COLOR := Color(0.6, 0.0, 0.0)
+## Dials: from this share of health down the red edge flashes, a warning: how
+## often, how strong at its brightest where it starts and at no health, and the
+## share of that it falls back to between flashes.
+const ALARM_AT := 0.3
+const ALARM_HZ := 1.2
+const ALARM_EDGE_FROM := 0.8
+const ALARM_EDGE_TO := 1.0
+const ALARM_LOW := 0.3
+const ALARM_COLOR := Color(0.85, 0.0, 0.0)
 
 ## Render layers the body is on in only one view, the same convention the ME
 ## camera uses (layer 2 first person only, layer 3 third person only), so a
@@ -114,6 +123,8 @@ var _flash_fade := HAZARD_FADE_S
 ## Seconds since the last hard landing that hurt; INF when its blur is over.
 var _fall_blur := INF
 var _wound_shown := 0.0
+## Seconds the alarm has been flashing.
+var _alarm := 0.0
 var _death_announced := false
 ## Seconds since the body died; zero alive. The death camera and grade read it.
 var death_time := 0.0
@@ -409,6 +420,7 @@ func _show_wounds(delta: float) -> void:
 	if rules.dead or _dying:
 		_fall_blur = INF
 		_wound_shown = 0.0
+		_alarm = 0.0
 		return
 	if _fall_blur < INF:
 		_fall_blur += delta
@@ -417,12 +429,21 @@ func _show_wounds(delta: float) -> void:
 		if out >= 1.0:
 			_fall_blur = INF
 	var lost := 1.0 - clampf(rules.hp / rules.max_health, 0.0, 1.0)
-	if lost == _wound_shown:
+	var left := 1.0 - lost
+	var alarmed := left <= ALARM_AT + 1e-4
+	if lost == _wound_shown and not alarmed and _alarm == 0.0:
 		return
 	# Eased on, so a blow drains the picture instead of cutting it.
 	_wound_shown = move_toward(_wound_shown, lost, delta * 2.0)
 	screen_effects.set_desaturation(WOUNDED_DESATURATION * _wound_shown)
-	screen_effects.set_vignette(WOUNDED_EDGE_COLOR, WOUNDED_EDGE * _wound_shown, 0.6)
+	if not alarmed:
+		_alarm = 0.0
+		screen_effects.set_vignette(WOUNDED_EDGE_COLOR, WOUNDED_EDGE * _wound_shown, 0.6)
+		return
+	# Starts at its brightest: the flash is what says the line was crossed.
+	var flash := lerpf(ALARM_LOW, 1.0, 0.5 + 0.5 * cos(TAU * ALARM_HZ * _alarm))
+	_alarm += delta
+	screen_effects.set_vignette(ALARM_COLOR, flash * lerpf(ALARM_EDGE_TO, ALARM_EDGE_FROM, left / ALARM_AT), 0.75)
 
 ## dfgk Player.strike(): takes `amount` of `cause` with `forces` ([{part,
 ## point, impulse}] on the parts of `pose`, a DfRagdollPose from pose()). A
