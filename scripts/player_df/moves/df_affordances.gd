@@ -35,9 +35,10 @@ static func coil_order() -> Array:
 	return [MoveNames.COIL]
 
 ## PKG: what Walking offers the body to, first to last (walking_move.gd). The
-## jump press goes to the springboard, then the dodge, then the plain jump; the
+## jump press goes to the dodge, then the springboard, then the plain jump; the
 ## crouch press to the slide, then the crouch. Each spends the press itself, as
 ## the LAST thing it checks, so a press a move refuses is still there for the
-## next.
+## next. The dodge before the springboard is ME's order, not dfgk's: a strafe
+## key held says which way, and the board is only what happens to be ahead.
 static func ground_order() -> Array:
-	return [MoveNames.SPRING_BOARD, MoveNames.DODGE_JUMP, MoveNames.JUMP, MoveNames.SLIDE, MoveNames.CROUCH]
+	return [MoveNames.DODGE_JUMP, MoveNames.SPRING_BOARD, MoveNames.JUMP, MoveNames.SLIDE, MoveNames.CROUCH]

@@ -132,3 +132,13 @@ func test_the_throw_goes_where_the_view_points_at_the_launch_not_along_the_plant
 	assert_eq(run.seen[1], MoveNames.SPRING_BOARD)
 	# Facing -Z at the press; turned round, the body is thrown back toward +Z.
 	assert_gt(run.hand_off.z, 0.0)
+
+func test_a_strafe_key_held_dodges_though_a_spring_board_is_ahead() -> void:
+	_fresh()
+	_two_tiers(w)
+	w.place(Vector3(0, 0, FACE + 1.0))
+	w.step(2)
+	w.input.set_move(-1, 0)
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(w.character.moves.current_name, MoveNames.DODGE_JUMP)

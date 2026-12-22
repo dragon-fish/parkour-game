@@ -89,3 +89,16 @@ func test_walking_into_wire_hurts_once_and_staying_in_hurts_without_stumbling_ag
 	await step(25)
 	assert_almost_eq(p.current_hp(), 30.0, 0.01, "the pain clock did not hurt")
 	assert_eq(p.current_move_name(), MoveNames.WALKING)
+
+func test_out_of_a_fence_is_square_off_its_face_and_nowhere_from_inside_it() -> void:
+	var fence := Area3D.new()
+	var shape := CollisionShape3D.new()
+	shape.shape = BoxShape3D.new()
+	shape.shape.size = Vector3(4, 2, 0.2)
+	fence.add_child(shape)
+	fence.rotation.y = deg_to_rad(30)
+	add_child_autofree(fence)
+	var out := DfHazardSide.away_from(fence, fence.to_global(Vector3(1.2, 0.5, 0.6)))
+	assert_almost_eq(out.dot(fence.global_basis.z), 1.0, 1e-3)
+	assert_eq(DfHazardSide.away_from(fence, fence.global_position), Vector3.ZERO)
+	assert_eq(DfHazardSide.away_from(null, Vector3.ZERO), Vector3.ZERO)

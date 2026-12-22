@@ -92,6 +92,7 @@ var _keyboard: DfKeyboardInputSource = null
 var _dying := false
 ## The STAGGER the next tick takes, or null, and how strong its flash still is.
 var _hazard: StatusSpec = null
+var _hazard_source: Object = null
 var _flash := 0.0
 var _death_announced := false
 ## Seconds since the body died; zero alive. The death camera and grade read it.
@@ -222,6 +223,7 @@ func respawn_reset() -> void:
 	_death_announced = false
 	death_time = 0.0
 	_hazard = null
+	_hazard_source = null
 	_flash = 0.0
 	_view.reset()
 	_place_here()
@@ -331,9 +333,10 @@ func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> 
 ## fence's, is played, and only for a body walking in: a renewal is the body
 ## still inside, which pain_pop() answers. Kept for the next tick: the volume
 ## reports from inside the physics step.
-func apply_status(spec: StatusSpec, _source: Object, _priority: int, fresh_contact: bool = false) -> void:
+func apply_status(spec: StatusSpec, source: Object, _priority: int, fresh_contact: bool = false) -> void:
 	if fresh_contact and spec != null and spec.effect == Status.Effect.STAGGER:
 		_hazard = spec
+		_hazard_source = source
 
 func remove_status(_effect: int, _subject: StringName) -> void:
 	pass
@@ -347,15 +350,22 @@ func pain_pop(source: Object) -> void:
 
 func _take_hazard() -> void:
 	var spec := _hazard
+	var source := _hazard_source
 	_hazard = null
+	_hazard_source = null
 	if spec == null or rules.dead or noclip or current_move_name() in [MoveNames.STUMBLE, MoveNames.FALL_UNCONTROLLED]:
 		return
 	_hurt_by(spec)
 	if rules.dead:
 		return
-	# Back the way it came; a body that was not moving, back from where it looks.
-	var travel := Vector3(character.velocity.x, 0.0, character.velocity.z)
-	character.moves.force(MoveNames.STUMBLE, -travel.normalized() if travel.length() > 0.5 else -character.forward)
+	# Off the face of what hurt it. DO NOT take the view or the way of travel
+	# where there is a face: run at a slant into a fence, the body is then driven
+	# along the wire and not off it. Over the top of one, back the way it came.
+	var away := DfHazardSide.away_from(source, character.body.position)
+	if away == Vector3.ZERO:
+		var travel := Vector3(character.velocity.x, 0.0, character.velocity.z)
+		away = -travel.normalized() if travel.length() > 0.5 else -character.forward
+	character.moves.force(MoveNames.STUMBLE, away)
 
 func _hurt_by(spec: StatusSpec) -> void:
 	if rules.dead or noclip:

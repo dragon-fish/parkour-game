@@ -36,7 +36,8 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 		_travel = PackedVector2Array()
 		c.velocity = _away * stumble.throw_speed + Vector3.UP * stumble.throw_up_speed
 		return
-	var from_behind: bool = _away.dot(c.forward) > 0.0
+	# Well behind: struck on the side, it is not pitched the long way.
+	var from_behind: bool = _away.dot(c.forward) > 0.5
 	_duration = stumble.forward_duration if from_behind else stumble.back_duration
 	_travel = stumble.forward_travel if from_behind else stumble.back_travel
 	c.velocity = Vector3.ZERO
