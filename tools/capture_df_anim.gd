@@ -440,6 +440,14 @@ func _s_cam_wounds() -> void:
 	for i in 4:
 		await _ticks(12)
 		await _frame_shot()
+	# Nearly none left, then the edge going as the health comes back.
+	_player.take_damage(11.0, 2)
+	await _ticks(60)
+	await _frame_shot()
+	_player.rules.hp = 60.0
+	for i in 3:
+		await _ticks(20)
+		await _frame_shot()
 	_player.reset_health()
 
 func _s_cam_hardland() -> void:

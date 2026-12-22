@@ -357,4 +357,6 @@ func _death_grade(dead: bool) -> void:
 	var k := pow(clampf(float(player.death_time) / DEATH_SECONDS, 0.0, 1.0), 2.0)
 	var transition := death.blur if dying else 0.0
 	effects.set_blur(maxf(transition, k * 0.45))
-	effects.set_grade(1.0 - k * 0.28, 1.0 + k * 0.4)
+	# From where the wounds left it: a picture that was failing does not brighten
+	# as the body dies.
+	effects.set_grade(minf(effects.brightness, 1.0 - k * 0.28), maxf(effects.contrast, 1.0 + k * 0.4))
