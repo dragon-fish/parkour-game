@@ -39,9 +39,10 @@ static var COIL_LAND_DEG := 7.5
 static var COIL_LAND_RISE := 0.2
 static var COIL_LAND_RECOVER := 0.3
 static var COIL_LAND_BOUNCE_DEG := 1.0
-## [PKG LandingConfig.camera_pitch_offset] 0.35 rad: the hard landing tips the
-## view down this far at the impact, back to level by the end of the hold.
-static var HARD_LANDING_DEG := 20.05
+## Dial: how far the hard landing tips the view down at the impact, back to level
+## by the end of the hold. Small: the figure's crouch is what takes the eye down.
+## DO NOT put PKG's 0.35 rad back with it: that reads as looking at the floor.
+static var HARD_LANDING_DEG := 6.0
 ## [PKG turn_roll_*] The bank into a turn: the most it leans, at this turn rate
 ## (deg/s) and this speed (m/s), eased at this rate (1/s).
 static var TURN_ROLL_MAX_DEG := 2.0

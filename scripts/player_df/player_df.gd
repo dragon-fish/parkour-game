@@ -35,6 +35,22 @@ const LETHAL_VOLUME_DAMAGE := 1000.0
 ## the ME player's own.
 const HAZARD_TINT := Color(0.6, 0.0, 0.0)
 const HAZARD_FADE_S := 0.6
+## A hard landing's red, and its blur: in, held, and out again, seconds.
+## [ME:CONFIRMED DefaultHudEffects.ini TdHudEffect_FallDamage]
+const FALL_FADE_S := 0.87
+const FALL_BLUR_IN_S := 0.2
+const FALL_BLUR_HOLD_S := 0.12
+const FALL_BLUR_OUT_S := 0.75
+## Dials: the red's alpha, and the blur at its strongest.
+const FALL_TINT := Color(0.6, 0.0, 0.0, 0.6)
+const FALL_BLUR := 0.6
+## The picture is the health bar: anything lost shows, in proportion, with no
+## threshold. [ME:CONFIRMED MirrorsEdge.exe HudEffectManager: on below 100
+## health, its material given Health * 0.01] How much of each at no health is a
+## dial: the original's is inside the material.
+const WOUNDED_DESATURATION := 0.8
+const WOUNDED_EDGE := 0.6
+const WOUNDED_EDGE_COLOR := Color(0.6, 0.0, 0.0)
 
 ## Render layers the body is on in only one view, the same convention the ME
 ## camera uses (layer 2 first person only, layer 3 third person only), so a
@@ -94,6 +110,10 @@ var _dying := false
 var _hazard: StatusSpec = null
 var _hazard_source: Object = null
 var _flash := 0.0
+var _flash_fade := HAZARD_FADE_S
+## Seconds since the last hard landing that hurt; INF when its blur is over.
+var _fall_blur := INF
+var _wound_shown := 0.0
 var _death_announced := false
 ## Seconds since the body died; zero alive. The death camera and grade read it.
 var death_time := 0.0
@@ -225,6 +245,7 @@ func respawn_reset() -> void:
 	_hazard = null
 	_hazard_source = null
 	_flash = 0.0
+	_fall_blur = INF
 	_view.reset()
 	_place_here()
 
@@ -372,14 +393,36 @@ func _hurt_by(spec: StatusSpec) -> void:
 		return
 	take_damage(spec.amount, PlayerContract.CAUSE_HAZARD)
 	_flash = 1.0
+	_flash_fade = HAZARD_FADE_S
 	screen_effects.set_tint(spec.tint if spec.tint.a > 0.0 else HAZARD_TINT, _flash)
 
 ## Leaves the tint alone once dead: the death sequence draws with it.
 func _fade_flash(delta: float) -> void:
 	if _flash <= 0.0 or rules.dead or _dying:
 		return
-	_flash = maxf(_flash - delta / HAZARD_FADE_S, 0.0)
+	_flash = maxf(_flash - delta / _flash_fade, 0.0)
 	screen_effects.set_tint(screen_effects.tint_color(), _flash)
+
+## The blur of a hard landing and the picture of the health left. Silent once
+## dead, as _fade_flash().
+func _show_wounds(delta: float) -> void:
+	if rules.dead or _dying:
+		_fall_blur = INF
+		_wound_shown = 0.0
+		return
+	if _fall_blur < INF:
+		_fall_blur += delta
+		var out := (_fall_blur - FALL_BLUR_IN_S - FALL_BLUR_HOLD_S) / FALL_BLUR_OUT_S
+		screen_effects.set_blur(FALL_BLUR * clampf(minf(_fall_blur / FALL_BLUR_IN_S, 1.0 - out), 0.0, 1.0))
+		if out >= 1.0:
+			_fall_blur = INF
+	var lost := 1.0 - clampf(rules.hp / rules.max_health, 0.0, 1.0)
+	if lost == _wound_shown:
+		return
+	# Eased on, so a blow drains the picture instead of cutting it.
+	_wound_shown = move_toward(_wound_shown, lost, delta * 2.0)
+	screen_effects.set_desaturation(WOUNDED_DESATURATION * _wound_shown)
+	screen_effects.set_vignette(WOUNDED_EDGE_COLOR, WOUNDED_EDGE * _wound_shown, 0.6)
 
 ## dfgk Player.strike(): takes `amount` of `cause` with `forces` ([{part,
 ## point, impulse}] on the parts of `pose`, a DfRagdollPose from pose()). A
@@ -453,6 +496,11 @@ func _on_damage(_amount: float, cause: int, impulse: Vector3) -> void:
 		_view.damage.reset()
 	elif _view.damage_shake and impulse != Vector3.ZERO:
 		_view.damage.hit(false, impulse, 1.0, character.yaw, character.pitch)
+	if cause == PlayerContract.CAUSE_HARD_LANDING and not rules.dead and not _dying:
+		_flash = 1.0
+		_flash_fade = FALL_FADE_S
+		_fall_blur = 0.0
+		screen_effects.set_tint(FALL_TINT, _flash)
 	if not rules.dead or _dying or _death_announced:
 		return
 	_death_announced = true
@@ -597,6 +645,7 @@ func _physics_process(delta: float) -> void:
 	_take_external_shift()
 	_take_hazard()
 	_fade_flash(delta)
+	_show_wounds(delta)
 	if rules.dead:
 		begin_death()
 		# dfgk: the body is the doll's once it has one, and the character waits.

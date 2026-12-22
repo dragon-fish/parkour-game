@@ -143,7 +143,9 @@ func candidates(state: BodyState) -> Array:
 		"SoftLanding", "FallUncontrolled":
 			return _join(["LiftAir_Fall_Air"], AIRBORNE)
 		"Landing":
-			return ["Jump_Land", "NinjaJump_Land", "Crouch_Idle", "Idle"]
+			# DO NOT lead with Crouch_Enter: it takes half a second to go down, and
+			# the impact reads as sitting. Blended to at once, the body drops.
+			return ["Crouch_Exit", "Idle"] if state.variant == "rising" else ["Crouch_Idle", "Jump_Land", "Idle"]
 		"Stumble":
 			# DO NOT play Hit_Knockback for it: that one lands flat on the back, and
 			# the eye goes through the collar on the way.

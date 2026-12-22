@@ -37,6 +37,12 @@ func look_limits() -> DfLookLimits:
 	var landing: DfLandingMoveConfig = cfg
 	return DfLookLimits.yaw(_entry_yaw, deg_to_rad(landing.look_yaw_half_span_deg))
 
+## "down" in the crouch the impact ends in, "rising" out of it. Presentation
+## only: the body's own height is a standing one throughout.
+func pose() -> DfMovePose:
+	var landing: DfLandingMoveConfig = cfg
+	return DfMovePose.of("rising" if character.moves.time >= landing.lockout_time - landing.rise_time else "down")
+
 func tick(dt: float) -> StringName:
 	var c = character
 	var landing: DfLandingMoveConfig = cfg

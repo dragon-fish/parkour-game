@@ -25,7 +25,7 @@ extends SceneTree
 # IK's cost per frame.
 
 const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye", "stumble", "transfer"]
-const CAMERA_SCENARIOS := ["cam_lookdown", "cam_slide", "cam_wallrun", "cam_vault", "cam_hang", "cam_hardland", "cam_death"]
+const CAMERA_SCENARIOS := ["cam_lookdown", "cam_slide", "cam_wallrun", "cam_vault", "cam_hang", "cam_hardland", "cam_wounds", "cam_death"]
 ## The figure's IK: each shot from outside (_snap) and, where it shows, from the
 ## player's own eye (_eye_shot). "ik" runs them all; each prints the IK's
 ## per-frame cost at its end.
@@ -430,16 +430,22 @@ func _s_cam_hang() -> void:
 	_input.set_move(0, 0)
 
 ## A drop past the hard landing's height: the 20 degree press, coming back.
+## The picture at 85, 60, 40 and 15 health.
+func _s_cam_wounds() -> void:
+	await _station(2)
+	for amount: float in [15.0, 25.0, 20.0, 25.0]:
+		_player.take_damage(amount, 2)
+		await _ticks(60)
+		await _frame_shot()
+	_player.reset_health()
+
 func _s_cam_hardland() -> void:
 	await _hub()
 	await _place(Vector3(0.0, 6.5, -8.0), 0.0)
 	await _until(func() -> bool: return _player.current_move_name() == &"Landing")
-	await _ticks(2)
-	await _frame_shot()
-	await _ticks(40)
-	await _frame_shot()
-	await _ticks(70)
-	await _frame_shot()
+	for wait: int in [2, 10, 24, 40, 14, 20, 14]:
+		await _ticks(wait)
+		await _frame_shot()
 	_input.set_move(0, 0)
 
 ## A blow that kills the body standing before a wall: the wall death and the
