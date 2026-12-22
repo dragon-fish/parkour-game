@@ -27,8 +27,9 @@ extends Resource
 ## How far under the feet a floor is still walked down onto rather than fallen to.
 @export var max_step_down_height := 0.35
 ## Not dfgk's: whether a body whose centre is out over a drop slides off, as ME's
-## does. A touch screen may want it off: every narrow edge is harder with it.
-@export var slide_off_ledges := true
+## does. OFF ON PURPOSE, though a flat base then stands on a crack: with it on, the
+## edges feel wrong and some spots get much harder, the more so on a touch screen.
+@export var slide_off_ledges := false
 ## [ME:CONFIRMED decompile] CheckValidFloor: how far past the edge the centre may
 ## be and still stand, metres, and half the width of a rail too narrow to stand
 ## on; and SlideOffLedge's timer, seconds.

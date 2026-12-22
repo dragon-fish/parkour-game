@@ -195,6 +195,7 @@ func test_the_turn_key_in_a_crouch_turns_round_without_standing_up() -> void:
 ## A platform 5 m up with its edge at z = 0, and the body `past` metres beyond it.
 func _over_the_edge(past: float, more: Callable = Callable()) -> void:
 	_crouch_world()
+	w.config.body.slide_off_ledges = true
 	w.box(Vector3(0, 4.5, -2), Vector3(6, 1, 4))
 	if more.is_valid():
 		more.call()
@@ -208,6 +209,7 @@ func test_a_body_with_its_centre_over_a_drop_slides_off_the_edge() -> void:
 
 func test_holding_forward_against_a_wall_does_not_keep_a_body_on_its_trim() -> void:
 	_crouch_world()
+	w.config.body.slide_off_ledges = true
 	w.box(Vector3(0, 6, -2), Vector3(6, 12, 4))
 	w.box(Vector3(0, 4.95, 0.05), Vector3(6, 0.1, 0.1))
 	w.place(Vector3(0, 5, 0.41))
@@ -217,6 +219,7 @@ func test_holding_forward_against_a_wall_does_not_keep_a_body_on_its_trim() -> v
 
 func test_a_handrail_is_run_along_and_not_stood_on() -> void:
 	_crouch_world()
+	w.config.body.slide_off_ledges = true
 	w.box(Vector3(0, 4.96, -20), Vector3(0.08, 0.08, 40))
 	w.place(Vector3(0, 5, -1))
 	w.character.velocity = Vector3(0, 0, -6)
@@ -238,6 +241,7 @@ func test_a_body_only_just_past_the_edge_or_over_a_gap_stands() -> void:
 
 func test_a_step_is_climbed_slowly_without_being_slid_off() -> void:
 	_crouch_world()
+	w.config.body.slide_off_ledges = true
 	w.box(Vector3(0, 0.19, -10), Vector3(6, 0.38, 19))
 	w.place(Vector3.ZERO)
 	w.input.set_move(0, 0.25)
