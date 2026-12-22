@@ -695,6 +695,7 @@ func _interest_lines(annotations: Array, placements: Array) -> Node3D:
 			curve.add_point(inverse * p)
 		line.curve = curve
 		line.set("kind", LINE_KINDS[a["kind"]])
+		line.set("narrow_space", a.get("narrow_space", false))
 		# THE REACH IS NOT TAKEN FROM THE ORIGINAL'S BOX, though the manifest
 		# still measures it (annotations._volume_reach) and it is worth having
 		# on record. The box says where the move is allowed and which bar it is
