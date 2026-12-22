@@ -13,8 +13,11 @@ extends CanvasLayer
 # as in dfgk.
 #
 # NEVER HIDDEN BY A DEATH, unlike dfgk's: there is still something to rest the
-# eyes on, which is what keeps a tumbling view bearable. It is a small cross then,
-# which says that the controls are gone.
+# eyes on, which is what keeps a tumbling view bearable.
+#
+# A small cross means hurt and not answering: dead, or in one of HELPLESS. DO NOT
+# give it to a move that still reads a key, such as lying on the back, which
+# waits for one to get up.
 #
 # It also says what the body is doing:
 #   wall run                  a chevron the way a jump pushes off the wall, as seen:
@@ -60,6 +63,8 @@ const ARC_SPAN := PI / 3.0
 const ARC_TRACK_WIDTH := 2.0
 const ARC_MARK_WIDTH := 4.0
 const LAYER := 101
+## The moves that read no input at all, for having gone wrong.
+const HELPLESS: Array[StringName] = [MoveNames.FALL_UNCONTROLLED, MoveNames.LANDING, MoveNames.STUMBLE]
 const GROW_SECONDS := 0.14
 const PROMPT_OFFSET := 17.0
 const PROMPT_FADE_SECONDS := 0.12
@@ -123,15 +128,16 @@ func _process(delta: float) -> void:
 	var dead: bool = player != null and player.current_hp() <= 0.0
 	var clear := 1.0 - _curtain()
 	_mark.modulate.a = clear
-	if dead != _cross:
-		_cross = dead
+	var move: StringName = player.current_move_name() if player != null else &""
+	var helpless := dead or move in HELPLESS
+	if helpless != _cross:
+		_cross = helpless
 		_mark.queue_redraw()
 	var focus := get_tree().get_first_node_in_group(GROUP)
-	var ready := not dead and focus != null and focus.focused_button() != null
+	var ready := not helpless and focus != null and focus.focused_button() != null
 	if ready:
 		_prompt_label.text = focus.interact_label()
 	var target := 1.0 if ready else 0.0
-	var move: StringName = player.current_move_name() if player != null else &""
 	_grow = move_toward(_grow, target, delta / GROW_SECONDS)
 	var held := 1.0 if move == MoveNames.SKILL_ROLL and not dead else 0.0
 	if _held != held:
