@@ -5,14 +5,16 @@ extends CanvasLayer
 # a 4 px white dot at the centre that opens into a 20 px ring while a button
 # is aimed at within reach, with the interact key in a small box under it.
 #
-# Below ScreenEffects (layer 100), so a respawn fade covers it the way dfgk's
-# covering screen does. NOT hidden while the cursor is released for the F1
-# panel, as in dfgk.
+# ABOVE ScreenEffects (layer 100), below the tutorial's plates and the pause menu
+# (150, 200): it is what the eyes rest on against motion sickness, so no blur and
+# no wound's flash may ever soften or tint it. DO NOT put it back under them. A
+# curtain (a death's blackout, a respawn's or a teleport's cover) still takes it
+# away: see _curtain(). NOT hidden while the cursor is released for the F1 panel,
+# as in dfgk.
 #
 # NEVER HIDDEN BY A DEATH, unlike dfgk's: there is still something to rest the
 # eyes on, which is what keeps a tumbling view bearable. Dead and seen from the
-# head it is a small cross, which says that the controls are gone. It is drawn
-# over ScreenEffects then, clear of the death's blur, and goes with the blackout.
+# head it is a small cross, which says that the controls are gone.
 #
 # The level owns the buttons and the focus. A level with buttons puts one node
 # in GROUP answering focused_button() -> Node3D (null when nothing is aimed
@@ -29,8 +31,7 @@ const READY_SIZE := 20.0
 const BORDER := 2.0
 ## The cross's size, px, corner to corner of the square it fills.
 const CROSS_SIZE := 9.0
-const LAYER := 1
-const LAYER_DEAD := 101
+const LAYER := 101
 const GROW_SECONDS := 0.14
 const PROMPT_OFFSET := 17.0
 const PROMPT_FADE_SECONDS := 0.12
@@ -83,10 +84,8 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var dead: bool = player != null and player.current_hp() <= 0.0
-	layer = LAYER_DEAD if dead else LAYER
-	var effects: ScreenEffects = player.screen_effects if player != null else null
-	var black := dead and effects != null and effects.tint_color().get_luminance() < 0.05
-	_mark.modulate.a = 1.0 - effects.tint_amount if black else 1.0
+	var clear := 1.0 - _curtain()
+	_mark.modulate.a = clear
 	var cross: bool = dead and not player.view.outside
 	if cross != _cross:
 		_cross = cross
@@ -102,13 +101,20 @@ func _process(delta: float) -> void:
 	if size != _drawn_size:
 		_drawn_size = size
 		_mark.queue_redraw()
-	_prompt.modulate.a = _shown
+	_prompt.modulate.a = _shown * clear
 	_prompt.visible = _shown > 0.0
 	if _prompt.visible:
 		_prompt.reset_size()
 		var centre := _mark.size * 0.5
 		var rise := PROMPT_RISE * (1.0 - _ease_out(_grow))
 		_prompt.position = Vector2(centre.x - _prompt.size.x * 0.5, centre.y + PROMPT_OFFSET - rise)
+
+## How far a curtain is drawn over the picture, 0 to 1. The curtains and the
+## wounds' flashes share ScreenEffects' tint; a curtain is black, white or grey
+## and a flash is coloured.
+func _curtain() -> float:
+	var effects: ScreenEffects = player.screen_effects if player != null else null
+	return effects.tint_amount if effects != null and effects.tint_color().s < 0.1 else 0.0
 
 ## CSS ease-out, cubic-bezier(0, 0, 0.58, 1), close enough at this size.
 static func _ease_out(t: float) -> float:
