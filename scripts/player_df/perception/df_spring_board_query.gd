@@ -62,14 +62,16 @@ static func query(rig: DfProbeRig, limits: DfSpringBoardMoveConfig) -> Plants:
 	if plant_1 == null:
 		return null
 
-	# A plant is the top of something with a FACE toward the body. Points at the
+	# A plant is not a point up a slope the body is running at. Points at the
 	# right heights are also found up any ramp of 20 to 40 degrees, and a jump
 	# taken running up a ramp is a jump. DO NOT drop this for being absent from
-	# PKG: there it turns every such ramp into a spring board.
+	# PKG: there it turns every such ramp into a spring board. And DO NOT ask for
+	# a face there instead: a pipe carried clear of the ground has none, and ME
+	# takes it as a plant.
 	var half: float = (plant_1.y - feet.y) / 2.0
 	var from := Vector3(feet.x, feet.y + half, feet.z)
 	var riser := rig.ray(from, Vector3(plant_1.x, feet.y + half, plant_1.z))
-	if riser == null or not rig.is_wall(riser.normal):
+	if riser != null and not rig.is_wall(riser.normal):
 		return null
 
 	# Bearings from the facing outward, alternating sides: 0, +a, -a, +2a, ...
@@ -78,8 +80,11 @@ static func query(rig: DfProbeRig, limits: DfSpringBoardMoveConfig) -> Plants:
 	for k in range(1, 4):
 		bearings.append((half_fan * k) / 3.0)
 		bearings.append((-half_fan * k) / 3.0)
-	var radii: Array[float] = [limits.plant_spacing, limits.plant_spacing - limits.plant_spacing_tolerance,
-		limits.plant_spacing + limits.plant_spacing_tolerance]
+	# Close enough together that a rail no wider than the probe is not stepped over.
+	var radii: Array[float] = [limits.plant_spacing]
+	for k in range(1, floori(limits.plant_spacing_tolerance / step + 1e-6) + 1):
+		radii.append(limits.plant_spacing - k * step)
+		radii.append(limits.plant_spacing + k * step)
 	for bearing in bearings:
 		var toward := _turned(forward, bearing)
 		for radius in radii:

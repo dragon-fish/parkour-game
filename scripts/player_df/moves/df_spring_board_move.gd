@@ -45,6 +45,12 @@ class StepPath:
 	func stop() -> void:
 		abandon_path()
 
+## How far over a plant the room to stand is asked for. A plant found on the side
+## of a pipe or the lip of a rail reads lower than its top, and a body set at that
+## height is in the pipe: without this the same run springs or not by where the
+## press fell.
+const ROOM_LIFT := Vector3(0.0, 0.1, 0.0)
+
 var _path: StepPath
 var _plants: DfSpringBoardQuery.Plants = null
 var _phase := APPROACH
@@ -82,9 +88,9 @@ func offer(_from: DfMove) -> bool:
 	var plants := DfSpringBoardQuery.query(c.probes, cfg)
 	if plants == null:
 		return refuse("no two plants ahead")
-	if not c.fits_standing_at(plants.plant_1):
+	if not c.fits_standing_at(plants.plant_1 + ROOM_LIFT):
 		return refuse("no room on the first plant")
-	if not c.fits_standing_at(plants.plant_2):
+	if not c.fits_standing_at(plants.plant_2 + ROOM_LIFT):
 		return refuse("no room on the second plant")
 	if not c.consume_jump():
 		return refuse("jump press already spent")

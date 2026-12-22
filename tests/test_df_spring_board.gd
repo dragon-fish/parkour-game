@@ -91,6 +91,13 @@ func test_two_bare_poles_thinner_than_the_body_are_a_spring_board() -> void:
 	assert_eq(run.seen[1], MoveNames.SPRING_BOARD)
 	assert_eq(run.seen[2], MoveNames.FALLING)
 
+func test_a_pipe_clear_of_the_ground_and_a_thin_rail_behind_it_are_a_spring_board() -> void:
+	for spacing: float in [0.9, 1.0, 1.25, 1.35]:
+		var seen: Array = _attempt(func(t: DfWorld) -> void:
+			t.box(Vector3(0, 0.44, FACE - 0.08), Vector3(6, 0.15, 0.15))
+			t.box(Vector3(0, 1.4, FACE - 0.08 - spacing), Vector3(6, 0.08, 0.08)), {press_at = 1.0}).seen
+		assert_has(seen, MoveNames.SPRING_BOARD, "%.2f m apart" % spacing)
+
 func test_two_points_up_one_ramp_met_from_its_side_are_a_plain_jump() -> void:
 	# Over the ramp's side face its edge stands at the first plant's height, and
 	# a point further up the same slope at the second's: no tier between them.
