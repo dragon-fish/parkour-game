@@ -5,6 +5,10 @@ extends ParkourTest
 
 var w: DfWorld
 
+## The script run before leaves its floor in the shared space until it is freed.
+func before_all() -> void:
+	await wait_physics_frames(2)
+
 func before_each() -> void:
 	w = null
 

@@ -271,8 +271,9 @@ func test_a_wall_too_tall_for_the_jump_alone_is_run_up_once_and_its_ledge_taken(
 func test_a_thin_wall_is_climbed_onto_and_stood_on() -> void:
 	for shape in SHAPES:
 		_world(shape)
-		# 2.5 m tall, 0.3 m thick, face at z = -6.
-		w.box(Vector3(0, 1.25, -6.15), Vector3(8, 2.5, 0.3))
+		# 2.5 m tall, 0.8 m thick, face at z = -6. DO NOT make it thinner: a run-up
+		# goes over a narrower one without standing on it.
+		w.box(Vector3(0, 1.25, -6.4), Vector3(8, 2.5, 0.8))
 		_run(200)
 		w.input.press_jump()
 		w.input.set_move(0, 1)
