@@ -26,7 +26,10 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	_lost = 0.0
 	_start_yaw = c.yaw
 	_yaw = atan2(-normal.x, -normal.z)
-	var speed: float = c.velocity.length() * ramp.retain
+	# A chute flat enough to stand on is landed on first, as in ME, which ends
+	# the fall: only the level speed goes into the slide.
+	var arriving: float = c.horizontal_speed if normal.y >= c.body.walkable_floor_y else c.velocity.length()
+	var speed := arriving * ramp.retain
 	c.velocity = (normal * normal.y - Vector3.UP) * speed
 	c.fall.reset(c.body.feet.y)
 	c.posture.set_height(c.config.body.crouch_height)
@@ -53,12 +56,16 @@ func tick(dt: float) -> StringName:
 		c.jump()
 		return MoveNames.JUMP
 	var v: Vector3 = c.velocity
+	var gravity_scale := ramp.gravity_scale
 	if _lost == 0.0:
 		var speed := v.length()
 		var right := _normal.cross(Vector3.UP)
-		v = (v + right * (c.input.move.x * ramp.side_control * dt)).normalized() * speed
+		var strafe: float = c.input.strafe_axis
+		if absf(strafe) > ramp.side_deadzone:
+			v = (v + right * (signf(strafe) * ramp.side_control * dt)).normalized() * speed
+		gravity_scale = ramp.chute_gravity_scale * (2.0 - _normal.y * _normal.y)
 		c.fall.reset(body.feet.y)
-	v.y -= c.config.air.gravity * ramp.gravity_scale * dt
+	v.y -= c.config.air.gravity * gravity_scale * dt
 	if v.length() > ramp.max_speed:
 		v = v.normalized() * ramp.max_speed
 	# Only this fall treats a walkable chute as a sliding contact.
