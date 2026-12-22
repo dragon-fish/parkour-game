@@ -91,6 +91,18 @@ const OVERLAP_EPSILON := 1e-5
 ## body met, metres.
 const CLOSEST_SLACK := 0.002
 
+## _opposing(): how squarely a surface must face the motion to be what stopped
+## it, how far off one that does not the shape is drawn, and how many are.
+const OPPOSING_MIN := 0.02
+const OPPOSING_NUDGE := 0.004
+const OPPOSING_TRIES := 3
+## Cosine within which two normals read off one body are the same surface's.
+const SAME_SURFACE := 0.8
+## Contacts overlaps() reads of what the shape is in, and how deep a contact
+## other than the nearest must be to count, metres.
+const OVERLAP_CONTACTS := 32
+const OVERLAP_DEPTH := 0.01
+
 ## Collision objects never reported (the character's own body).
 var exclude: Array[RID] = []
 ## Layers the queries see.
@@ -148,6 +160,13 @@ func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
 			at_start.point = contact.point
 			at_start.body = contact.body
 			return at_start
+		# A hair inside a wall it moves along or away from. The cast ignores all
+		# of a body it starts in, floor and roof included when they are one mesh,
+		# so it is made from just outside. DO NOT cast from inside: the shape
+		# falls through the floor of the duct whose side it brushes.
+		if contact.distance < 0.0:
+			from += contact.normal * (OVERLAP_EPSILON * 10.0 - contact.distance)
+			params.transform.origin = from
 	params.motion = delta
 	var fractions := space.cast_motion(params)
 	params.motion = Vector3.ZERO
@@ -163,6 +182,7 @@ func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
 		params.margin = 0.0
 	if info.is_empty():
 		return no_hit()
+	info = _opposing(params, info, delta)
 	info = _closest_to(params, info, from + delta * safe, (unsafe - safe) * delta.length())
 	var out := Hit.new()
 	out.hit = true
@@ -177,6 +197,26 @@ func sweep(shape: Shape3D, from: Vector3, delta: Vector3) -> Hit:
 		if gap >= 0.0:
 			out.time = clampf(safe + gap / approach / length, safe, unsafe)
 	return out
+
+## `info`, or when what it names is not in the way of `delta` (a wall the shape
+## slides along), the contact that is. One body can be floor, walls and roof at
+## once, as a duct is, and Jolt names one contact of it, the wall as readily as
+## the floor the sweep came down on. Read again with the shape drawn a little off
+## each surface named that is not in the way.
+func _opposing(params: PhysicsShapeQueryParameters3D, info: Dictionary, delta: Vector3) -> Dictionary:
+	var space := _world.direct_space_state
+	var at := params.transform.origin
+	var way := delta.normalized()
+	var found := info
+	for i in OPPOSING_TRIES:
+		if way.dot(found["normal"]) < -OPPOSING_MIN:
+			break
+		params.transform.origin += (found["normal"] as Vector3) * OPPOSING_NUDGE
+		found = space.get_rest_info(params)
+		if found.is_empty():
+			break
+	params.transform.origin = at
+	return info if found.is_empty() or way.dot(found["normal"]) >= -OPPOSING_MIN else found
 
 ## The contact with the body `info` met, read at the safe placement `at`, which
 ## stops `slack` short of it: there the two are apart and the contact is their
@@ -198,7 +238,10 @@ func _closest_to(params: PhysicsShapeQueryParameters3D, info: Dictionary, at: Ve
 		if near.is_empty():
 			break
 		if near["rid"] == target:
-			out = near
+			# Nearest on the same body, but of another surface of it: a wall
+			# hugged is nearer than the floor being come down on.
+			if (near["normal"] as Vector3).dot(info["normal"]) > SAME_SURFACE:
+				out = near
 			break
 		skip.append(near["rid"])
 	params.exclude = exclude
@@ -229,6 +272,13 @@ func raycast(from: Vector3, to: Vector3) -> Hit:
 func overlaps(shape: Shape3D, position: Vector3) -> bool:
 	for contact in proximity(shape, position, 0.0):
 		if contact.distance < 0.0:
+			return true
+	# proximity() reads one contact of each body, and one body can be floor and
+	# roof at once: every contact pair is asked for its depth too. DO NOT leave
+	# this out: a body then stands up through the roof of a duct.
+	var pairs := _world.direct_space_state.collide_shape(_params(shape, position, 0.0), OVERLAP_CONTACTS)
+	for i in range(0, pairs.size() - 1, 2):
+		if pairs[i].distance_to(pairs[i + 1]) > OVERLAP_DEPTH:
 			return true
 	return false
 

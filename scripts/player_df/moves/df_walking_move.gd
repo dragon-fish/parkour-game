@@ -15,14 +15,18 @@ func _init(p_character) -> void:
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	character.velocity.y = 0.0
 
-## A transient obstruction during a turn is not a crouch transition.
 func pose() -> DfMovePose:
-	if character.posture.standing_blocked and not can_enter(MoveNames.CROUCH):
+	if character.posture.standing_blocked:
 		return DfMovePose.of("low")
 	return super.pose()
 
 func tick(dt: float) -> StringName:
 	var c = character
+	# A body with no room to stand is a crouched one: Crouch stands it up when
+	# there is. DO NOT walk it about short: it then takes neither a crouch nor a
+	# jump, and is drawn standing through the roof.
+	if c.posture.standing_blocked and can_enter(MoveNames.CROUCH):
+		return MoveNames.CROUCH
 	# A removed crouch ability cannot grant standing speed inside a duct.
 	if c.posture.standing_blocked:
 		var crouched: DfMoveConfig = c.config.move(DfCrouchMoveConfig)

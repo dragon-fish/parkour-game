@@ -370,3 +370,48 @@ func test_a_moving_floor_carries_the_body_and_its_eye_and_a_jump_keeps_its_veloc
 		world.step(1)
 		assert_almost_eq(c.velocity.x, velocity.x, 0.05)
 		DfWorld.drop(world)
+
+## A duct along Z whose floor, walls and roof are ONE body of triangles, as an ME
+## level's meshes are: 1.57 m high inside, its walls at x = +-0.8.
+func _one_mesh_duct() -> void:
+	var faces := PackedVector3Array()
+	for slab: Array in [
+		[Vector3(0, 1.0, 0), Vector3(2.0, 0.1, 30)], [Vector3(0, 2.72, 0), Vector3(2.0, 0.1, 30)],
+		[Vector3(0.85, 1.85, 0), Vector3(0.1, 1.8, 30)], [Vector3(-0.85, 1.85, 0), Vector3(0.1, 1.8, 30)],
+	]:
+		var mesh := BoxMesh.new()
+		mesh.size = slab[1]
+		for v in mesh.get_faces():
+			faces.append(v + slab[0])
+	var shape := ConcavePolygonShape3D.new()
+	shape.set_faces(faces)
+	var collision := CollisionShape3D.new()
+	collision.shape = shape
+	var body := StaticBody3D.new()
+	body.add_child(collision)
+	w.add_child(body)
+
+func test_a_duct_of_one_mesh_is_crouched_along_against_its_wall_without_falling_or_standing_up() -> void:
+	for side in [1.0, -1.0]:
+		DfWorld.drop(w)
+		_world("cylinder")
+		_one_mesh_duct()
+		var c := w.character
+		w.input.press_crouch()
+		c.posture.set_height(w.config.body.crouch_height)
+		w.place(Vector3(side * 0.38, 1.07, 10))
+		c.posture.set_height(w.config.body.crouch_height)
+		c.moves.start(MoveNames.CROUCH)
+		w.input.set_move(side, 1)
+		for i in 180:
+			w.step(1)
+			if c.moves.current_name != MoveNames.CROUCH:
+				break
+		assert_eq(c.moves.current_name, MoveNames.CROUCH)
+		assert_almost_eq(_feet().y, 1.05, 0.05)
+		assert_lt(_feet().z, 8.5)
+		# Let go of the key: there is no room to stand, so it stays down.
+		w.input.release_crouch()
+		w.step(60)
+		assert_eq(c.moves.current_name, MoveNames.CROUCH)
+		assert_almost_eq(c.body.shape_height, w.config.body.crouch_height, 1e-3)
