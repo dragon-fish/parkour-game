@@ -343,3 +343,30 @@ func test_a_round_pillar_is_walked_around() -> void:
 		w.pillar(0.9, -6, 1, 4)
 		_run(300)
 		assert_lt(_feet().z, -8.0, shape)
+
+func test_a_moving_floor_carries_the_body_and_its_eye_and_a_jump_keeps_its_velocity() -> void:
+	for velocity: Vector3 in [Vector3(3, 0, 0), Vector3(0, 8, 0), Vector3(0, -8, 0), Vector3(2, 4, 0)]:
+		var world := DfWorld.make(self, "cylinder")
+		var car := world.box(Vector3(0, 99.5, 0), Vector3(4, 1, 4))
+		world.place(Vector3(0, 100, 0))
+		world.step(10)
+		var c := world.character
+		var view := DfViewRig.new(c)
+		view.tick(DfWorld.TICK)
+		var stood := c.footing - car.position
+		var eye := view.eye(1.0) - car.position
+		for i in 60:
+			car.position += velocity * DfWorld.TICK
+			car.force_update_transform()
+			world.step(1)
+			view.tick(DfWorld.TICK)
+		assert_true(c.grounded)
+		assert_almost_eq(c.footing - car.position, stood, Vector3.ONE * 0.01)
+		for alpha: float in [0.0, 1.0]:
+			assert_almost_eq(view.eye(alpha) - car.position, eye, Vector3.ONE * 0.01)
+		car.position += velocity * DfWorld.TICK
+		car.force_update_transform()
+		world.input.press_jump()
+		world.step(1)
+		assert_almost_eq(c.velocity.x, velocity.x, 0.05)
+		DfWorld.drop(world)

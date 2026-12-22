@@ -52,6 +52,11 @@ func tick(dt: float) -> void:
 	var view := c.config.view
 	var feet_y := c.footing.y
 	var rate := clampf(view.step_smooth_speed * dt, 0.0, 1.0)
+	# A lift's travel is not a step: everything eased rides with the base.
+	var ridden := c.base_shift.y
+	_stage += ridden
+	_eased_feet_y += ridden
+	_previous_feet_y += ridden
 	_previous_eased_feet_y = _eased_feet_y
 	if not _primed:
 		_stage = feet_y

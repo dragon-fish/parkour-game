@@ -97,6 +97,15 @@ var _ceiling_left := 0.0
 var _recent_wall_normal := Vector3.ZERO
 var _recent_wall_side := 0
 var _recent_wall_timer := 0.0
+## Not dfgk's: what the body stands on and where that was, so that a lift or a
+## train carries it. Null off the ground.
+var _base: Node3D = null
+var _base_transform := Transform3D.IDENTITY
+## How far the base carried the body this tick, metres. The eye and the drawn
+## body move with it rigidly: a platform is drawn where the tick left it, so a
+## body eased or interpolated onto it is seen to shake.
+var base_shift := Vector3.ZERO
+var _base_velocity := Vector3.ZERO
 var _previous_feet := Vector3.ZERO
 var _current_feet := Vector3.ZERO
 
@@ -211,6 +220,8 @@ func teleport(feet: Vector3, p_yaw: float) -> void:
 	fall.reset(body.feet.y)
 	_current_feet = footing
 	_previous_feet = _current_feet
+	base_shift = Vector3.ZERO
+	_note_base()
 	telemetry.log_event("teleport")
 	for reset in _resets:
 		reset.call()
@@ -236,6 +247,8 @@ func _fly(dt: float) -> void:
 		wish.y -= 1.0
 	wish = wish.normalized() if wish.length_squared() > 1e-4 else Vector3.ZERO
 	velocity = wish * noclip_speed
+	_base = null
+	base_shift = Vector3.ZERO
 	_previous_feet = _current_feet
 	body.position += velocity * dt
 	_current_feet = footing
@@ -247,9 +260,12 @@ func _fly(dt: float) -> void:
 ## second landing event: the dead body's tick. The same sweeps and
 ## interpolation as flight.
 func tick_passive(dt: float) -> void:
-	_previous_feet = _current_feet
+	_ride_base(dt)
+	_previous_feet = _current_feet + base_shift
 	if _is_grounded:
 		velocity = Vector3.ZERO
+		_current_feet = footing
+		_note_base()
 		return
 	if moves.current_name != MoveNames.FALLING:
 		var momentum := velocity
@@ -275,6 +291,7 @@ func tick(dt: float) -> void:
 	if noclip:
 		_fly(dt)
 		return
+	_ride_base(dt)
 	posture.tick()
 	# Ground under the feet is where a fall would start from; in the air the
 	# depth below that point is what is being counted.
@@ -294,12 +311,13 @@ func tick(dt: float) -> void:
 	t.step_refusal = ""
 	t.wall = null
 
-	_previous_feet = _current_feet
+	_previous_feet = _current_feet + base_shift
 	var before := body.position
 	if moves.collides:
 		body.resolve_penetration()
 	moves.tick(dt)
 	_current_feet = footing
+	_note_base()
 	if not _is_grounded:
 		fall.update(body.feet.y)
 
@@ -599,6 +617,8 @@ func jump() -> void:
 	pre_jump_speed = horizontal_speed
 	if forward.dot(velocity) > 0.1:
 		velocity += forward * j.jump_add_xy
+	# ME: a jump off something moving keeps its velocity.
+	velocity += _base_velocity
 	jumped = true
 	telemetry.log_event("jump at %.1f km/h" % (horizontal_speed * 3.6))
 
@@ -659,6 +679,32 @@ func slope_allowance(feet: Vector3) -> float:
 func fits_standing_at(feet: Vector3) -> bool:
 	return fits_at(feet, standing_height)
 
+# --- what the body stands on -----------------------------------------------------
+
+## Carries the body by what its base moved since the last tick. The rise is
+## placed, not swept: the floor itself is what would stop the sweep.
+func _ride_base(dt: float) -> void:
+	base_shift = Vector3.ZERO
+	_base_velocity = Vector3.ZERO
+	if not _is_grounded or not is_instance_valid(_base) or not _base.is_inside_tree():
+		_base = null
+		return
+	var now := _base.global_transform
+	if now == _base_transform:
+		return
+	var before := body.position
+	var shift := now * (_base_transform.affine_inverse() * before) - before
+	body.position.y += shift.y
+	body.move(Vector3(shift.x, 0.0, shift.z))
+	base_shift = body.position - before
+	_base_velocity = base_shift / dt
+
+func _note_base() -> void:
+	var floor_body: Object = body.floor_hit.body if _is_grounded and body.on_floor and body.floor_hit != null else null
+	_base = floor_body as Node3D if is_instance_valid(floor_body) else null
+	if _base != null:
+		_base_transform = _base.global_transform
+
 # --- the wall last left ----------------------------------------------------------
 
 ## PKG: remembers the wall a move has just let go of, for `seconds`: `normal`
@@ -698,6 +744,8 @@ func recent_wall_refuses_climb_onto(point: Vector3) -> bool:
 func shift_records(offset: Vector3) -> void:
 	_previous_feet += offset
 	_current_feet += offset
+	# A wrap may have shifted the base along with the body: do not carry it twice.
+	_note_base()
 
 ## The feet's position between the last two ticks; `alpha` is the fixed-step
 ## loop's remainder.
