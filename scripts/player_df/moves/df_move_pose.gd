@@ -34,6 +34,8 @@ var anchor: Variant = null
 var bar: Variant = null
 ## Pendulum angle from vertical in radians, positive on the forward arc; NAN for none.
 var swing_angle := NAN
+## How fast it turns, rad/s, positive forward.
+var swing_speed := 0.0
 ## Progress of the hand exchange about the bar, from the original grip to its
 ## reverse; NAN for none.
 var swing_turn := NAN

@@ -636,10 +636,12 @@ func _s_ik_swing() -> void:
 	await _jump(1)
 	await _until(func() -> bool: return _player.current_move_name() == &"Swing")
 	await _ticks(10)
-	# The legs trailing, thrown up, held at the top and let down again.
-	for i in 9:
+	# Out, back and out again: the legs pushed out at both ends and late to follow.
+	for i in 18:
 		await _snap(Vector3(3.2, 0.0, 0.0))
 		await _eye_shot()
+		var swung: DfMovePose = _player.character.moves.pose
+		print("swing %d: body %.0f deg, legs %.0f deg on" % [i, rad_to_deg(swung.swing_angle), rad_to_deg(_player.figure.ik.swing_legs.bend)])
 		await _ticks(5)
 	await _snap(Vector3(0.0, 0.6, 3.0))
 	_input.set_move(0, 0)

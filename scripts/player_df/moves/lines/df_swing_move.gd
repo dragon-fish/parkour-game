@@ -88,6 +88,7 @@ func pose() -> DfMovePose:
 	out.anchor = path.at(offset).position
 	out.bar = DfLinePath.right_of(_forward)
 	out.swing_angle = _angle
+	out.swing_speed = _omega
 	out.swing_turn = _turn.progress if _turn != null else NAN
 	return out
 

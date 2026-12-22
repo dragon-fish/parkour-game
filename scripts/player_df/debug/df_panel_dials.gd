@@ -61,8 +61,8 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 	dials.add_group("stride", DfDials.static_fields(DfStrideWarp, ["MIN", "MAX", "PELVIS_DROP", "CADENCE", "EASE_TIME"]))
 	dials.add_group("feet", DfDials.static_fields(DfFootPlacement, ["REACH", "PELVIS_DROP", "FIRM_BELOW", "AT_RUN",
 		"EASE_TIME", "SMOOTH_STEPS", "SEARCH_RADIUS", "SEARCH_BUDGET", "LEVEL_GAP", "LEVEL_RADIUS", "LEVEL_BUDGET"]))
-	dials.add_group("swing legs", DfDials.static_fields(DfSwingLegs, ["KICK_FROM", "KICK_UNTIL", "KICK_PACE",
-		"KICK_DAMPING", "KICK_HIGH", "TRAIL", "TRAIL_STRAIGHT", "KICK_STRAIGHT", "CURL", "SPLIT"]))
+	dials.add_group("swing legs", DfDials.static_fields(DfSwingLegs, ["FRONT", "BACK", "HIGHEST", "PUSH_FROM",
+		"PUSH_FULL", "LINGER", "TURNOVER", "STRENGTH", "HOLD", "WEIGHT", "FRONT_STRAIGHT", "BACK_STRAIGHT", "CURL", "SPLIT"]))
 	dials.add_group("hands", DfDials.static_fields(HANDS, ["WRIST_BELOW", "WRIST_OUT", "WIDEN", "SHIMMY_REACH",
 		"STEP_AT", "SHUFFLE_STEP", "SHUFFLE_TIME", "SHUFFLE_LIFT", "SHUFFLE_DONE", "TRAIL_UNTIL", "STEP_LIFT",
 		"EASE_TIME", "CORNER_LIFT", "CORNER_REACH", "FINGER_TIP", "TURN", "TURN_ANGLE", "TURN_RETURN",

@@ -207,9 +207,11 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 	_bend_legs()
 	# Before the arms: the curl of the hips carries the shoulders a little.
 	if move == &"Swing" and not is_nan(move_pose.swing_angle):
-		swing_legs.update(move_pose.swing_angle, not is_nan(move_pose.swing_turn), figure.seconds)
+		swing_legs.update(move_pose.swing_angle, move_pose.swing_speed, not is_nan(move_pose.swing_turn), figure.seconds)
 		var forward := Vector3(-sin(move_pose.facing), 0.0, -cos(move_pose.facing))
-		swing_legs.pose_legs(rig, _spine[0], move_pose.swing_angle, forward, figure.body_height / 1.8)
+		# The drawn body's own angle: the move's steps at the physics rate.
+		var drawn := atan2(-figure._up.dot(forward), figure._up.y)
+		swing_legs.pose_legs(rig, _spine[0], drawn, forward, figure.body_height / 1.8)
 	else:
 		swing_legs.reset()
 	_plant_hand()
