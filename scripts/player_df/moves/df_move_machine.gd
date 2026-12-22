@@ -185,6 +185,20 @@ func lift_off() -> void:
 	_carried = {}
 	_switch_to(MoveNames.FALLING, true)
 
+## Takes the body from whatever has it and gives it to `name`: a blow, which
+## nothing the body is doing may decline. False when `name` cannot be entered or
+## already has the body.
+func force(name: StringName, payload: Variant = null) -> bool:
+	if _character.noclip or _current == null or _current.name == name or not can_enter(name):
+		return false
+	var held_off := not _current.collides()
+	_carried = {}
+	_switch_to(name, true, payload)
+	# A move that carries the body along a path may have it inside something.
+	if held_off:
+		_character.body.resolve_penetration()
+	return true
+
 func tick(dt: float) -> void:
 	if _current == null:
 		push_error("DfMoveMachine.tick() before start()")

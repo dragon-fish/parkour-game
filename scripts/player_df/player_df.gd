@@ -30,6 +30,11 @@ signal died_from_fall
 
 ## What a lethal volume takes off: a blow no body survives.
 const LETHAL_VOLUME_DAMAGE := 1000.0
+## Dials: the flash of a hazard whose status names no tint of its own (the
+## electric fence's is blue), its alpha the strength it starts at, and how many
+## seconds a full-strength one would take to fade.
+const HAZARD_TINT := Color(0.6, 0.0, 0.0, 0.5)
+const HAZARD_FADE_S := 1.2
 
 ## Render layers the body is on in only one view, the same convention the ME
 ## camera uses (layer 2 first person only, layer 3 third person only), so a
@@ -85,6 +90,9 @@ class _Gate:
 var _gate := _Gate.new()
 var _keyboard: DfKeyboardInputSource = null
 var _dying := false
+## The STAGGER the next tick takes, or null, and how strong its flash still is.
+var _hazard: StatusSpec = null
+var _flash := 0.0
 var _death_announced := false
 ## Seconds since the body died; zero alive. The death camera and grade read it.
 var death_time := 0.0
@@ -213,6 +221,8 @@ func respawn_reset() -> void:
 	rules.reset()
 	_death_announced = false
 	death_time = 0.0
+	_hazard = null
+	_flash = 0.0
 	_view.reset()
 	_place_here()
 
@@ -314,6 +324,53 @@ func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> 
 		return false
 	rules.damage(amount, cause, impulse)
 	return rules.dead
+
+# --- contract: volume statuses --------------------------------------------------
+
+## A ModifierVolume's status. Only STAGGER, barbed wire's and the electric
+## fence's, is played, and only for a body walking in: a renewal is the body
+## still inside, which pain_pop() answers. Kept for the next tick: the volume
+## reports from inside the physics step.
+func apply_status(spec: StatusSpec, _source: Object, _priority: int, fresh_contact: bool = false) -> void:
+	if fresh_contact and spec != null and spec.effect == Status.Effect.STAGGER:
+		_hazard = spec
+
+func remove_status(_effect: int, _subject: StringName) -> void:
+	pass
+
+## A pain-causing volume's clock with the body still inside: it hurts again,
+## and does not stumble again.
+func pain_pop(source: Object) -> void:
+	for spec: StatusSpec in source.apply:
+		if spec != null and spec.effect == Status.Effect.STAGGER:
+			_hurt_by(spec)
+
+func _take_hazard() -> void:
+	var spec := _hazard
+	_hazard = null
+	if spec == null or rules.dead or noclip or current_move_name() in [MoveNames.STUMBLE, MoveNames.FALL_UNCONTROLLED]:
+		return
+	_hurt_by(spec)
+	if rules.dead:
+		return
+	# Back the way it came; a body that was not moving, back from where it looks.
+	var travel := Vector3(character.velocity.x, 0.0, character.velocity.z)
+	character.moves.force(MoveNames.STUMBLE, -travel.normalized() if travel.length() > 0.5 else -character.forward)
+
+func _hurt_by(spec: StatusSpec) -> void:
+	if rules.dead or noclip:
+		return
+	take_damage(spec.amount, PlayerContract.CAUSE_HAZARD)
+	var tint := spec.tint if spec.tint.a > 0.0 else HAZARD_TINT
+	_flash = tint.a
+	screen_effects.set_tint(Color(tint, 1.0), _flash)
+
+## Leaves the tint alone once dead: the death sequence draws with it.
+func _fade_flash(delta: float) -> void:
+	if _flash <= 0.0 or rules.dead or _dying:
+		return
+	_flash = maxf(_flash - delta / HAZARD_FADE_S, 0.0)
+	screen_effects.set_tint(screen_effects.tint_color(), _flash)
 
 ## dfgk Player.strike(): takes `amount` of `cause` with `forces` ([{part,
 ## point, impulse}] on the parts of `pose`, a DfRagdollPose from pose()). A
@@ -529,6 +586,8 @@ func _physics_process(delta: float) -> void:
 	if character == null:
 		return
 	_take_external_shift()
+	_take_hazard()
+	_fade_flash(delta)
 	if rules.dead:
 		begin_death()
 		# dfgk: the body is the doll's once it has one, and the character waits.

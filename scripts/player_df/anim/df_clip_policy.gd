@@ -144,6 +144,10 @@ func candidates(state: BodyState) -> Array:
 			return _join(["LiftAir_Fall_Air"], AIRBORNE)
 		"Landing":
 			return ["Jump_Land", "NinjaJump_Land", "Crouch_Idle", "Idle"]
+		"Stumble":
+			# DO NOT play Hit_Knockback for it: that one lands flat on the back, and
+			# the eye goes through the collar on the way.
+			return ["Hit_Chest", "Idle"] if state.variant != "air" else _join(["LiftAir_Hit_L"], AIRBORNE)
 		"SkillRoll":
 			return ["Roll", "Jump_Start", "Idle"]
 		"RampSlide", "Slide":

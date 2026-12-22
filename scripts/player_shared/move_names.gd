@@ -40,6 +40,7 @@ const BALANCE: StringName = &"Balance"
 const LEDGE_WALK: StringName = &"LedgeWalk"
 const SWING: StringName = &"Swing"
 const ZIPLINE: StringName = &"Zipline"
+const STUMBLE: StringName = &"Stumble"
 
 ## df only: dfgk's lines mod has one ladder move. The ME player's ladder is
 ## Move.INTO_CLIMB then Move.CLIMB.
@@ -50,5 +51,5 @@ const SHARED_WITH_ME: Array[StringName] = [
 	WALKING, JUMP, FALLING, COIL, LANDING, SOFT_LANDING, FALL_UNCONTROLLED,
 	LAY_ON_GROUND, SKILL_ROLL, CROUCH, SLIDE, RAMP_SLIDE, WALL_CLIMB, WALL_RUN,
 	SPEED_VAULT, INTO_GRAB, GRAB, DODGE_JUMP, SPRING_BOARD, TURN_180, BALANCE,
-	LEDGE_WALK, SWING, ZIPLINE,
+	LEDGE_WALK, SWING, ZIPLINE, STUMBLE,
 ]

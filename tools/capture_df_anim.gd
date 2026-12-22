@@ -24,7 +24,7 @@ extends SceneTree
 # contacts from outside and from the eye (<scenario>_<n>_eye_...), and print the
 # IK's cost per frame.
 
-const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye"]
+const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye", "stumble"]
 const CAMERA_SCENARIOS := ["cam_lookdown", "cam_slide", "cam_wallrun", "cam_vault", "cam_hang", "cam_hardland", "cam_death"]
 ## The figure's IK: each shot from outside (_snap) and, where it shows, from the
 ## player's own eye (_eye_shot). "ik" runs them all; each prints the IK's
@@ -116,6 +116,44 @@ func _s_idle() -> void:
 	_input.look(0.0, 0.0)
 	await _ticks(8)
 	await _snap(Vector3(2.4, 0.3, -1.6))
+
+## An electric fence's blow: running, from outside; in the air; and from the eye.
+func _s_stumble() -> void:
+	for airborne: bool in [false, true]:
+		await _hub()
+		_input.set_move(0, 1)
+		await _ticks(40)
+		if airborne:
+			_input.press_jump()
+			await _ticks(14)
+		_shock()
+		for wait: int in [4, 8, 10, 12]:
+			await _ticks(wait)
+			await _snap(Vector3(2.6, 0.3, -1.2))
+		_input.release_jump()
+		await _ticks(60)
+	await _hub()
+	_input.set_move(0, 1)
+	await _ticks(40)
+	_shock()
+	_player.get_camera().make_current()
+	for wait: int in [3, 12, 20]:
+		await _ticks(wait)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var path := "%s/%s_%d_eye.png" % [_out, _scenario, _shot]
+		root.get_texture().get_image().save_png(path)
+		print("capture: %s" % path)
+		_shot += 1
+	_camera.make_current()
+
+func _shock() -> void:
+	var spec: Resource = (load("res://scripts/player/status/status_spec.gd") as GDScript).new()
+	spec.effect = Status.Effect.STAGGER
+	spec.amount = 25.0
+	spec.tint = Color(0.35, 0.65, 1.0, 0.5)
+	_player.reset_health()
+	_player.apply_status(spec, null, 0, true)
 
 func _s_run() -> void:
 	await _hub()
