@@ -2,8 +2,8 @@ class_name DfCrosshair
 extends CanvasLayer
 
 # dfgk's crosshair and interact prompt (packages/browser/src/interaction.ts):
-# a 4 px white dot at the centre that opens into a 20 px ring while a button
-# is aimed at within reach, with the interact key in a small box under it.
+# a 4 px white dot at the centre, a 20 px ring while a button is aimed at within
+# reach, with the interact key in a small box under it.
 #
 # ABOVE ScreenEffects (layer 100), below the tutorial's plates and the pause menu
 # (150, 200): it is what the eyes rest on against motion sickness, so no blur and
@@ -19,17 +19,19 @@ extends CanvasLayer
 # cue has one shape (SHAPES), and a shape comes and goes over its own time. It
 # knows no move by name: a move says what it means by its `cue`. DO NOT test for a
 # move here.
-#   CHEVRON   down or up; for a push off a wall, the way it goes as seen: sideways
-#             along the wall, up (ahead) turned to face off it
-#   GAPPED    a ring with a gap round the dot; the gap goes round once as the view
-#             does, and is back on top as the roll ends. The dot stays: a turning
-#             thing is not one to look at.
+#   CHEVRON   out beside the dot, pointing away from it, and going round it to a new
+#             direction: down or up; for a push off a wall, the way it goes as seen:
+#             sideways along the wall, up (ahead) turned to face off it
+#   GAPPED    a ring with a gap; the gap goes round once as the view does, and is
+#             back on top as the roll ends
 #   RING      something to use is aimed at
 #   BIG_DOT   [poolcore] with a halo: the view is not the player's
-#   CROSS     hurt and not answering
-#   ARC       [PKG] over the dot, with the beam's lean on it
-# WHATEVER THE SHAPE, its point (a chevron's tip, a ring's middle) is the exact
-# centre of the screen: the eyes hold on to that place.
+#   CROSS     four strokes about the dot: hurt and not answering
+#   ARC       [PKG] above the dot, with the beam's lean on it
+# THE DOT IS ALWAYS THERE, at the exact centre of the screen, and never moves: it
+# is what the eyes hold on to. Every shape is an ornament round it and grows out
+# of it. DO NOT draw a shape in its place, and DO NOT ask the eyes to rest on a
+# shape's own point: a chevron's tip on the centre is no centre to look at.
 #
 # The level owns the buttons and the focus. A level with buttons puts one node
 # in GROUP answering focused_button() -> Node3D (null when nothing is aimed
@@ -64,8 +66,9 @@ const SHAPE_SECONDS := {
 const DOT_SIZE := 4.0
 const READY_SIZE := 20.0
 const BORDER := 2.0
-## The cross's size, px, corner to corner of the square it fills.
-const CROSS_SIZE := 9.0
+## The cross's strokes: from and to, px from the centre.
+const CROSS_FROM := 5.5
+const CROSS_TO := 10.0
 ## [poolcore] The dot while the view is taken over, px across, the halo's width
 ## around it, and how long the change takes, seconds.
 const HELD_SIZE := 8.0
@@ -74,8 +77,10 @@ const HELD_SECONDS := 0.25
 ## The roll's ring, px across, and its gap, radians.
 const ROLL_SIZE := 22.0
 const ROLL_GAP := PI * 0.4
-## A chevron: the length of an arm, px, and its angle off the axis.
-const CHEVRON_ARM := 11.0
+## A chevron: how far out its corner is and the length of an arm, px, and the
+## arm's angle off the axis.
+const CHEVRON_REACH := 13.0
+const CHEVRON_ARM := 8.0
 const CHEVRON_HALF_ANGLE := PI * 0.25
 ## How fast a shown chevron comes round to a new direction, 1/s.
 const CHEVRON_TURN_RATE := 25.0
@@ -225,38 +230,44 @@ func _curtain() -> float:
 static func _ease_out(t: float) -> float:
 	return 1.0 - (1.0 - t) * (1.0 - t)
 
-## A ring of BORDER px whose outer edge is half the size across, with a dark
-## halo for dfgk's box-shadow; at the dot's size the ring closes into a disc.
 func _draw_mark() -> void:
 	var centre := (_mark.size * 0.5).round()
-	if _amounts[Shape.CROSS] > 0.0:
-		var arm := Vector2.ONE * CROSS_SIZE * 0.5
-		for pass_index in 2:
-			for along: Vector2 in [arm, Vector2(arm.x, -arm.y)]:
-				var over := along.normalized() if pass_index == 0 else Vector2.ZERO
-				_mark.draw_line(centre - along - over, centre + along + over,
-					Color(0.0, 0.0, 0.0, 0.75) if pass_index == 0 else Color.WHITE, BORDER + 2.0 * (1 - pass_index), true)
-		return
 	if _amounts[Shape.ARC] > 0.0:
 		_draw_lean(centre)
 	if _amounts[Shape.GAPPED] > 0.0:
 		_draw_roll(centre)
 	if _amounts[Shape.CHEVRON] > 0.0:
 		_draw_chevron(centre)
-		return
-	var open := _amounts[Shape.RING]
-	if _amounts[Shape.BIG_DOT] > 0.0 and open <= 0.0:
-		var share := _ease_out(_amounts[Shape.BIG_DOT])
-		var radius := lerpf(DOT_SIZE + BORDER, HELD_SIZE, share) * 0.5
+	if _amounts[Shape.RING] > 0.0:
+		_draw_ring(centre)
+	if _amounts[Shape.CROSS] > 0.0:
+		_draw_cross(centre)
+	_draw_dot(centre)
+
+## The dot, and as BIG_DOT comes in a bigger one with a halo.
+func _draw_dot(centre: Vector2) -> void:
+	var share := _ease_out(_amounts[Shape.BIG_DOT])
+	var radius := lerpf(DOT_SIZE, HELD_SIZE, share) * 0.5
+	if share > 0.0:
 		_mark.draw_circle(centre, radius + HELD_HALO * share, Color(1.0, 1.0, 1.0, 0.35 * share), true, -1.0, true)
-		_mark.draw_circle(centre, radius + 1.5, Color(0.0, 0.0, 0.0, 0.5), true, -1.0, true)
-		_mark.draw_circle(centre, radius, Color.WHITE, true, -1.0, true)
-		return
-	var outer := lerpf(DOT_SIZE, READY_SIZE, _ease_out(open)) * 0.5
-	var ring := outer - BORDER * 0.5
-	var halo := Color(0.0, 0.0, 0.0, 0.55 if open > 0.0 else 0.75)
-	_mark.draw_arc(centre, ring, 0.0, TAU, 48, halo, BORDER + 2.0, true)
-	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color.WHITE, BORDER, true)
+	_mark.draw_circle(centre, radius + lerpf(1.0, 1.5, share), Color(0.0, 0.0, 0.0, lerpf(0.75, 0.5, share)), true, -1.0, true)
+	_mark.draw_circle(centre, radius, Color.WHITE, true, -1.0, true)
+
+## A ring of BORDER px whose outer edge is half READY_SIZE out, with a dark halo
+## for dfgk's box-shadow.
+func _draw_ring(centre: Vector2) -> void:
+	var share := _ease_out(_amounts[Shape.RING])
+	var ring := (lerpf(DOT_SIZE, READY_SIZE, share) - BORDER) * 0.5
+	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color(0.0, 0.0, 0.0, 0.55 * share), BORDER + 2.0, true)
+	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color(1.0, 1.0, 1.0, share), BORDER, true)
+
+func _draw_cross(centre: Vector2) -> void:
+	for pass_index in 2:
+		for quarter in 4:
+			var out := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * quarter)
+			var over := 1.0 - pass_index
+			_mark.draw_line(centre + out * (CROSS_FROM - over), centre + out * (CROSS_TO + over),
+				Color(0.0, 0.0, 0.0, 0.75) if pass_index == 0 else Color.WHITE, BORDER + 2.0 * over, true)
 
 ## Turned as DfEye turns the view: once over, eased at both ends.
 func _draw_roll(centre: Vector2) -> void:
@@ -267,15 +278,14 @@ func _draw_roll(centre: Vector2) -> void:
 	_mark.draw_arc(centre, radius, from, to, 48, Color(0.0, 0.0, 0.0, 0.55 * share), BORDER + 2.0, true)
 	_mark.draw_arc(centre, radius, from, to, 48, Color(1.0, 1.0, 1.0, share), BORDER, true)
 
-## Two arms back from the centre, growing out of the dot. The stroke's outer
-## corner reaches half its width / sin(half angle) past the line's own corner, so
-## the line stands that much back and the sharp point is what is on the centre.
+## The whole of it scaled up out of the centre.
 func _draw_chevron(centre: Vector2) -> void:
-	var tip := centre - _points * (BORDER * 0.5 / sin(CHEVRON_HALF_ANGLE))
-	var arm := -_points * lerpf(DOT_SIZE * 0.5, CHEVRON_ARM, _ease_out(_amounts[Shape.CHEVRON]))
-	var line := PackedVector2Array([tip + arm.rotated(CHEVRON_HALF_ANGLE), tip, tip + arm.rotated(-CHEVRON_HALF_ANGLE)])
-	_mark.draw_polyline(line, Color(0.0, 0.0, 0.0, 0.6), BORDER + 2.0, true)
-	_mark.draw_polyline(line, Color.WHITE, BORDER, true)
+	var share := _ease_out(_amounts[Shape.CHEVRON])
+	var corner := centre + _points * CHEVRON_REACH * share
+	var arm := -_points * CHEVRON_ARM * share
+	var line := PackedVector2Array([corner + arm.rotated(CHEVRON_HALF_ANGLE), corner, corner + arm.rotated(-CHEVRON_HALF_ANGLE)])
+	_mark.draw_polyline(line, Color(0.0, 0.0, 0.0, 0.6 * share), BORDER + 2.0, true)
+	_mark.draw_polyline(line, Color(1.0, 1.0, 1.0, share), BORDER, true)
 
 ## [PKG] The lean as a band from the top of the arc, redder toward the fall, and a
 ## green spur from its end for where it is going: back to the middle is winning.
