@@ -24,6 +24,10 @@ const UP := 2
 ## What offer() found: {to, normal, side, ledge, ladder, offset, over}.
 var _plan := {}
 var _windup := 0.0
+var _flight := 0.0
+var _start := Vector3.ZERO
+var _gather := Vector3.ZERO
+var _thrown := false
 var _from_normal := Vector3.ZERO
 var _turn := 0.0
 var _carried := 0.0
@@ -39,9 +43,18 @@ func _init(p_character) -> void:
 func collides() -> bool:
 	return false
 
-## "up", "over" or "side"; the ledge is the one flown to, once the hands have let go.
+## "up", "over", or "side" while it gathers and "thrown" in the air; the ledge is
+## the one flown to, once the hands have let go.
 func pose() -> DfMovePose:
-	var out := DfMovePose.of("over" if _plan.has("over") else ("up" if _plan.side == UP else "side"), 0 if _plan.side == UP else int(_plan.side), _whole)
+	var out: DfMovePose
+	if _plan.has("over"):
+		out = DfMovePose.of("over", 0, _whole)
+	elif _plan.side == UP:
+		out = DfMovePose.of("up", 0, _whole)
+	elif _thrown:
+		out = DfMovePose.of("thrown", int(_plan.side))
+	else:
+		out = DfMovePose.of("side", int(_plan.side), _whole)
 	out.facing = _yaw_into(_from_normal) + _turn * _progress()
 	if _plan.ledge != null and _progress() > 0.5:
 		out.ledge = {lip = _plan.ledge.edge + _plan.normal * DfLedgeQuery.ANCHOR_MARGIN, face_normal = _plan.normal}
@@ -138,12 +151,39 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	var flight := minf(transfer.flight_time, distance / transfer.flight_speed_min)
 	if _plan.has("over"):
 		flight = transfer.over_time
-	_windup = 0.0 if _plan.side == UP else transfer.turn_time
+	_windup = transfer.turn_time
+	if _plan.side == UP:
+		_windup = 0.0 if _plan.has("over") else transfer.up_gather_time
+	_flight = flight
+	_thrown = false
+	_start = c.footing
+	var way := DfLinePath.flat(_plan.to - c.footing) if _plan.side != UP else Vector3.ZERO
+	_gather = Vector3.DOWN * transfer.gather_down - way * transfer.gather_back
 	_whole = _windup + flight
 	_turn = DfCharacter.wrap_angle(_yaw_into(_plan.normal) - _yaw_into(_from_normal))
 	_carried = 0.0
-	begin(c.footing, _plan.to, flight,
-		{apex_y = _plan.ledge.edge.y + 0.05, control_bias = 0.7} if _plan.has("over") else {})
+	if _windup <= 0.0:
+		_throw()
+
+func _throw() -> void:
+	var c = character
+	var transfer: DfGrabTransferMoveConfig = cfg
+	_thrown = true
+	var options := {ease = transfer.up_ease}
+	if _plan.has("over"):
+		options = {apex_y = _plan.ledge.edge.y + 0.05, control_bias = 0.7}
+	elif _plan.side != UP:
+		var out := DfLinePath.flat(_from_normal + _plan.normal)
+		options = {control_bias = 0.5, ease = transfer.throw_ease}
+		var height := maxf(_start.y, _plan.to.y) + transfer.throw_height
+		var middle: Vector3 = (_start + _plan.to) / 2.0 + out * transfer.throw_out
+		middle.y = height
+		var slim: float = c.body.shape_half_width - transfer.slimmer
+		# Under something low, or with something beside, it goes straight.
+		if c.body.way_is_clear(_start, middle, c.standing_height, slim) and c.body.way_is_clear(middle, _plan.to, c.standing_height, slim):
+			options.apex_y = height
+			options.aside = out * transfer.throw_out
+	begin(c.footing, _plan.to, _flight, options)
 
 func tick(dt: float) -> StringName:
 	var c = character
@@ -153,7 +193,13 @@ func tick(dt: float) -> StringName:
 		var turn := _turn * _progress()
 		c.carry_look(turn - _carried)
 		_carried = turn
-	if c.moves.time <= _windup:
+	if not _thrown:
+		# Slows into the bottom of it, so the throw comes off a stop.
+		var t := clampf(c.moves.time / _windup, 0.0, 1.0)
+		c.place_footing(_start + _gather * sin(t * PI / 2.0))
+		if t < 1.0:
+			return &""
+		_throw()
 		return &""
 	if not advance(dt):
 		return &""

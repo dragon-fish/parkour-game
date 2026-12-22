@@ -177,6 +177,8 @@ func candidates(state: BodyState) -> Array:
 				return ["Climb_Enter", "Jump_Start", "Idle"]
 			if state.variant == "over":
 				return ["ClimbUp_1m", "StepUp", "Jump_Start", "Idle"]
+			if state.variant == "thrown":
+				return AIRBORNE
 			return _join(_side(state, "Climb_Left", "Climb_Right"), ["Climb_Enter", "Idle"])
 		"Grab":
 			# [PKG] A climb into a duct is not animated in this library, so it is

@@ -28,6 +28,20 @@ extends DfMoveConfig
 ## The flight's longest, seconds, and its slowest, m/s. [ME:CONFIRMED]
 @export var flight_time := 0.55
 @export var flight_speed_min := 2.0
+## Dials: the throw. A gather away from the target and down (metres) over the
+## turn, then a thrown body's arc: how far over the higher end it peaks, how far
+## out from the wall it swings, and how much of its pace is spent early (1 is
+## steady). DO NOT flatten it back to the straight, even flight of the
+## original's: there an animation throws the arm out, and with none the body is
+## carried along on a rail.
+@export var gather_back := 0.1
+@export var gather_down := 0.14
+@export var throw_height := 0.4
+@export var throw_out := 0.3
+@export var throw_ease := 1.35
+## The gather of an upward one, seconds, and its pace.
+@export var up_gather_time := 0.12
+@export var up_ease := 1.6
 ## Seconds of going up and over a rail there is no room to hang from.
 @export var over_time := 0.9
 ## How far past the lip of such a rail the feet may come down, metres, and how

@@ -32,6 +32,10 @@ static var JUMP_RECOVER := 0.55
 static var LAND_DEG := 1.5
 static var LAND_RISE := 0.1
 static var LAND_RECOVER := 0.1
+## Dial: the jolt of a hold caught out of a throw from another.
+static var CATCH_DEG := 3.0
+static var CATCH_RISE := 0.06
+static var CATCH_RECOVER := 0.3
 ## [PKG coil_land_pitch_kick_*] A landing with a coil in its airborne stretch
 ## throws the head down and springs back past level by COIL_LAND_BOUNCE_DEG.
 ## From the eye only: from outside it takes the ordinary nod.
@@ -95,6 +99,9 @@ func on_move_changed(_from: StringName, to: StringName) -> void:
 	# [PKG JumpMove.enter] Every take-off, a kick off a wall's as well.
 	if to == MoveNames.JUMP:
 		_take_off(_character.horizontal_speed)
+	# A hold caught out of a throw: the arms take the weight.
+	if _from == MoveNames.GRAB_TRANSFER and (to == MoveNames.LADDER or to == MoveNames.GRAB):
+		_start(-deg_to_rad(CATCH_DEG), CATCH_RISE, CATCH_RECOVER, Easing.CUBIC_OUT, Easing.SINE_IN_OUT, 0.0)
 	# The take-off nod eases to level as the hands take the load.
 	if to == MoveNames.SWING or to == MoveNames.ZIPLINE:
 		_start(0.0, 0.15, 0.0, Easing.SINE_IN_OUT, Easing.SINE_IN_OUT, 0.0)

@@ -18,7 +18,7 @@ extends DfMove
 # PKG's path is of the body's centre; a height carried over from there is lower
 # here by half the body.
 #
-# Path options for begin(): {apex_y, control_bias, ease}, every key optional.
+# Path options for begin(): {apex_y, control_bias, ease, aside}, every key optional.
 #   apex_y        world height the path's own highest point is put at. Left
 #                 out, or below both ends, the path peaks at its higher end.
 #                 Needed whenever both ends are level with the obstacle between.
@@ -28,6 +28,8 @@ extends DfMove
 #                 the corner is the wall. Default 0.
 #   ease          exponent of an ease-out on the PACE along the path; 1 is a
 #                 steady pace. It does not change the path's shape. Default 1.
+#   aside         metres the middle of the path is pushed out by, a Vector3. For
+#                 a body that leaves its wall and comes back to it. Default none.
 
 ## Points the path is published as, for drawing.
 const PATH_SAMPLES := 17
@@ -86,6 +88,7 @@ func begin(from: Vector3, to: Vector3, duration: float, options: Dictionary = {}
 	# is one of the ends this puts the control level with that end, and the
 	# curve rises to it and arrives level.
 	_control.y = _peak + sqrt(maxf(_peak - from.y, 0.0) * maxf(_peak - to.y, 0.0))
+	_control += (options.get("aside", Vector3.ZERO) as Vector3) * 2.0
 	_running = true
 	_published = []
 	for i in PATH_SAMPLES:

@@ -63,6 +63,31 @@ func test_a_side_key_and_jump_on_a_pipe_goes_to_the_pipe_that_side_and_no_furthe
 	_press(-1, 0)
 	assert_ne(_current(), MoveNames.GRAB_TRANSFER)
 
+## Thrown, not carried along: up over both ends and out from the wall. Under a
+## beam there is no room for that and it still gets there.
+func test_a_body_going_to_a_pipe_is_thrown_over_and_out_unless_something_is_in_the_way() -> void:
+	for beam: bool in [false, true]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		_pipes([0.0, -2.0])
+		var from := w.character.footing
+		if beam:
+			w.box(Vector3(-1, from.y + 2.0, 0), Vector3(1.0, 0.2, 3))
+			w.step(1)
+		_press(-1, 0)
+		assert_eq(_current(), MoveNames.GRAB_TRANSFER)
+		var top := -INF
+		var out := -INF
+		for i in 90:
+			if _current() != MoveNames.GRAB_TRANSFER:
+				break
+			top = maxf(top, w.character.footing.y - from.y)
+			out = maxf(out, w.character.footing.z - from.z)
+			w.step(1)
+		assert_eq(_current(), MoveNames.LADDER)
+		assert_eq(top > 0.1, not beam, "rose %.2f" % top)
+		assert_eq(out > 0.1, not beam, "out %.2f" % out)
+
 func test_a_wall_between_two_pipes_keeps_the_body_where_it_is() -> void:
 	w.box(Vector3(-1, 4, 0), Vector3(0.1, 8, 3))
 	_pipes([0.0, -2.0])
