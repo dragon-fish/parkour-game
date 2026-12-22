@@ -196,6 +196,46 @@ func test_ledge_view_switch_turns_in_place_and_keeps_held_travel_then_reads_stra
 	assert_gt(c.footing.z, at_rest)
 	assert_null(c.moves.pose.head)
 
+## A steel ladder: its rails go on 0.97 m over the deck it leads to. The feet go
+## to the deck and no higher.
+func test_a_ladder_higher_than_its_deck_is_left_onto_the_deck_and_not_over_the_top() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 5, -4)]}])
+	w.box(Vector3(0, 2.015, -7), Vector3(5, 4.03, 6))
+	for x: float in [-0.35, 0.35]:
+		w.box(Vector3(x, 4.5, -4), Vector3(0.05, 1.0, 0.05))
+	w.place(Vector3(0, 0, -3.55))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	var highest := -INF
+	var seen := []
+	for i in 400:
+		w.step(1)
+		highest = maxf(highest, c.footing.y)
+		if seen.is_empty() or seen[-1] != c.moves.current_name:
+			seen.append(c.moves.current_name)
+		if c.moves.current_name == MoveNames.WALKING:
+			break
+	assert_eq(seen, [MoveNames.LADDER, MoveNames.WALKING])
+	assert_lt(c.footing.z, -4.0)
+	assert_almost_eq(highest, 4.03, 0.05)
+
+## A pipe up a wall that goes on over it: the hands stop at its end, and so does
+## the climbing.
+func test_a_pipe_that_ends_against_a_wall_stops_the_body_there_hanging_still() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 5, -4)]}])
+	w.box(Vector3(0, 6, -7.1), Vector3(5, 12, 6))
+	w.place(Vector3(0, 0, -3.55))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.step(300)
+	assert_eq(c.moves.current_name, MoveNames.LADDER)
+	assert_eq(c.moves.pose.variant, "idle")
+	assert_almost_eq(c.velocity.length(), 0.0, 1e-4)
+
 func test_a_ladder_ignores_a_forward_jump_releases_along_the_turned_view_and_narrows_the_fan_while_moving() -> void:
 	_fresh()
 	var c := w.character

@@ -11,6 +11,21 @@ func body_lengths() -> PackedStringArray:
 @export var grip_height := 1.9
 ## How far above the feet the hands hold a ladder, metres.
 @export var ladder_hands := 1.65
+## How far off a ladder the body's axis hangs where its own half-width puts it in
+## something, metres. [ME:CONFIRMED decompile 15 §15.12] a pipe's, 62 uu.
+@export var ladder_stand_off := 0.62
+## The deck a ladder is left onto at the top: how far over and under the ladder's
+## own top it may be, and how far behind it the body may come to stand, metres.
+@export var deck_over := 0.9
+## Over the top by more than this it has to go on a body's width further in: a
+## roof, not the rim of something on the wall a pipe goes up.
+@export var deck_over_rim := 0.5
+@export var deck_under := 1.7
+@export var deck_reach := 0.95
+## Seconds of climbing off onto a deck a body's height over the feet; and the
+## least of them for one that is nearer.
+@export var deck_time := 0.9
+@export var deck_time_min := 0.45
 ## m/s along a ladder at full stick.
 @export var climb_speed := 1.8
 ## m/s along a beam at full stick.
