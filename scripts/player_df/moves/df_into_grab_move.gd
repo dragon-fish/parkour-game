@@ -77,8 +77,8 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_aborted = found == null or found.face_distance > reach_cfg.max_reach_distance
 	if found == null or _aborted:
 		return
-	_ledge = _slid_into_safe_zone(found)
-	_target = _hanging_footing(_ledge)
+	_ledge = slid_into_safe_zone(found)
+	_target = hanging_footing(_ledge)
 
 func exit(_to: StringName) -> void:
 	_touched = false
@@ -153,7 +153,7 @@ func _query() -> DfLedgeQuery.Ledge:
 ## PKG hanging_pose(), as a FOOTING: back from the edge along the WALL's normal,
 ## not along the approach (that leaves the hang skewed by the angle it was
 ## caught at), with the crown `crown_above_lip` over the lip.
-func _hanging_footing(ledge: DfLedgeQuery.Ledge) -> Vector3:
+func hanging_footing(ledge: DfLedgeQuery.Ledge) -> Vector3:
 	var c = character
 	var reach_cfg: DfIntoGrabMoveConfig = cfg
 	var back := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z)
@@ -176,7 +176,7 @@ func _hanging_footing(ledge: DfLedgeQuery.Ledge) -> Vector3:
 ## it: dragging a player who aimed at a corner into the middle reads as a
 ## magnet. Finding nothing leaves the ledge as it was: an awkward hang beats a
 ## refused one.
-func _slid_into_safe_zone(ledge: DfLedgeQuery.Ledge) -> DfLedgeQuery.Ledge:
+func slid_into_safe_zone(ledge: DfLedgeQuery.Ledge) -> DfLedgeQuery.Ledge:
 	var c = character
 	var normal := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z)
 	if normal.length_squared() < 1e-4:

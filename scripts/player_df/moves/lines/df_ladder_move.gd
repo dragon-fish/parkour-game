@@ -72,6 +72,42 @@ func covers(edge: Vector3) -> bool:
 			return true
 	return false
 
+## For a transfer to another hold; see DfGrabTransferMove.
+func hold() -> Dictionary:
+	return {normal = path.front, hand = path.at(offset).position, ladder = path}
+
+## The nearest ladder other than `but` that lies `way` from `hand`, within
+## `reach` and no more than `slack` off the line: {to, normal, ledge, ladder,
+## offset}, `to` being the footing it is climbed from there; empty for none.
+func beside(but: DfLinePath, hand: Vector3, way: Vector3, reach: float, slack: float) -> Dictionary:
+	var best := reach
+	var out := {}
+	for candidate: DfLinePath in paths:
+		if candidate == but or candidate.ready_at > character.telemetry.tick:
+			continue
+		var along := clampf(candidate.nearest(hand), minf(line_cfg.ladder_hands, candidate.length), candidate.length)
+		var at := candidate.at(along).position
+		var delta := at - hand
+		var distance := delta.dot(way)
+		if distance < 0.1 or distance > best or absf(delta.y) > slack \
+				or absf(delta.dot(DfLinePath.right_of(way))) > slack or candidate.front.dot(way) > 0.5:
+			continue
+		best = distance
+		out = {to = _footing_on(candidate, along), normal = candidate.front, ledge = null, ladder = candidate, offset = along}
+	return out
+
+func _footing_on(p_path: DfLinePath, p_offset: float) -> Vector3:
+	var feet: Vector3 = p_path.at(p_offset).position + p_path.front * (character.body.shape_half_width + 0.05)
+	feet.y -= minf(line_cfg.ladder_hands, p_path.length)
+	return feet
+
+## Handed over by a transfer, it is on the ladder that found.
+func enter(from: StringName, payload: Variant = null) -> void:
+	if payload != null:
+		path = payload.ladder
+		offset = payload.offset
+	super.enter(from, payload)
+
 func _attach() -> void:
 	_exit_start = null
 	_exit_time = 0.0
@@ -115,13 +151,16 @@ func tick(dt: float) -> StringName:
 		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
 	if c.consume_down():
 		return _release(front * 1.0, false)
+	if jump:
+		var other := try_offers([MoveNames.GRAB_TRANSFER])
+		if other != &"":
+			return other
 	if jump and can_enter(MoveNames.JUMP) and _turned() > deg_to_rad(_grip.jump_angle_deg):
 		return _release(_grip.jump_velocity(c.forward, c.pitch), false)
 	var speed: float = c.input.move.y * line_cfg.climb_speed if _climbing() else 0.0
 	var low := _bottom_offset
 	offset = clampf(offset + speed * dt, low, path.length)
-	var feet := path.at(offset).position + front * stand
-	feet.y -= minf(line_cfg.ladder_hands, path.length)
+	var feet := _footing_on(path, offset)
 	if not _place(feet, dt):
 		return MoveNames.FALLING
 	if speed < 0.0 and offset == low:

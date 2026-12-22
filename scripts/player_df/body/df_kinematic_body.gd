@@ -139,6 +139,13 @@ func fits_at(base: Vector3, height: float, half_width: float = -1.0) -> bool:
 		half_width = _half_width
 	return not sweeper.overlaps(_shape_for(height, half_width), Vector3(base.x, base.y + height / 2.0, base.z))
 
+## Whether a body of this shape, that tall and wide, could be carried straight
+## from standing at `from` to standing at `to`.
+func way_is_clear(from: Vector3, to: Vector3, height: float, half_width: float) -> bool:
+	var middle := Vector3(0.0, height / 2.0, 0.0)
+	var shape := _shape_for(height, half_width)
+	return not sweeper.sweep(shape, from + middle, to - from).hit and not sweeper.overlaps(shape, to + middle)
+
 func _shape_for(height: float, half_width: float) -> Shape3D:
 	var key := "%s/%s" % [height, half_width]
 	var found: Shape3D = _shapes.get(key)

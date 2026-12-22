@@ -24,7 +24,7 @@ extends SceneTree
 # contacts from outside and from the eye (<scenario>_<n>_eye_...), and print the
 # IK's cost per frame.
 
-const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye", "stumble"]
+const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye", "stumble", "transfer"]
 const CAMERA_SCENARIOS := ["cam_lookdown", "cam_slide", "cam_wallrun", "cam_vault", "cam_hang", "cam_hardland", "cam_death"]
 ## The figure's IK: each shot from outside (_snap) and, where it shows, from the
 ## player's own eye (_eye_shot). "ik" runs them all; each prints the IK's
@@ -116,6 +116,46 @@ func _s_idle() -> void:
 	_input.look(0.0, 0.0)
 	await _ticks(8)
 	await _snap(Vector3(2.4, 0.3, -1.6))
+
+func _s_transfer() -> void:
+	# Two pipes and an edge under a rail, built here: no course has them.
+	await _hub()
+	var solids: Array[Node] = []
+	for b: Array in [[Vector3(0, 4, -12.7), Vector3(8, 8, 0.4)], [Vector3(20, 1.5, -14.5), Vector3(6, 3, 4)], [Vector3(20, 3.5, -12.85), Vector3(6, 1, 0.1)]]:
+		var solid := CSGBox3D.new()
+		solid.size = b[1]
+		solid.position = b[0]
+		solid.use_collision = true
+		_arena.add_child(solid)
+		solids.append(solid)
+	for x: float in [0.0, -2.0]:
+		_player._level_lines.append({kind = "ladder", points = [Vector3(x, 0, -12.4), Vector3(x, 7.5, -12.4)]})
+	_player.lines.refresh()
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.current_move_name() == &"Ladder")
+	await _ticks(70)
+	_input.set_move(-1, 0)
+	_input.press_jump()
+	for i in 5:
+		await _ticks(9)
+		_input.release_jump()
+		_input.set_move(0, 0)
+		await _snap(Vector3(1.6, 0.6, 2.6))
+	await _place(Vector3(20, 0, -9.0), 0.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.character.footing.z <= -11.4)
+	await _jump()
+	await _until(func() -> bool: return _player.current_move_name() == &"Grab", 120)
+	_input.set_move(0, 0)
+	await _ticks(20)
+	_input.press_jump()
+	for i in 6:
+		await _ticks(10)
+		_input.release_jump()
+		await _snap(Vector3(2.8, 0.6, 1.2))
+	for solid in solids:
+		solid.queue_free()
+
 
 ## An electric fence's blow: running, from outside; in the air; and from the eye.
 func _s_stumble() -> void:

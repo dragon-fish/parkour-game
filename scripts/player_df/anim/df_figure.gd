@@ -99,7 +99,7 @@ const VAULT_LEAN_CLIPS: Array[String] = ["SafetyVault", "ClimbUp_1m"]
 ## the chest takes none of the head's turn. DO NOT give them the share: the
 ## shoulders cannot turn without taking the arms along, and the arms swing into
 ## the wall.
-const HANDS_ON_LEDGE: Array[StringName] = [&"IntoGrab", &"Grab", &"Ladder", &"Swing", &"Zipline", &"LedgeWalk"]
+const HANDS_ON_LEDGE: Array[StringName] = [&"IntoGrab", &"Grab", &"GrabTransfer", &"Ladder", &"Swing", &"Zipline", &"LedgeWalk"]
 ## [PKG] The most the chest leans with the view's pitch, looking up and down, radians.
 const SPINE_PITCH_UP := 8.0 * PI / 180.0
 const SPINE_PITCH_DOWN := 22.0 * PI / 180.0

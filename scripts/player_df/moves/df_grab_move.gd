@@ -33,6 +33,8 @@ var _mantling := false
 ## The pull-up under way ends somewhere too low to stand.
 var _low_ceiling := false
 var _refusal_logged := false
+## Left for another hold.
+var _transferring := false
 ## Seconds of hard-catch lockout left.
 var _catch_left := 0.0
 
@@ -147,8 +149,21 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	if _catch_left > 0.0:
 		c.telemetry.log_event("hard catch after %.1f m: hanging %.1f s" % [c.fall.fall_height, _catch_left])
 
+## For a transfer to another hold; see DfGrabTransferMove.
+func hold() -> Dictionary:
+	return {normal = _face_normal, hand = _edge, ladder = null}
+
+func has_room_above() -> bool:
+	return character.fits_at(_edge, character.config.body.crouch_height)
+
+## None after a transfer: it hands the body back within the cooldown, to another
+## ledge.
+func redo_cooldown() -> float:
+	return 0.0 if _transferring else super.redo_cooldown()
+
 func exit(to_name: StringName) -> void:
 	super.exit(to_name)
+	_transferring = to_name == MoveNames.GRAB_TRANSFER
 	_cornering = false
 	_catch_left = 0.0
 	# PKG: a request, not a restore: a pull-up can end under something low.
@@ -190,6 +205,13 @@ func tick(dt: float) -> StringName:
 		# when the drop lands.
 		c.consume_down()
 		return MoveNames.FALLING
+
+	# Not PKG's: another hold within reach is asked for before either of the two
+	# below, as ME does.
+	if input.jump_pressed:
+		var other := try_offers([MoveNames.GRAB_TRANSFER])
+		if other != &"":
+			return other
 
 	# PKG: JUMP WITH THE BACK TURNED PUSHES OFF, asked BEFORE the pull-up below,
 	# which takes the same key: whichever is asked first wins it. One arm is

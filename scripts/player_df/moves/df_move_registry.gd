@@ -19,6 +19,7 @@ static func parkour() -> Dictionary:
 			DfLayOnGroundMove, DfSkillRollMove, DfRampSlideMove, DfWallClimbMove,
 			DfWallRunMove, DfSpeedVaultMove, DfIntoGrabMove, DfGrabMove,
 			DfDodgeJumpMove, DfSpringBoardMove, DfTurn180Move, DfStumbleMove,
+			DfGrabTransferMove,
 		],
 		transitions = transitions(),
 	}

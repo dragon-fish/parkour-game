@@ -59,19 +59,24 @@ class SideHit:
 ## faces, and the lower one may be the only reachable one. DO NOT stop at the
 ## first face found.
 ##
+## Looks ahead, or the horizontal way `along`. `thin` also finds a rail not as
+## deep as ANCHOR_MARGIN, its `edge` still given that far in.
+##
 ## Whether a body fits on the top is not asked here; that is the move's
 ## question, asked of the body.
-static func query(rig: DfProbeRig, min_height: float, max_height: float, find_distance: float, feet: Variant = null) -> Ledge:
+static func query(rig: DfProbeRig, min_height: float, max_height: float, find_distance: float, feet: Variant = null,
+		along: Variant = null, thin := false) -> Ledge:
+	var way: Vector3 = rig.forward if along == null else along
 	var at_feet: Vector3 = rig.feet if feet == null else feet
 	rig.begin("ledge")
 	for i in range(COLUMN_SAMPLES - 1, -1, -1):
 		var t := float(i) / (COLUMN_SAMPLES - 1)
 		var height := COLUMN_FLOOR_MARGIN + (max_height - COLUMN_FLOOR_MARGIN) * t
 		var from := Vector3(at_feet.x, at_feet.y + height, at_feet.z)
-		var face := rig.ray(from, from + rig.forward * find_distance)
+		var face := rig.ray(from, from + way * find_distance)
 		if face == null:
 			continue
-		var found := _ledge_from_face(rig, face, min_height, max_height, at_feet)
+		var found := _ledge_from_face(rig, face, min_height, max_height, at_feet, way, thin)
 		if found != null:
 			return found
 	return null
@@ -94,7 +99,7 @@ static func query_wide(rig: DfProbeRig, min_height: float, max_height: float, fi
 
 ## PKG _ledge_from_face(): the ledge belonging to the face one band of the
 ## column hit, or null.
-static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_height: float, max_height: float, feet: Vector3) -> Ledge:
+static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_height: float, max_height: float, feet: Vector3, way: Vector3, thin: bool) -> Ledge:
 	var feet_y := feet.y
 	var face_point := face.point
 	var face_distance := sqrt((face_point.x - feet.x) ** 2 + (face_point.z - feet.z) ** 2)
@@ -118,7 +123,7 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 
 	# Planted just past the face the ray ACTUALLY hit, along the facing as PKG's
 	# ray is: never at the search distance.
-	var column := feet + rig.forward * (face_distance + ANCHOR_MARGIN)
+	var column := feet + way * (face_distance + ANCHOR_MARGIN)
 	var origin_y := minf(feet_y + max_height + DfProbeRig.SURFACE_ORIGIN_MARGIN, ceiling_y - DfProbeRig.CEILING_CLEARANCE)
 	var origin := Vector3(column.x, origin_y, column.z)
 	# PKG's top ray reports a buried origin with a zero normal, and every such
@@ -127,6 +132,13 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 	if rig.buried(origin):
 		return null
 	var top := rig.ray(origin, Vector3(origin.x, feet_y - DfProbeRig.SURFACE_UNDERSHOOT, origin.z))
+	if thin and (top == null or top.point.y < face_point.y - DfProbeRig.MIN_HEIGHT_EPSILON):
+		for fraction: float in INSET_LADDER:
+			var back := way * (ANCHOR_MARGIN * (1.0 - fraction))
+			top = rig.ray(origin - back, Vector3(origin.x, feet_y - DfProbeRig.SURFACE_UNDERSHOOT, origin.z) - back)
+			if top != null and top.point.y >= face_point.y - DfProbeRig.MIN_HEIGHT_EPSILON:
+				top.point += back
+				break
 	if top == null or not rig.is_walkable(top.normal):
 		return null
 	var edge := top.point
