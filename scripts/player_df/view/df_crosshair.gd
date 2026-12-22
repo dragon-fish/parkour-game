@@ -26,7 +26,8 @@ extends CanvasLayer
 #             back on top as the roll ends
 #   RING      something to use is aimed at
 #   BIG_DOT   [poolcore] with a halo: the view is not the player's
-#   CROSS     four strokes about the dot: hurt and not answering
+#   CROSS     the dot itself turned into one: hurt and not answering. DO NOT leave
+#             the dot on it: the two run together into a blot.
 #   ARC       [PKG] above the dot, with the beam's lean on it
 # THE DOT IS ALWAYS THERE, at the exact centre of the screen, and never moves: it
 # is what the eyes hold on to. Every shape is an ornament round it, fainter than
@@ -35,7 +36,7 @@ extends CanvasLayer
 # THE DOT ITSELF CHANGES ONLY WHILE THE CONTROLS ARE GONE: BIG_DOT and CROSS, both
 # as solid as it is. DO NOT resize it for anything the player can still act in.
 #
-# DO NOT draw a shape in its place, and DO NOT ask the eyes to rest on a
+# But for the cross, DO NOT draw a shape in its place or ask the eyes to rest on a
 # shape's own point: a chevron's tip on the centre is no centre to look at.
 #
 # The level owns the buttons and the focus. A level with buttons puts one node
@@ -66,9 +67,8 @@ const SHAPE_ALPHA := 0.75
 const DOT_SIZE := 4.0
 const READY_SIZE := 20.0
 const BORDER := 2.0
-## The cross's strokes: from and to, px from the centre.
-const CROSS_FROM := 5.5
-const CROSS_TO := 10.0
+## The cross's size, px, corner to corner of the square it fills.
+const CROSS_SIZE := 9.0
 ## [poolcore] The dot while the view is taken over, px across, the halo's width
 ## around it, and how long the change takes, seconds.
 const HELD_SIZE := 8.0
@@ -244,13 +244,15 @@ func _draw_mark() -> void:
 				_draw_roll(centre, share)
 			Shape.RING:
 				_draw_ring(centre, share)
-			Shape.CROSS:
-				_draw_cross(centre, share)
-	_draw_dot(centre, _ease_out(_amounts[Shape.BIG_DOT]))
+	var crossed := _ease_out(_amounts[Shape.CROSS])
+	if crossed < 1.0:
+		_draw_dot(centre, _ease_out(_amounts[Shape.BIG_DOT]), 1.0 - crossed)
+	if crossed > 0.0:
+		_draw_cross(centre, crossed)
 
-## The dot, `held` of the way to the bigger one with a halo.
-func _draw_dot(centre: Vector2, held: float) -> void:
-	var radius := lerpf(DOT_SIZE, HELD_SIZE, held) * 0.5
+## The dot, `held` of the way to the bigger one with a halo, at `size` of itself.
+func _draw_dot(centre: Vector2, held: float, size: float) -> void:
+	var radius := lerpf(DOT_SIZE, HELD_SIZE, held) * 0.5 * size
 	if held > 0.0:
 		_mark.draw_circle(centre, radius + HELD_HALO * held, Color(1.0, 1.0, 1.0, 0.35 * held), true, -1.0, true)
 	_mark.draw_circle(centre, radius + lerpf(1.0, 1.5, held), Color(0.0, 0.0, 0.0, lerpf(0.75, 0.5, held)), true, -1.0, true)
@@ -270,11 +272,12 @@ func _draw_ring(centre: Vector2, share: float) -> void:
 	_mark.draw_arc(centre, ring, 0.0, TAU, 48, _white(share), BORDER, true)
 
 func _draw_cross(centre: Vector2, share: float) -> void:
+	var arm := Vector2.ONE * CROSS_SIZE * 0.5 * share
 	for over: float in [1.0, 0.0]:
-		for quarter in 4:
-			var out := Vector2.RIGHT.rotated(PI * 0.25 + PI * 0.5 * quarter)
-			_mark.draw_line(centre + out * (CROSS_FROM * share - over), centre + out * (CROSS_TO * share + over),
-				Color(0.0, 0.0, 0.0, 0.75 * share) if over > 0.0 else Color(1.0, 1.0, 1.0, share), BORDER + 2.0 * over, true)
+		for along: Vector2 in [arm, Vector2(arm.x, -arm.y)]:
+			var end := along + along.normalized() * over
+			_mark.draw_line(centre - end, centre + end,
+				Color(0.0, 0.0, 0.0, 0.75) if over > 0.0 else Color.WHITE, BORDER + 2.0 * over, true)
 
 ## Turned as DfEye turns the view: once over, eased at both ends.
 func _draw_roll(centre: Vector2, share: float) -> void:
