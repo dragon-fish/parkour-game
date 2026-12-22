@@ -56,8 +56,9 @@ bun tools/df_parity/run.ts
 
 # Screenshot the df figure through scripted arena scenarios (third person + eye)
 PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60 \
-    --script res://tools/capture_df_anim.gd -- <scenario|all|camera> <output_dir>
+    --script res://tools/capture_df_anim.gd -- <scenario|all|camera|ik> <output_dir>
 # camera: the cam_* scenarios through the player's own camera, first and third person
+# ik: the figure's IK contacts (stairs, slope, sprint, hang, ladder, beam, swing, zipline, ledge, lying), outside and eye, with the IK's per-frame cost
 ```
 
 `tests/legacy/` is archived and deliberately outside the run.
