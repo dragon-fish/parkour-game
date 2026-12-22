@@ -20,6 +20,10 @@ extends Arena
 # Buttons are pressed by aiming at one within its reach and pressing E, as in
 # dfgk. The number row 1-7 picks the travel entries in panel order without
 # walking to the panels.
+#
+# The "ragdoll" group runs while it is shown: its lab's drop (DfRagdollLab,
+# which drops a doll as the group opens) and its impact lab's shots
+# (DfImpactLab), both for the df player only. Hiding the group frees them.
 
 ## Groups shown at load. Empty is dfgk's own start: the hub alone.
 @export var initial_courses: PackedStringArray = []
@@ -38,11 +42,15 @@ const INTERACT_KEY := KEY_E
 const TRAVEL_LIGHT_OFF := 0.08
 
 var _courses: Node3D
+var ragdoll_lab: DfRagdollLab = null
+var impact_lab: DfImpactLab = null
 
 func _ready() -> void:
 	_courses = get_node_or_null("Courses")
 	select_courses(initial_courses)
 	super._ready()
+	# The player is set up only now: a lab shown from the start opens here.
+	_open_ragdoll_labs(active_courses().has("ragdoll"))
 
 ## Shows exactly `names` and takes every other course out of the world.
 ## Forgets the checkpoint, as dfgk's travel does; the body is not moved.
@@ -53,6 +61,7 @@ func select_courses(names: PackedStringArray) -> void:
 		var on := names.has(String(course.name))
 		(course as Node3D).visible = on
 		course.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
+	_open_ragdoll_labs(names.has("ragdoll"))
 	if player != null and "active_checkpoint" in player:
 		player.active_checkpoint = null
 	# The df player keeps the interest lines it last read; the set in the world
@@ -116,8 +125,37 @@ func _activate(button: Dictionary) -> void:
 			select_courses(PackedStringArray(button["groups"]))
 		"return":
 			return_to_hub()
+		"ragdoll_test":
+			if ragdoll_lab != null:
+				ragdoll_lab.test = int(button["test"])
+				ragdoll_lab.drop()
+		"ragdoll_height":
+			if ragdoll_lab != null:
+				ragdoll_lab.height = float(button["height"])
+				ragdoll_lab.drop()
+		"ragdoll_model":
+			if ragdoll_lab != null:
+				ragdoll_lab.head_scale = float(button["scale"])
+				ragdoll_lab.drop()
+		"impact":
+			if impact_lab != null:
+				impact_lab.fire(button)
 		_:
 			push_warning("DfArena: button action '%s' is not ported yet" % button["action"])
+
+## The ragdoll group's labs, made as it is shown and freed as it is hidden.
+## Only for a player with a figure to copy and a body to shoot (the df one).
+func _open_ragdoll_labs(on: bool) -> void:
+	var can := on and player != null and player.has_method("strike") and player.get("figure") != null
+	if can and ragdoll_lab == null:
+		ragdoll_lab = DfRagdollLab.open(player, self)
+		impact_lab = DfImpactLab.open(player, self)
+	elif not can and ragdoll_lab != null:
+		ragdoll_lab.queue_free()
+		ragdoll_lab = null
+	if not can and impact_lab != null:
+		impact_lab.queue_free()
+		impact_lab = null
 
 ## dfgk InteractionButton.pick: the nearest button whose padded face the
 ## view ray crosses from the front, within its reach of the eye, with nothing

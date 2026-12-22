@@ -219,6 +219,11 @@ var _touched := PackedInt32Array()
 ## The clip pack the mannequin came from: what its measured strides are kept by.
 var _model_key := ""
 
+## The path of the clip pack the mannequin was made from (the ragdoll lab copies it).
+var pack_path: String:
+	get:
+		return _model_key
+
 ## Clip libraries read once per process, by path: {name: Animation}.
 static var _libraries := {}
 

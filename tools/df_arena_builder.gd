@@ -28,8 +28,9 @@ extends RefCounted
 #
 # Not ported: dfgk's streaming and its scan transition (all groups are static
 # here, see DfArena), the moving zipline handle (it follows the df Zipline
-# move's pose), the ragdoll lab's drop and impact lab's shots (they need the
-# df ragdoll and damage contract), and the shadow tuning of arena-effects.
+# move's pose), and the shadow tuning of arena-effects. The ragdoll lab's drop
+# and the impact lab's shots run in DfArena (DfRagdollLab, DfImpactLab), not
+# in the scene.
 
 const OUTPUT := "res://scenes/generated/df_arena.tscn"
 
@@ -156,6 +157,9 @@ const IMPACT_BLAST := Vector3(0.0, 0.17, -7.38)
 const IMPACT_RADIUS := 5.0
 const IMPACT_WARNING := 1.25
 const RAGDOLL_HEIGHTS := [1.45, 1.8, 2.1]
+## The lab's models: the figure's UAL mannequin (head scale 0), the worn body,
+## and the worn body with its head at dfgk's BERIUL_HEAD_SCALE.
+const RAGDOLL_MODELS := [["标准人偶", 0.0], ["Beriul", 1.0], ["头部 85%", 0.85]]
 const RAGDOLL_TESTS := [
 	{title = "楼梯", x = -4.0, y = 4.3, z = -15.5, speed = 3.0, tilt = 45.0},
 	{title = "落体", x = 0.0, y = 4.0, z = -12.0, speed = 0.0, tilt = 20.0},
@@ -1231,8 +1235,10 @@ func _checkpoint_gate(p: Part, feet: Vector3, display_name: String, index: int, 
 
 # --- ragdoll.ts (static parts) and impact-lab.ts --------------------------------
 
-## The ragdoll lab's geometry and the impact lab inside it. The drop and the
-## shots are not ported: their buttons carry their dfgk data and do nothing.
+## The ragdoll lab's geometry and the impact lab inside it; the buttons carry
+## their dfgk data, and DfArena runs the drop (DfRagdollLab) and the shots
+## (DfImpactLab). The model buttons are dfgk's with a worn body to drop, which
+## the df player always has.
 func _course_ragdoll(root: Part) -> void:
 	# Individual solid treads so each edge can catch a limb.
 	for i in 10:
@@ -1240,7 +1246,7 @@ func _course_ragdoll(root: Part) -> void:
 	_ramp(root, Vector3(4.0, 0.0, -12.0), rad_to_deg(atan2(3.0, 4.0)), 5.0, 3.6, GREEN)
 	_block(root, 0.0, -17.0, 3.8, 0.5, 4.0, RED)
 	_sign(root, 0.0, -9.7, "RAGDOLL  /  F3")
-	_board(root, 2.1, 0.0, -4.7, "布娃娃实验", "16 刚体    /    15 关节", "前方投放 · 右侧自伤",
+	_board(root, 2.1, 0.0, -4.7, "布娃娃实验", "16 刚体    /    15 关节", "左选模型 · 前投放 · 右侧自伤",
 		"F3 青色碰撞体 · RGB 关节限位", "P 暂停    /    N 单步")
 	_retry(root, Vector3(0.0, 0.0, -6.5))
 	_block(root, 0.0, -8.0, 4.3, 0.24, 0.86, "#253950")
@@ -1253,6 +1259,12 @@ func _course_ragdoll(root: Part) -> void:
 		var size: float = RAGDOLL_HEIGHTS[i]
 		_button(root, Vector3((i - 1) * 1.3, 0.23, -7.8), 0.0, "%.2f m" % size,
 			{action = "ragdoll_height", height = size}, 1.18, 0.32, 0.035, "#ffbc5c")
+	var model_yaw := 1.12
+	_box(root, Vector3(-2.45, 0.73, -7.0), Vector3(1.42, 1.46, 0.2), "#253950", "solid", 0.0, model_yaw)
+	for i in RAGDOLL_MODELS.size():
+		var mode: Array = RAGDOLL_MODELS[i]
+		_button(root, Vector3(-2.45 + 0.18 * sin(model_yaw), 1.2 - 0.43 * i, -7.0 + 0.18 * cos(model_yaw)), model_yaw,
+			mode[0], {action = "ragdoll_model", scale = mode[1]}, 1.26, 0.34, 0.035, "#c4acff")
 
 	var lab := root.place(Vector3.ZERO, 0.0, _group(root.node, "ImpactLab"))
 	var yaw := -1.12
