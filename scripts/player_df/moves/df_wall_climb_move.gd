@@ -121,6 +121,9 @@ func tick(dt: float) -> StringName:
 		return MoveNames.FALLING
 	_normal = wall.normal
 
+	if _jumps_aside():
+		return hand_to(MoveNames.DODGE_JUMP, _side_jump())
+
 	# A lip to catch or an obstacle to clear beats carrying on up a blank wall.
 	var taken := probe_transition()
 	if taken != &"":
@@ -150,3 +153,24 @@ func tick(dt: float) -> StringName:
 	if sqrt((here.x - _anchor_x) ** 2 + (here.z - _anchor_z) ** 2) > climb.max_drift:
 		return MoveNames.FALLING
 	return &""
+
+## This tick's press only: the one that began the climb may still be buffered.
+func _jumps_aside() -> bool:
+	var c = character
+	var climb: DfWallClimbMoveConfig = cfg
+	return c.input.jump_pressed and absf(c.input.strafe_axis) >= climb.side_jump_stick and can_enter(MoveNames.DODGE_JUMP)
+
+## ME TdMove_WallClimbDodgeJump: along the wall to the key's side, keeping what
+## speed there is, with the view brought round that way. Returns what DodgeJump
+## is told.
+func _side_jump() -> Dictionary:
+	var c = character
+	var climb: DfWallClimbMoveConfig = cfg
+	var side := int(signf(c.input.strafe_axis))
+	var way := DfLinePath.right_of(DfLinePath.flat(-_normal)) * side
+	c.consume_buffered_jump()
+	c.velocity += way * climb.side_jump_aside
+	c.velocity.y = climb.side_jump_up
+	c.sweep_look(DfCharacter.wrap_angle(DfLinePath.yaw_of(way) - c.yaw), climb.side_jump_turn_time)
+	c.telemetry.log_event("jumped aside off a climb")
+	return {side = side}

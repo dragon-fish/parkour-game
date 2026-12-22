@@ -39,9 +39,12 @@ func offer(_from: DfMove) -> bool:
 	_dodged_side = int(signf(direction.dot(c.right)))
 	return true
 
-func enter(_from: StringName, _payload: Variant = null) -> void:
+func enter(_from: StringName, payload: Variant = null) -> void:
 	var c = character
 	var dodge: DfDodgeJumpMoveConfig = cfg
+	if payload != null:
+		_dodged_side = payload.side
+		_direction = Vector3.ZERO
 	# Entered by name, the caller has set the velocity already.
 	if _direction.length_squared() == 0.0:
 		return

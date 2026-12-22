@@ -39,6 +39,14 @@ func body_lengths() -> PackedStringArray:
 ## Applied scaled by dt / PKG_TICK so it is the same pull at any tick rate; DO
 ## NOT apply it unscaled per tick.
 @export var wall_stick_force := 0.5
+## Not dfgk's: jump with a strafe key past `side_jump_stick`, on the climb, goes
+## off to that side: up and aside at these speeds, m/s. [ME:CONFIRMED decompile]
+## TdMove_WallClimbDodgeJump.
+@export var side_jump_stick := 0.8
+@export var side_jump_up := 7.0
+@export var side_jump_aside := 1.5
+## Seconds the view takes to come round to that side.
+@export var side_jump_turn_time := 0.25
 
 func _init() -> void:
 	# A fall off the wall counts from where it left.

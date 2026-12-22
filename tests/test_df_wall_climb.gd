@@ -22,6 +22,34 @@ func tick(_dt: float) -> StringName:
 func before_each() -> void:
 	w = null
 
+func test_a_strafe_key_and_jump_on_a_climb_goes_off_to_that_side_and_a_plain_jump_does_not() -> void:
+	for side: int in [-1, 0, 1]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		w.box(Vector3(0, 4, -3), Vector3(12, 8, 1))
+		w.place(Vector3(0, 0, 0))
+		w.input.set_move(0, 1)
+		w.step(20)
+		w.input.press_jump()
+		for i in 60:
+			w.step(1)
+			if w.character.moves.current_name == MoveNames.WALL_CLIMB:
+				break
+		w.input.release_jump()
+		w.step(5)
+		assert_eq(w.character.moves.current_name, MoveNames.WALL_CLIMB)
+		var from := w.character.footing
+		w.input.set_move(side, 1)
+		w.input.press_jump()
+		w.step(1)
+		w.input.release_jump()
+		assert_eq(w.character.moves.current_name, MoveNames.DODGE_JUMP if side != 0 else MoveNames.WALL_CLIMB)
+		w.step(20)
+		if side != 0:
+			assert_gt(side * (w.character.footing.x - from.x), 0.3)
+			assert_gt(w.character.footing.y - from.y, 1.0)
+			assert_gt(side * w.character.forward.x, 0.95)
+
 class Run:
 	var seen: Array = []
 	## Footing height when the climb began; NAN if it never did.
