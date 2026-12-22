@@ -61,6 +61,8 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 	dials.add_group("stride", DfDials.static_fields(DfStrideWarp, ["MIN", "MAX", "PELVIS_DROP", "CADENCE", "EASE_TIME"]))
 	dials.add_group("feet", DfDials.static_fields(DfFootPlacement, ["REACH", "PELVIS_DROP", "FIRM_BELOW", "AT_RUN",
 		"EASE_TIME", "SMOOTH_STEPS", "SEARCH_RADIUS", "SEARCH_BUDGET", "LEVEL_GAP", "LEVEL_RADIUS", "LEVEL_BUDGET"]))
+	dials.add_group("swing legs", DfDials.static_fields(DfSwingLegs, ["KICK_FROM", "KICK_UNTIL", "KICK_PACE",
+		"KICK_DAMPING", "KICK_HIGH", "TRAIL", "TRAIL_STRAIGHT", "KICK_STRAIGHT", "CURL", "SPLIT"]))
 	dials.add_group("hands", DfDials.static_fields(HANDS, ["WRIST_BELOW", "WRIST_OUT", "WIDEN", "SHIMMY_REACH",
 		"STEP_AT", "SHUFFLE_STEP", "SHUFFLE_TIME", "SHUFFLE_LIFT", "SHUFFLE_DONE", "TRAIL_UNTIL", "STEP_LIFT",
 		"EASE_TIME", "CORNER_LIFT", "CORNER_REACH", "FINGER_TIP", "TURN", "TURN_ANGLE", "TURN_RETURN",
@@ -76,7 +78,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"JUMP_SPEED_REF", "JUMP_RISE", "JUMP_RECOVER", "LAND_DEG", "LAND_RISE", "LAND_RECOVER", "COIL_LAND_DEG",
 		"COIL_LAND_RISE", "COIL_LAND_RECOVER", "COIL_LAND_BOUNCE_DEG", "HARD_LANDING_DEG", "TURN_ROLL_MAX_DEG",
 		"TURN_ROLL_RATE_REF", "TURN_ROLL_SPEED_REF", "TURN_ROLL_SMOOTH", "WALL_ROLL_DEG", "WALL_ROLL_SPEED",
-		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG"]))
+		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
 	dials.add_group("eye", DfDials.fields_of(view.first_person_eye, PackedStringArray(["gait_scale"])))
 	if player.figure != null:
 		dials.add_group("beriul", DfDials.static_fields(DfWornBody, ["THIRD_PERSON_SCALE", "HANG_DOWN", "HANG_OUT",

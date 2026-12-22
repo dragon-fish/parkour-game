@@ -67,7 +67,9 @@ static var VAULT_ROLL_DEG := -7.0
 ## on no tilted horizon.
 static var VAULT_ROLL_EASE := 0.05
 ## Display-only pitch on a swing. DO NOT feed it into the launch tangent.
-static var SWING_PITCH_DEG := 8.0
+static var SWING_PITCH_DEG := 14.0
+## Dial: seconds the view takes to come back level once the bar is let go.
+static var SWING_LEVEL_TIME := 0.25
 
 enum Easing { CUBIC_OUT, SINE_IN_OUT }
 
@@ -150,7 +152,7 @@ func update(seconds: float, yaw: float, outside: bool, vault_bank: Variant) -> V
 	var pose := c.moves.pose
 	var swinging := not is_nan(pose.swing_angle)
 	var swing := deg_to_rad(SWING_PITCH_DEG) * sin(pose.swing_angle if swinging else 0.0)
-	var follow := 0.035 if swinging else 0.10
+	var follow := 0.035 if swinging else SWING_LEVEL_TIME
 	_swing_pitch += (swing - _swing_pitch) * (1.0 - exp(-seconds / follow))
 	pitch += _swing_pitch * scale
 	var wall := float(pose.side) if move == MoveNames.WALL_RUN else 0.0

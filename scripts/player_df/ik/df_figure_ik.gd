@@ -34,6 +34,7 @@ var pose: DfPoseBuffer
 var rig: DfLegRig
 var arm_rig: DfLegRig
 var stride := DfStrideWarp.new()
+var swing_legs := DfSwingLegs.new()
 ## Null until the figure is given a world (set_world()).
 var placement: DfFootPlacement = null
 var hands: DfHandGrip = null
@@ -112,7 +113,7 @@ func _init(p_figure: DfFigure) -> void:
 
 ## Every bone the IK may write, for the buffer to commit.
 func written_bones() -> PackedInt32Array:
-	var out := PackedInt32Array([rig.pelvis])
+	var out := PackedInt32Array([rig.pelvis, _spine[0]])
 	for r in [rig, arm_rig]:
 		for limb: DfLegRig.Limb in r.legs:
 			out.append_array([limb.thigh, limb.calf, limb.foot])
@@ -204,6 +205,13 @@ func begin_pose() -> void:
 ## After the head's turn, the corrections and the lift cancel: every bend.
 func bend(move: StringName, move_pose: DfMovePose) -> void:
 	_bend_legs()
+	# Before the arms: the curl of the hips carries the shoulders a little.
+	if move == &"Swing" and not is_nan(move_pose.swing_angle):
+		swing_legs.update(move_pose.swing_angle, not is_nan(move_pose.swing_turn), figure.seconds)
+		var forward := Vector3(-sin(move_pose.facing), 0.0, -cos(move_pose.facing))
+		swing_legs.pose_legs(rig, _spine[0], move_pose.swing_angle, forward, figure.body_height / 1.8)
+	else:
+		swing_legs.reset()
 	_plant_hand()
 	_find_prop()
 	_bend_arms()
@@ -217,7 +225,7 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 	if contact != "":
 		DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
 	arm_rig.blend_contact(contact, figure.seconds)
-	rig.blend_contact(contact if contact == "Ladder" or contact == "Balance" else "", figure.seconds)
+	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds)
 
 ## The legs bent after every other turn of the bones: the stride stretched to
 ## the ground speed, the feet put on the ground under them, the hips lowered for

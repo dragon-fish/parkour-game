@@ -14,6 +14,8 @@ extends RefCounted
 
 ## Degrees.
 var fov := 90.0
+## The speed the field of view is drawn for, m/s.
+var _fov_speed := 0.0
 
 var _character: DfCharacter
 ## The feet's height as the eye follows it: the body's, with steps eased out.
@@ -99,7 +101,11 @@ func tick(dt: float) -> void:
 	_dip = lerpf(_dip, _dip_target, clampf(20.0 * dt, 0.0, 1.0))
 	_dip_target = lerpf(_dip_target, 0.0, clampf(view.landing_dip_recovery * dt, 0.0, 1.0))
 
-	var speed := c.horizontal_speed
+	# DO NOT follow the speed on a bar: it goes from nothing to its most and back
+	# twice in a swing, and the view pumps in and out with it.
+	if c.moves.current_name != MoveNames.SWING:
+		_fov_speed = c.horizontal_speed
+	var speed := _fov_speed
 	var wanted := lerpf(view.fov_base, view.fov_max, clampf(speed / view.fov_speed_ref, 0.0, 1.0))
 	fov = lerpf(fov, wanted, clampf(view.fov_lerp_speed * dt, 0.0, 1.0))
 
