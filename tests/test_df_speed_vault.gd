@@ -203,6 +203,23 @@ func test_a_low_wall_under_a_slab_is_vaulted_when_the_body_can_stand_beyond_it()
 	assert_lt(run.end_z, FACE - 0.4)
 	assert_almost_eq(run.end_y, 0.0, 0.05)
 
+func test_a_gate_under_a_ceiling_too_low_to_stand_under_is_climbed_and_vaulted() -> void:
+	_fresh()
+	w.box(Vector3(0, 1.32, FACE - 0.03), Vector3(6, 2.64, 0.06))
+	w.box(Vector3(0, 4.18, FACE), Vector3(6, 0.2, 12))
+	w.input.set_move(0, 1)
+	var seen := []
+	var pressed := false
+	for i in 300:
+		if not pressed and w.character.footing.z < FACE + 1.2:
+			pressed = true
+			w.input.press_jump()
+		w.step(1)
+		seen.append(w.character.moves.current_name)
+	assert_has(seen, MoveNames.SPEED_VAULT)
+	assert_lt(w.character.footing.z, FACE - 0.5)
+	assert_almost_eq(w.character.footing.y, 0.0, 0.05)
+
 func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 	var wall := _thin_box(1.1)
 	var run := _run_at(func(t: DfWorld) -> void:

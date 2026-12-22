@@ -13,6 +13,9 @@ extends DfScriptedMove
 #
 # The table rows and the choice between them are DfSpeedVaultMoveConfig's.
 
+## Metres between the heights tried for the let-go of an over with a drop past it.
+const LET_GO_STEP := 0.05
+
 ## What offer() decided, kept for enter(): {hit: DfVaultQuery.VaultHit,
 ## variant: Dictionary}, or null.
 var _plan: Variant = null
@@ -150,14 +153,21 @@ func _direction() -> Vector3:
 
 ## Where the vault puts the feet. An over lands on the far side, not on the
 ## obstacle: its path never gets on top. With no floor within reach beyond, it is
-## let go past the far face at the top's height, and falls.
+## let go past the far face at the top's height, and falls; under something low,
+## from as far below that as it needs to stand up in. DO NOT ask for standing room
+## at the top's height there: a gate with a crouch's gap under the ceiling is then
+## a wall for good.
 func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
 	var vault: DfSpeedVaultMoveConfig = cfg
 	if not hit.over:
 		return hit.top + direction * vault.exit_forward
 	if hit.far_point != null:
 		return (hit.far_point as Vector3) + direction * vault.exit_forward
-	return hit.top + direction * (vault.over_probe_distance + vault.exit_forward)
+	var out := hit.top + direction * (vault.over_probe_distance + vault.exit_forward)
+	var least: float = out.y - (character.standing_height - vault.pass_height)
+	while not character.fits_standing_at(out) and out.y > least:
+		out.y = maxf(out.y - LET_GO_STEP, least)
+	return out
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var c = character
