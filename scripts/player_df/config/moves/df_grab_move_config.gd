@@ -83,6 +83,9 @@ func body_lengths() -> PackedStringArray:
 ## PKG shimmy_edge_tolerance: how far the top beside may differ in height and
 ## still be the same ledge, metres.
 @export var shimmy_edge_tolerance := 0.15
+## Not dfgk's: how wide a thing standing on the lip (a fence's post) the hands
+## reach past, metres. The top has to go on beyond it.
+@export var shimmy_gap := 0.3
 ## PKG shimmy_body_half_width: the hanging body's half-width toward the travel,
 ## metres. Wider than the body's own radius on purpose: the leading hand
 ## reaches past the shoulder. DO NOT replace it with the body radius.

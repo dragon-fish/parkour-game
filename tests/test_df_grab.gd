@@ -296,6 +296,17 @@ func test_a_free_standing_walls_end_stops_the_shimmy_the_hands_hold_on() -> void
 	# Still asked, but going nowhere: the body says it is hanging still, not travelling.
 	assert_eq(c.moves.pose.side, 0)
 
+## A fence standing on the lip: its wire set back, its posts out to the edge.
+func test_the_hands_go_past_a_post_standing_on_the_lip_but_not_past_a_block() -> void:
+	for wide: float in [0.1, 1.0]:
+		_hang_on([[Vector3(0, 1.2, FACE_Z - 1), Vector3(8, 2.4, 2)],
+			[Vector3(0.6 + wide / 2.0 + 0.3, 3.4, FACE_Z - 0.11), Vector3(wide, 2.0, 0.2)]])
+		var c := w.character
+		w.input.set_move(1, 0)
+		w.step(240)
+		assert_eq(_current(), MoveNames.GRAB)
+		assert_eq(c.footing.x > 1.6, wide < 0.5, "%.1f wide: at %.2f" % [wide, c.footing.x])
+
 func test_an_outside_corner_is_rounded_onto_the_side_face_and_the_travel_carries_on_along_it() -> void:
 	# A block 2 m wide, 3 m deep: its east face at x = 1 runs back from the corner.
 	_hang_on([[Vector3(0, 1.2, FACE_Z - 1.5), Vector3(2, 2.4, 3)]])

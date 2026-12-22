@@ -392,6 +392,8 @@ func _advance_shimmy(dt: float) -> void:
 	var reach_ahead := lead + step
 	var top_ahead: Variant = DfLedgeQuery.ledge_beside(probes, _edge, reach_ahead, _face_normal, grab.shimmy_probe_lift, grab.shimmy_edge_tolerance)
 	var face_ahead := DfLedgeQuery.face_beside(probes, _edge, reach_ahead, _face_normal, grab.corner_probe_drop)
+	if top_ahead == null and face_ahead and _top_resumes(reach_ahead, travel):
+		top_ahead = _edge + reach_ahead
 	if top_ahead == null or not face_ahead:
 		# THE OUTSIDE CORNER, looked for from the lead point, not the anchor:
 		# from the anchor the probe would spend its reach on the half-width and
@@ -418,6 +420,8 @@ func _advance_shimmy(dt: float) -> void:
 		var grip := _edge + _face_normal * (DfLedgeQuery.ANCHOR_MARGIN + 0.02)
 		grip.y += grab.shimmy_grip_lift
 		blocked = DfLedgeQuery.side_hit(probes, grip, travel, reach)
+		if blocked != null and _top_resumes(travel * maxf((blocked.point - grip).dot(travel), 0.0), travel):
+			blocked = null
 	if blocked != null:
 		# THE INSIDE CORNER is the same hit: a wall across the way either carries
 		# a ledge at this height to turn onto, or is an obstacle.
@@ -431,6 +435,9 @@ func _advance_shimmy(dt: float) -> void:
 	# Where the anchor itself lands: on a ledge that is not level, the height a
 	# half-width ahead is not the height under the hands.
 	var anchor: Variant = DfLedgeQuery.ledge_beside(probes, _edge, step, _face_normal, grab.shimmy_probe_lift, grab.shimmy_edge_tolerance)
+	# Under a post the hands are astride it, at the height they had.
+	if anchor == null and (_top_resumes(step, travel) or _top_resumes(step, -travel)):
+		anchor = _edge + step
 	if anchor == null:
 		_stop("no ledge under the anchor's own next step")
 		return
@@ -441,6 +448,18 @@ func _advance_shimmy(dt: float) -> void:
 	_edge = anchor
 	_shimmy = side
 	_report("travelling")
+
+## Whether the top is there again within a hand's reach on from `at`, a step from
+## the edge held. What stands on the lip for less than that is passed. DO NOT
+## stop at it: a fence's post on a roof's edge then ends the edge.
+func _top_resumes(at: Vector3, onward: Vector3) -> bool:
+	var grab: DfGrabMoveConfig = cfg
+	var d := 0.05
+	while d <= grab.shimmy_gap + 1e-6:
+		if DfLedgeQuery.ledge_beside(character.probes, _edge, at + onward * d, _face_normal, grab.shimmy_probe_lift, grab.shimmy_edge_tolerance) != null:
+			return true
+		d += 0.05
+	return false
 
 ## Holds still, and says why.
 func _stop(why: String) -> void:
