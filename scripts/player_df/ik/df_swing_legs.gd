@@ -21,7 +21,7 @@ static var HIGHEST := 105.0
 ## is let go over the same span, LINGER degrees later on top of the legs' own lag.
 static var PUSH_FROM := 5.0
 static var PUSH_FULL := 45.0
-static var LINGER := 15.0
+static var LINGER := 0.0
 ## Dial: rad/s of swing over which going out turns into coming back.
 static var TURNOVER := 1.2
 ## Dials: how strong the muscles are, cycles a second, how much they hold the legs
