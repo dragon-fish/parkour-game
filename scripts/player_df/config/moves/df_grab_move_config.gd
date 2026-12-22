@@ -41,6 +41,13 @@ func body_lengths() -> PackedStringArray:
 ## PKG mantle_forward_offset: how far past the edge, along the committed facing,
 ## the feet come down, metres.
 @export var mantle_forward_offset := 0.4
+## Not dfgk's: a top that ends within this far of its face, metres, with a drop
+## of more than a step behind it, is climbed OVER and not onto. ME's GrabPullUp
+## looks for the floor 69 uu ahead of the hanging body's axis, about this far past
+## the face. [ME:CONFIRMED decompile script TdMove_GrabPullUp.uc CanDoMove]
+@export var heave_over_depth := 0.35
+## Dial: air between the far face and the body let go past it, metres.
+@export var heave_over_gap := 0.08
 ## Dial: how far above the top the rays that measure its depth start, metres.
 @export var top_probe_lift := 0.3
 ## PKG mantle_apex_above_top: the body CENTRE's peak above the top, metres. As a

@@ -145,10 +145,13 @@ func _settle() -> StringName:
 	character.telemetry.log_event("hanging %.2f m below the lip" % (_ledge.edge.y - _target.y))
 	return hand_to(MoveNames.GRAB, _ledge)
 
+## A fence's edge only once the body no longer rises: on the way up it is vaulted,
+## which is faster than hanging from it. DO NOT catch it at once.
 func _query() -> DfLedgeQuery.Ledge:
 	var reach_cfg: DfIntoGrabMoveConfig = cfg
 	return DfLedgeQuery.query_wide(character.probes, reach_cfg.min_wall_height, reach_cfg.ledge_max_height,
-		reach_cfg.ledge_find_distance, reach_cfg.side_reach)
+		reach_cfg.ledge_find_distance, reach_cfg.side_reach,
+		character.velocity.y <= 0.0)
 
 ## PKG hanging_pose(), as a FOOTING: back from the edge along the WALL's normal,
 ## not along the approach (that leaves the hang skewed by the angle it was

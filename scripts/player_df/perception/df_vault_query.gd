@@ -35,6 +35,8 @@ class VaultHit:
 	## within a vault's reach. Onto: the top goes on, or what is beyond is not a
 	## floor.
 	var over := false
+	## How far past `top` it was found to be over.
+	var over_distance := 0.0
 	## The floor beyond an obstacle that is vaulted over; null for an onto, or
 	## an over with a drop past it.
 	var far_point: Variant = null
@@ -62,6 +64,10 @@ class Limits:
 	## PKG vault_over_probe_distance: how far past the top to look for a floor
 	## to land on.
 	var over_probe_distance := 0.0
+	## The same for the speed the body arrives at: a deeper obstacle is still
+	## carried past, where the floor beyond is at least `deep_over_drop` lower.
+	var deep_over_distance := 0.0
+	var deep_over_drop := 0.0
 	## How far the feet fall this tick, metres; 0 for a body that is not
 	## falling, and then nothing below changes. Non-zero, every height is
 	## measured from the feet as this tick's fall leaves them, the column gets
@@ -159,6 +165,13 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	out.face_normal = face_normal
 	out.over = far.over
 	out.far_point = far.point
+	out.over_distance = limits.over_probe_distance
+	if not out.over and limits.deep_over_distance > limits.over_probe_distance:
+		var deep := _far_side(rig, top, limits, limits.deep_over_distance)
+		if deep.over and (deep.point == null or top.y - deep.point.y >= limits.deep_over_drop):
+			out.over = true
+			out.far_point = deep.point
+			out.over_distance = limits.deep_over_distance
 	out.standable = rig.is_walkable(top_normal)
 	out.floor_before = _floor_before(rig, face_point, face_normal, limits) if falling else null
 	return out
@@ -188,8 +201,8 @@ static func _floor_before(rig: DfProbeRig, face_point: Vector3, face_normal: Vec
 ## drop beyond (a fence over a stairwell), NOT an onto: a thin wall over a drop
 ## is not somewhere to stand. A floor lower than the top is an over that lands
 ## there. The top going on, or something that is not a floor, is an onto.
-static func _far_side(rig: DfProbeRig, top: Vector3, limits: Limits) -> Dictionary:
-	var from := top + rig.forward * limits.over_probe_distance
+static func _far_side(rig: DfProbeRig, top: Vector3, limits: Limits, past: float = limits.over_probe_distance) -> Dictionary:
+	var from := top + rig.forward * past
 	from.y += DfProbeRig.SURFACE_ORIGIN_MARGIN
 	# PKG's ray reports a buried start as a hit with no normal, which reads as
 	# onto. Here a buried start would see through what it is in.

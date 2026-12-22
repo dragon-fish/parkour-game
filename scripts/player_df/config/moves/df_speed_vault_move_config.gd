@@ -108,6 +108,18 @@ func body_lengths() -> PackedStringArray:
 ## PKG vault_over_probe_distance: how far past the top to look for a floor
 ## beyond, which tells over from onto, metres.
 @export var over_probe_distance := 0.5
+## Not dfgk's: how deep an obstacle a run carries the body past, metres, is
+## `over_depth_time` seconds at its speed, within the two limits. ME's SpeedVault:
+## the depth to the CENTRE of a body-wide box behind the obstacle is at most
+## clamp(speed * 0.2, 60 uu, 180 uu), and a floor beyond that is under 64 uu
+## lower is vaulted onto. DO NOT leave it at over_probe_distance alone: a run at a
+## waist-high wall then stops on top of it and steps off.
+## [ME:CONFIRMED decompile script TdMove_SpeedVault.uc CheckCollision]
+@export var over_depth_time := 0.2
+@export var over_depth_min := 0.6
+@export var over_depth_max := 1.8
+@export var over_box_half_width := 0.3
+@export var deep_over_drop := 0.64
 ## PKG, mirrors grab.ledge_max_height: the downward top ray starts
 ## SURFACE_ORIGIN_MARGIN over the higher of this and the table's ceiling, metres
 ## above the feet.
@@ -167,6 +179,9 @@ func _init() -> void:
 	# A drop behind the obstacle counts from its top.
 	fall_counts_from_exit = true
 	use_table("PKG")
+
+func deep_over_distance(speed: float) -> float:
+	return clampf(speed * over_depth_time, over_depth_min, over_depth_max) - over_box_half_width
 
 func use_table(name: String) -> void:
 	table = name

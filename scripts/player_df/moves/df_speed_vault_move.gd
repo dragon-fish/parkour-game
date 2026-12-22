@@ -82,6 +82,8 @@ func _detect() -> String:
 	limits.table_ceiling = vault.table_ceiling()
 	limits.surface_origin_height = vault.surface_origin_height
 	limits.over_probe_distance = vault.over_probe_distance
+	limits.deep_over_distance = vault.deep_over_distance(c.horizontal_speed)
+	limits.deep_over_drop = vault.deep_over_drop
 	limits.fall_drop = -c.velocity.y * c.tick_seconds if falling else 0.0
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
@@ -163,7 +165,7 @@ func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
 		return hit.top + direction * vault.exit_forward
 	if hit.far_point != null:
 		return (hit.far_point as Vector3) + direction * vault.exit_forward
-	var out := hit.top + direction * (vault.over_probe_distance + vault.exit_forward)
+	var out := hit.top + direction * (hit.over_distance + vault.exit_forward)
 	# DO NOT loop until out.y reaches a limit: a Vector3 is single precision, and
 	# rounded up at a height of hundreds of metres it never gets there.
 	for i in ceili((character.standing_height - vault.pass_height) / LET_GO_STEP):

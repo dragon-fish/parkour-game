@@ -264,12 +264,13 @@ func _pull_up() -> bool:
 		return false
 	_exit_direction = c.forward
 	var from: Vector3 = c.footing
-	var to := _edge + _exit_direction * _landing_offset()
+	var past: Variant = _past_a_thin_top()
+	var to: Vector3 = past if past != null else _edge + _exit_direction * _landing_offset()
 	# The top need not be level: the path ends on the surface where it comes
 	# down, not at the height of the edge it left.
 	var surface: DfProbeRig.ProbeHit = c.probes.ray_down(Vector3(to.x, to.y + grab.top_probe_lift, to.z),
 		grab.top_probe_lift + c.config.body.max_step_down_height)
-	if surface != null and c.probes.is_walkable(surface.normal):
+	if past == null and surface != null and c.probes.is_walkable(surface.normal):
 		# Lifted by what a flat base needs to clear a slope: set down at the
 		# surface's height it would be standing IN the uphill side.
 		to.y = surface.point.y
@@ -296,6 +297,35 @@ func _pull_up() -> bool:
 	_mantling = true
 	c.telemetry.log_event("pull-up %.2f m in %.2f s" % [rise, duration])
 	return true
+
+## Where a climb OVER a thin top lets the body go, falling, clear of its far
+## face; null for a top to climb onto. DO NOT set the feet on a fence instead:
+## the body stops on it and then walks off the other side.
+func _past_a_thin_top() -> Variant:
+	var c = character
+	var grab: DfGrabMoveConfig = cfg
+	var into := -_face_normal
+	var face := _edge - into * DfLedgeQuery.ANCHOR_MARGIN
+	var step: float = c.config.body.max_step_down_height
+	# The far face: the last of the top, walked from the near one.
+	var depth := 0.0
+	var d := 0.02
+	while d <= grab.heave_over_depth:
+		var hit: DfProbeRig.ProbeHit = c.probes.ray_down(face + into * d + Vector3.UP * grab.top_probe_lift, grab.top_probe_lift + step)
+		if hit != null:
+			depth = d
+		d += 0.03
+	if depth > grab.heave_over_depth - 0.04:
+		return null
+	var to: Vector3 = face + into * (depth + c.body.shape_half_width + grab.heave_over_gap)
+	# Down to where there is room to stand up, under something low.
+	for i in ceili((c.standing_height - c.config.body.crouch_height) / 0.05):
+		if c.fits_standing_at(to):
+			break
+		to.y -= 0.05
+	if not c.fits_standing_at(to):
+		return null
+	return to if c.probes.ray_down(to + Vector3.UP * 0.05, 0.05 + step) == null else null
 
 ## How far past the anchor the feet come down: mantle_forward_offset where the
 ## top runs that far, else the middle of what top there is. PKG lands at the

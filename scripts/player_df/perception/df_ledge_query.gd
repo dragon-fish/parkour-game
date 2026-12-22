@@ -85,13 +85,13 @@ static func query(rig: DfProbeRig, min_height: float, max_height: float, find_di
 ## side of it. The axis alone misses a plank end or a post-wide lip the body is
 ## already up against. The ledge's `face_point` is given from the axis, so how
 ## near and how closed on it is reads as for one straight ahead.
-static func query_wide(rig: DfProbeRig, min_height: float, max_height: float, find_distance: float, half_width: float) -> Ledge:
-	var ahead := query(rig, min_height, max_height, find_distance)
+static func query_wide(rig: DfProbeRig, min_height: float, max_height: float, find_distance: float, half_width: float, thin := false) -> Ledge:
+	var ahead := query(rig, min_height, max_height, find_distance, null, null, thin)
 	if ahead != null:
 		return ahead
 	for side in [1.0, -1.0]:
 		var aside: Vector3 = rig.right * (side * half_width)
-		var found := query(rig, min_height, max_height, find_distance, rig.feet + aside)
+		var found := query(rig, min_height, max_height, find_distance, rig.feet + aside, null, thin)
 		if found != null:
 			found.face_point -= aside
 			return found
