@@ -7,6 +7,9 @@ extends DfHandLineMove
 # missed), crouch drops, and the turn key queues a turn about the bar that
 # waits for the bottom of the swing.
 
+## The angle past which a jump lets go; short of it the key does nothing.
+const RELEASE_FROM := 1.0 - PI / 4.0
+
 ## Every line the level has, the targets of a transfer.
 var _targets: Array
 ## Pendulum angle from vertical, radians, positive on the forward arc.
@@ -70,6 +73,7 @@ func _attach() -> void:
 	_forward = normal * -signf(from_bar.dot(normal))
 	_turn = null
 	_queued = false
+	cue = DfCue.Kind.NONE
 	# A small continuous backswing lets the hands settle without quantising the
 	# starting angle to either zero or a whole radian.
 	_angle = clampf(atan2(from_bar.dot(_forward), -from_bar.y), -deg_to_rad(8.0), 0.0)
@@ -108,6 +112,11 @@ func _turn_around(dt: float) -> void:
 		_turn = null
 
 func tick(dt: float) -> StringName:
+	var next := _swing(dt)
+	cue = DfCue.Kind.UP if _turn == null and _angle > RELEASE_FROM else DfCue.Kind.NONE
+	return next
+
+func _swing(dt: float) -> StringName:
 	var c = character
 	var lc := line_cfg
 	if c.consume_down():
@@ -119,8 +128,7 @@ func tick(dt: float) -> StringName:
 		return &""
 	# A runner already swinging back can still jump forward until the body
 	# passes the angular threshold. The sign of omega is irrelevant.
-	var timing := _angle - 1.0
-	if timing > -PI / 4.0 and _wants_jump():
+	if _angle > RELEASE_FROM and _wants_jump():
 		var grip := path.at(offset).position
 		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, lc)
 		if assisted != null:

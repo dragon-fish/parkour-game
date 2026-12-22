@@ -18,6 +18,8 @@ enum Kind {
 	UP,
 	## A jump pressed now pushes off a wall (DfMovePose.kick).
 	PUSH_OFF,
+	## Asked to climb where there is no room to.
+	NO_ROOM_ABOVE,
 	## Going right over, the view with it (DfMovePose.spin).
 	ROLLING,
 	## Something to use is aimed at.

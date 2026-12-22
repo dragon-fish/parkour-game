@@ -28,8 +28,6 @@ var head: Variant = null
 var corridor_yaw := NAN
 ## Balance lean in radians, positive to the runner's right; NAN for none.
 var lean := NAN
-## How fast it grows, rad/s, the same way round.
-var lean_rate := 0.0
 ## On a wall, or turning off one beside: the flat direction a jump pressed now
 ## pushes the body off it, for the crosshair; null for none.
 var kick: Variant = null

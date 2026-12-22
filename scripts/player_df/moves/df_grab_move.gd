@@ -17,6 +17,8 @@ extends DfScriptedMove
 ## leaves the view square to the new wall, exactly ON that limit, and rounding
 ## must not decide whether the next strafe works.
 const SQUARE_TOLERANCE := 0.02
+## Seconds the player goes on being told there is no room to climb, after asking.
+const NO_ROOM_TOLD := 0.5
 
 var _aborted := false
 var _edge := Vector3.ZERO
@@ -33,6 +35,7 @@ var _mantling := false
 ## The pull-up under way ends somewhere too low to stand.
 var _low_ceiling := false
 var _refusal_logged := false
+var _no_room_left := 0.0
 ## Left for another hold.
 var _transferring := false
 ## Seconds of hard-catch lockout left.
@@ -166,6 +169,7 @@ func exit(to_name: StringName) -> void:
 	_transferring = to_name == MoveNames.GRAB_TRANSFER
 	_cornering = false
 	_catch_left = 0.0
+	_tell_no_room(0.0)
 	# PKG: a request, not a restore: a pull-up can end under something low.
 	# Costs nothing after a plain hang, which never shrank.
 	character.posture.stand()
@@ -175,6 +179,8 @@ func tick(dt: float) -> StringName:
 	var grab: DfGrabMoveConfig = cfg
 	if _aborted:
 		return MoveNames.FALLING
+
+	_tell_no_room(maxf(_no_room_left - dt, 0.0))
 
 	# PKG: A HARD CATCH HANGS WITH NO INPUT until the lockout lets go. Nothing
 	# can be under way yet: every phase below needs input to start.
@@ -261,6 +267,7 @@ func _pull_up() -> bool:
 		if not _refusal_logged:
 			c.telemetry.log_event("no room on top to pull up")
 		_refusal_logged = true
+		_tell_no_room(NO_ROOM_TOLD)
 		return false
 	_exit_direction = c.forward
 	var from: Vector3 = c.footing
@@ -297,6 +304,10 @@ func _pull_up() -> bool:
 	_mantling = true
 	c.telemetry.log_event("pull-up %.2f m in %.2f s" % [rise, duration])
 	return true
+
+func _tell_no_room(seconds: float) -> void:
+	_no_room_left = seconds
+	cue = DfCue.Kind.NO_ROOM_ABOVE if seconds > 0.0 else DfCue.Kind.NONE
 
 ## Where a climb OVER a thin top lets the body go, falling, clear of its far
 ## face; null for a top to climb onto. DO NOT set the feet on a fence instead:
