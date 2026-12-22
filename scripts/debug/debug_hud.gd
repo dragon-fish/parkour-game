@@ -117,7 +117,7 @@ func current_tier() -> int:
 ## above cannot silently change which rows survive. The two key-legend lines
 ## are kept in both tiers: a readout that hides how to use the keys is not a
 ## smaller readout, it is a worse one.
-const COMPACT_ROWS := ["scene ", "move ", "at ", "speed ", "grounded ", "health ",
+const COMPACT_ROWS := ["build ", "scene ", "move ", "at ", "speed ", "grounded ", "health ",
 	"energy ", "fps ", "packages ", "kismet ", "Tab HUD", "Esc release"]
 
 func _worth_reading_while_playing(row: String) -> bool:
@@ -159,6 +159,7 @@ func _process(delta: float) -> void:
 	var rows: Array = [
 		# Which scene this is: a debug level and a chapter section look alike
 		# from inside, and the answer is the file.
+		"build      %s" % BuildStamp.text(),
 		"scene      %s" % _scene_name(),
 		# "move", not "state": this has shown the active MOVE's name since the
 		# Move/MoveManager rework -- MoveManager.current_name IS a move name
@@ -272,6 +273,7 @@ func _process(delta: float) -> void:
 func _contract_rows() -> Array:
 	var pos := player.global_position
 	var rows: Array = [
+		"build      %s" % BuildStamp.text(),
 		"scene      %s" % _scene_name(),
 		"model      df",
 		"move       %s" % player.current_move_name(),
