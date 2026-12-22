@@ -24,6 +24,8 @@ const UP := 2
 
 ## What offer() found: {to, normal, side, ledge, ladder, offset, over}.
 var _plan := {}
+## What it was asked from: that move's hold().
+var _hold := {}
 var _windup := 0.0
 var _flight := 0.0
 var _start := Vector3.ZERO
@@ -59,9 +61,22 @@ func pose() -> DfMovePose:
 	else:
 		out = DfMovePose.of("side", int(_plan.side), _whole)
 	out.facing = _yaw_into(_from_normal) + _turn * _progress()
-	if _plan.ledge != null and _progress() > 0.5:
+	# The hands are on the old hold until the body leaves it, and reach for the new
+	# one as it comes in; between, they are the clip's.
+	if _progress() < transfer_leaves():
+		if _hold.ladder != null:
+			character.moves.registered(MoveNames.LADDER).show_hold(out, _hold.ladder, _hold.ladder.nearest(_hold.hand))
+		else:
+			out.ledge = {lip = _hold.hand + _from_normal * DfLedgeQuery.ANCHOR_MARGIN, face_normal = _from_normal}
+	elif _plan.ladder != null and _progress() > 0.75:
+		character.moves.registered(MoveNames.LADDER).show_hold(out, _plan.ladder, _plan.offset)
+	elif _plan.ledge != null and _progress() > 0.5:
 		out.ledge = {lip = _plan.ledge.edge + _plan.normal * DfLedgeQuery.ANCHOR_MARGIN, face_normal = _plan.normal}
 	return out
+
+## The share of the whole at which the hands let go.
+func transfer_leaves() -> float:
+	return maxf(_windup / maxf(_whole, 1e-3), 0.15)
 
 func offer(from: DfMove) -> bool:
 	var c = character
@@ -108,6 +123,7 @@ func offer(from: DfMove) -> bool:
 	plan.side = side
 	_plan = plan
 	_from_normal = hold.normal
+	_hold = hold
 	return true
 
 func _ladder_to(way: Vector3, hold: Dictionary) -> Dictionary:

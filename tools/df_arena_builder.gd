@@ -1004,9 +1004,9 @@ func _line_course(p: Part, station: Array) -> void:
 		_line(p, {kind = "ladder", points = points, front = Vector3(0.0, 0.0, 1.0), spacing = rung_spacing})
 		var rails := _cue(red, p.point(points[0]), p.point(points[1]))
 		for side in [-1.0, 1.0]:
-			trim.call(Vector3(x + side * 0.48, (bottom + top) / 2.0, z + 0.06), Vector3(0.08, top - bottom, 0.12), rails)
+			trim.call(Vector3(x + side * 0.22, (bottom + top) / 2.0, z + 0.02), Vector3(0.04, top - bottom, 0.04), rails)
 		for i in range(1, int(floor((top - bottom) / rung_spacing + 1e-6)) + 1):
-			trim.call(Vector3(x, bottom + i * rung_spacing, z + 0.04), Vector3(0.94, 0.065, 0.08), metal)
+			trim.call(Vector3(x, bottom + i * rung_spacing, z + 0.02), Vector3(0.44, 0.03, 0.03), metal)
 
 	if station_name == "梯子":
 		station_board.call("高 6 m   /   踏棍间距 %.2f m" % rung_spacing, "正面靠近，W 上爬，S 下爬", "松开 W，转头超过 45° 再跳，左 Shift 松手")

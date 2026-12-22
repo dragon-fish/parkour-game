@@ -50,6 +50,10 @@ var pelvis := -1
 var legs: Array[Limb] = []
 ## Per limb, the anchor of the reach that bent it this frame, or null.
 var anchors: Array = [null, null]
+## Per limb, the way reach() is to bend it, a world direction, in place of the
+## clip's; null for the clip's. Of the frame, like the anchors: a worn body bends
+## its own limbs the same way.
+var ways: Array = [null, null]
 ## Per limb, whether reach() has brought its end to a target since restore().
 var reached: Array[bool] = [false, false]
 ## The figure's scale: what a length on the figure as modelled is multiplied by.
@@ -91,6 +95,7 @@ var line_contact: String:
 ## Forgets which limbs reached this frame, first thing each frame.
 func restore() -> void:
 	anchors = [null, null]
+	ways = [null, null]
 	reached[0] = false
 	reached[1] = false
 
@@ -185,7 +190,9 @@ func reach(side: int, target: Vector3, forward: Vector3, bends_more: bool = fals
 	# is noise and the knee would snap backward for a frame: the rest pose's way
 	# is mixed in, wholly at a straight leg.
 	var bend := anchor.bend if anchor != null else b - a
-	if anchor == null:
+	if ways[side] != null:
+		bend = ways[side]
+	elif anchor == null:
 		var line := (c - a).normalized()
 		bend -= line * bend.dot(line)
 		var own := bend.length()
@@ -216,6 +223,18 @@ func turn_foot(side: int, turn: Quaternion) -> void:
 	var foot := legs[side].foot
 	var world := turn * pose.world_rotation(foot)
 	pose.set_rotation(foot, (pose.world_rotation(pose.parent[foot]).inverse() * world).normalized())
+
+## Closes a hand's `fingers` (each a chain of bones from the knuckle out) by
+## `angle` at every joint about `axis`, a world direction. The hand is read once
+## and all of it written before it is read again.
+func curl(side: int, fingers: Array, axis: Vector3, angle: float) -> void:
+	for chain: PackedInt32Array in fingers:
+		var above := pose.world_rotation(legs[side].foot)
+		for bone in chain:
+			var own := pose.rotation[bone]
+			pose.rotation[bone] = (Quaternion((above.inverse() * axis).normalized(), angle) * own).normalized()
+			above = above * own
+	pose.invalidate_subtree(legs[side].foot)
 
 ## Sets a bone's local rotation.
 func turn_local(bone: int, rotation: Quaternion) -> void:
