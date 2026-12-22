@@ -42,7 +42,9 @@ func _init(p_character) -> void:
 ## the VIEW's frame and the figure in the body's, and pinned they part by most
 ## of a metre when the head turns.
 func pose() -> DfMovePose:
-	return DfMovePose.of("", _side)
+	var out := DfMovePose.of("", _side)
+	out.kick = _normal
+	return out
 
 func offer(_from: DfMove) -> bool:
 	var c = character

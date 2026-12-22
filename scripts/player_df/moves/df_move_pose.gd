@@ -30,6 +30,9 @@ var corridor_yaw := NAN
 var lean := NAN
 ## How fast it grows, rad/s, the same way round.
 var lean_rate := 0.0
+## On a wall, or turning off one beside: the flat direction a jump pressed now
+## pushes the body off it, for the crosshair; null for none.
+var kick: Variant = null
 ## World-space midpoint of a grip, or a palm contact on a wall; null for none.
 var anchor: Variant = null
 ## Direction along the bar toward the right hand; null for none.

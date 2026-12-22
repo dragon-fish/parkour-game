@@ -125,6 +125,8 @@ func pose() -> DfMovePose:
 	var out := DfMovePose.of(String(_mode))
 	if _mode == MODE_AIR:
 		out.facing = character.yaw
+	elif _mode == MODE_WALL and not _from_climb:
+		out.kick = _normal
 	return out
 
 func _duration() -> float:

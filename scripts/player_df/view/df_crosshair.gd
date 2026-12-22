@@ -17,9 +17,13 @@ extends CanvasLayer
 # which says that the controls are gone.
 #
 # It also says what the body is doing:
-#   wall run                  a chevron pointing off the wall, the way a kick goes
+#   wall run                  a chevron the way a jump pushes off the wall, as seen:
+#                             sideways along the wall, up (ahead) turned to face off it
+#   wall climb                a chevron pointing up, and still while turned round
+#                             for as long as a jump would kick
 #   slide, ramp, crouch       a chevron pointing down
-#   roll                      the ring, wide: the view goes right over
+#   roll                      [poolcore] a bigger dot with a halo: the view is not
+#                             the player's to turn
 #   beam                      [PKG] an arc over the dot with the lean on it
 # WHATEVER THE SHAPE, its point (a chevron's tip, a ring's middle) is the exact
 # centre of the screen: the eyes hold on to that place.
@@ -39,11 +43,16 @@ const READY_SIZE := 20.0
 const BORDER := 2.0
 ## The cross's size, px, corner to corner of the square it fills.
 const CROSS_SIZE := 9.0
-## A roll's ring, px across.
-const ROLL_SIZE := 28.0
+## [poolcore] The dot while the view is taken over, px across, the halo's width
+## around it, and how long the change takes, seconds.
+const HELD_SIZE := 8.0
+const HELD_HALO := 4.0
+const HELD_SECONDS := 0.25
 ## A chevron: the length of an arm, px, and its angle off the axis.
 const CHEVRON_ARM := 11.0
 const CHEVRON_HALF_ANGLE := PI * 0.25
+## How fast a shown chevron comes round to a new direction, 1/s.
+const CHEVRON_TURN_RATE := 25.0
 ## [PKG] The beam's arc: its radius, px, how far it spans to either side, and the
 ## widths of the track and of the lean on it.
 const ARC_RADIUS := 34.0
@@ -68,8 +77,8 @@ var _grow := 0.0
 var _shown := 0.0
 var _drawn_size := -1.0
 var _cross := false
-## The ring's size when open: a button's or a roll's.
-var _open_size := READY_SIZE
+## 0 = dot, 1 = the bigger dot of a view taken over.
+var _held := 0.0
 ## 0 = dot, 1 = chevron, and the way it points.
 var _chevron := 0.0
 var _points := Vector2.DOWN
@@ -123,13 +132,14 @@ func _process(delta: float) -> void:
 		_prompt_label.text = focus.interact_label()
 	var target := 1.0 if ready else 0.0
 	var move: StringName = player.current_move_name() if player != null else &""
-	var rolling := move == MoveNames.SKILL_ROLL
-	if ready or rolling:
-		_open_size = READY_SIZE if ready else ROLL_SIZE
-	_grow = move_toward(_grow, 1.0 if ready or rolling else 0.0, delta / GROW_SECONDS)
+	_grow = move_toward(_grow, target, delta / GROW_SECONDS)
+	var held := 1.0 if move == MoveNames.SKILL_ROLL and not dead else 0.0
+	if _held != held:
+		_held = move_toward(_held, held, delta / HELD_SECONDS)
+		_mark.queue_redraw()
 	_follow_move(move, not ready, delta)
 	_shown = move_toward(_shown, target, delta / PROMPT_FADE_SECONDS)
-	var size := lerpf(DOT_SIZE, _open_size, _ease_out(_grow))
+	var size := lerpf(DOT_SIZE, READY_SIZE, _ease_out(_grow))
 	if size != _drawn_size:
 		_drawn_size = size
 		_mark.queue_redraw()
@@ -138,7 +148,7 @@ func _process(delta: float) -> void:
 	if _prompt.visible:
 		_prompt.reset_size()
 		var centre := _mark.size * 0.5
-		var rise := PROMPT_RISE * (1.0 - _ease_out(_shown))
+		var rise := PROMPT_RISE * (1.0 - _ease_out(_grow))
 		_prompt.position = Vector2(centre.x - _prompt.size.x * 0.5, centre.y + PROMPT_OFFSET - rise)
 
 ## The chevron and the beam's arc, from what the body is doing.
@@ -148,8 +158,18 @@ func _follow_move(move: StringName, free: bool, delta: float) -> void:
 	match move:
 		MoveNames.SLIDE, MoveNames.RAMP_SLIDE, MoveNames.CROUCH:
 			points = Vector2.DOWN
+		MoveNames.WALL_CLIMB:
+			points = Vector2.UP
 		MoveNames.WALL_RUN:
-			points = Vector2.LEFT * player.character.moves.pose.side
+			points = _on_screen(player.character.moves.pose.kick, player.character.yaw)
+		MoveNames.TURN_180:
+			var pose: DfMovePose = player.character.moves.pose
+			# A climb's turn, with no kick told, points up all through: taken from
+			# the wall it would start pointing back and swing right round.
+			if pose.kick != null:
+				points = _on_screen(pose.kick, player.character.yaw)
+			elif pose.variant == "wall":
+				points = Vector2.UP
 		MoveNames.BALANCE:
 			var pose: DfMovePose = player.character.moves.pose
 			balancing = not is_nan(pose.lean)
@@ -163,13 +183,19 @@ func _follow_move(move: StringName, free: bool, delta: float) -> void:
 		_mark.queue_redraw()
 	_balancing = balancing
 	var shown := 1.0 if free and points != Vector2.ZERO else 0.0
-	if points != Vector2.ZERO and points != _points:
-		_points = points
-		_chevron = 0.0
+	if points != Vector2.ZERO and not points.is_equal_approx(_points):
+		# One already up turns to it; one still to come starts there.
+		var turn := _points.angle_to(points) * (1.0 - exp(-delta * CHEVRON_TURN_RATE))
+		_points = points if _chevron <= 0.0 else _points.rotated(turn)
 		_mark.queue_redraw()
 	if _chevron != shown:
 		_chevron = move_toward(_chevron, shown, delta / GROW_SECONDS)
 		_mark.queue_redraw()
+
+## A flat world direction as seen from above with the view's heading up.
+static func _on_screen(direction: Vector3, yaw: float) -> Vector2:
+	var seen := direction.rotated(Vector3.UP, -yaw)
+	return Vector2(seen.x, seen.z).normalized()
 
 ## How far a curtain is drawn over the picture, 0 to 1. The curtains and the
 ## wounds' flashes share ScreenEffects' tint; a curtain is black, white or grey
@@ -198,6 +224,13 @@ func _draw_mark() -> void:
 		_draw_lean(centre)
 	if _chevron > 0.0:
 		_draw_chevron(centre)
+		return
+	if _held > 0.0 and _grow <= 0.0:
+		var share := _ease_out(_held)
+		var radius := lerpf(DOT_SIZE + BORDER, HELD_SIZE, share) * 0.5
+		_mark.draw_circle(centre, radius + HELD_HALO * share, Color(1.0, 1.0, 1.0, 0.35 * share), true, -1.0, true)
+		_mark.draw_circle(centre, radius + 1.5, Color(0.0, 0.0, 0.0, 0.5), true, -1.0, true)
+		_mark.draw_circle(centre, radius, Color.WHITE, true, -1.0, true)
 		return
 	var outer := _drawn_size * 0.5
 	var ring := outer - BORDER * 0.5
