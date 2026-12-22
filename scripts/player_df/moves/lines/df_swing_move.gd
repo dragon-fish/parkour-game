@@ -22,6 +22,8 @@ var _forward := Vector3.ZERO
 var _queued := false
 ## Seconds an early jump press is still kept.
 var _jump_wait := 0.0
+## Seconds the PKG rule still lets go for (swing_pkg_grace).
+var _grace := 0.0
 ## A turn about the bar in progress: {start, progress, yaw, pitch}, or null.
 var _turn: Variant = null
 
@@ -77,6 +79,7 @@ func _attach() -> void:
 	_turn = null
 	_queued = false
 	_jump_wait = 0.0
+	_grace = 0.0
 	cue = DfCue.Kind.NONE
 	# A small continuous backswing lets the hands settle without quantising the
 	# starting angle to either zero or a whole radian.
@@ -117,8 +120,14 @@ func _turn_around(dt: float) -> void:
 
 func tick(dt: float) -> StringName:
 	var next := _swing(dt)
-	cue = DfCue.Kind.UP if _turn == null and _angle > RELEASE_FROM else DfCue.Kind.NONE
+	cue = DfCue.Kind.UP if _turn == null and _lets_go() else DfCue.Kind.NONE
 	return next
+
+## Whether a jump lets go now.
+func _lets_go() -> bool:
+	if line_cfg.swing_pkg_launch:
+		return _omega > line_cfg.swing_pkg_omega or _grace > 0.0
+	return _angle > RELEASE_FROM
 
 func _swing(dt: float) -> StringName:
 	var c = character
@@ -131,12 +140,22 @@ func _swing(dt: float) -> StringName:
 		_jump_wait = 0.0
 		_turn_around(dt)
 		return &""
+	_grace = lc.swing_pkg_grace if _omega > lc.swing_pkg_omega else maxf(_grace - dt, 0.0)
+	if lc.swing_pkg_launch and _lets_go() and _wants_jump():
+		var to_bar: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, path.at(offset).position, _forward, lc)
+		var at := deg_to_rad(lc.swing_pkg_angle)
+		c.apply_gravity_window(0.75, 0.7)
+		if to_bar != null:
+			c.apply_gravity_window(0.73, 0.75)
+			c.telemetry.log_event("swing transfer")
+			return _release(to_bar, true)
+		return _release((_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed, true)
 	_jump_wait = maxf(_jump_wait - dt, 0.0)
-	if lc.swing_jump_wait > 0.0 and _angle <= RELEASE_FROM and _omega > 0.0 and _wants_jump():
+	if not lc.swing_pkg_launch and lc.swing_jump_wait > 0.0 and _angle <= RELEASE_FROM and _omega > 0.0 and _wants_jump():
 		_jump_wait = lc.swing_jump_wait
 	# A runner already swinging back can still jump forward until the body
 	# passes the angular threshold. The sign of omega is irrelevant.
-	if _angle > RELEASE_FROM and (_wants_jump() or _jump_wait > 0.0):
+	if not lc.swing_pkg_launch and _angle > RELEASE_FROM and (_wants_jump() or _jump_wait > 0.0):
 		var grip := path.at(offset).position
 		var assisted: Variant = DfSwingAssist.transfer_velocity(c, _targets, path, grip, _forward, lc)
 		if assisted != null:

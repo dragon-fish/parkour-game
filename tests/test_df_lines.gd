@@ -11,6 +11,8 @@ func before_each() -> void:
 func _fresh() -> DfWorld:
 	DfWorld.drop(w)
 	w = DfWorld.make(self, "cylinder")
+	# These are about the launch along the arc and its aid, not PKG's fixed one.
+	w.character.config.move(DfLineMoveConfig).swing_pkg_launch = false
 	return w
 
 func _install(records: Array) -> DfLines:

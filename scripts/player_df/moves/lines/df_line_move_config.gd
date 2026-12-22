@@ -56,6 +56,16 @@ func body_lengths() -> PackedStringArray:
 @export var pump := 3.0
 ## m/s along the arc's tangent at release.
 @export var swing_exit_speed := 6.0
+## On trial: a jump lets go by PKG's rule. Any time the body swings forward
+## faster than `swing_pkg_omega` rad/s, or up to `swing_pkg_grace` seconds after,
+## it leaves at the one angle (degrees) and swing_exit_speed, with no aid.
+## `swing_pkg_bar_range` metres, not PKG's, flies it to another bar that near; 0
+## is none. Off, the angle and the aid come from the dials after these.
+@export var swing_pkg_launch := true
+@export var swing_pkg_angle := 45.0
+@export var swing_pkg_omega := 0.8
+@export var swing_pkg_grace := 0.35
+@export var swing_pkg_bar_range := 0.0
 ## Not dfgk's: degrees the launch is held between, whatever the swing's own angle.
 ## The tangent itself goes up and nowhere at the top of a swing, and out and down
 ## near its bottom, and leaves a few frames that carry the body anywhere.

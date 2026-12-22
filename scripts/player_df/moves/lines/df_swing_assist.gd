@@ -19,7 +19,9 @@ static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vect
 		cfg: DfLineMoveConfig) -> Variant:
 	# DO NOT shorten the look with the swing's speed: it is nothing at the top, and
 	# a jump pressed there then misses the bar it was meant for.
-	var range_ := cfg.swing_aim_range
+	var range_ := cfg.swing_pkg_bar_range if cfg.swing_pkg_launch else cfg.swing_aim_range
+	if range_ <= 0.0:
+		return null
 	var end := origin + forward * range_
 	var best := INF
 	var launch: Variant = null
@@ -29,7 +31,7 @@ static func transfer_velocity(c, paths: Array, current: DfLinePath, origin: Vect
 		var kind := String(p.line.get("kind", ""))
 		var ladder := kind == "ladder"
 		if ladder:
-			if not c.moves.can_enter(MoveNames.LADDER) or c.input.move.y < 0.0 or c.forward.dot(p.front) >= -0.35:
+			if cfg.swing_pkg_launch or not c.moves.can_enter(MoveNames.LADDER) or c.input.move.y < 0.0 or c.forward.dot(p.front) >= -0.35:
 				continue
 		elif kind != "swing" or not c.moves.can_enter(MoveNames.SWING):
 			continue

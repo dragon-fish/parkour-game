@@ -81,6 +81,7 @@ func _trace(scenario: Dictionary) -> Array:
 	var line_config := config.move(DfLineMoveConfig) as DfLineMoveConfig
 	line_config.swing_launch_min = 0.0
 	line_config.swing_launch_max = 90.0
+	line_config.swing_pkg_launch = false
 	line_config.swing_aim_range = 6.0
 	line_config.swing_grab_margin = 0.4
 	line_config.swing_grab_push = 0.5

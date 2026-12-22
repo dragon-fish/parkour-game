@@ -24,6 +24,7 @@ func _course(records: Array, gap: float, top: float = 4.0) -> Callable:
 	w.box(Vector3(0, top - thickness / 2.0, -16.5 - gap), Vector3(10, thickness, 13))
 	var lines := DfLines.install(c, records)
 	# The tangent itself: the gaps below are measured for it.
+	c.config.move(DfLineMoveConfig).swing_pkg_launch = false
 	c.config.move(DfLineMoveConfig).swing_launch_min = 0.0
 	c.config.move(DfLineMoveConfig).swing_launch_max = 90.0
 	return func(mark: float, exit: int, margin: float = 0.4) -> Dictionary:
@@ -104,6 +105,7 @@ func test_a_low_barrier_blocks_the_body_arc_even_when_the_grip_ray_is_clear() ->
 	DfWorld.drop(w)
 	w = DfWorld.make(self, "cylinder")
 	var c := w.character
+	c.config.move(DfLineMoveConfig).swing_pkg_launch = false
 	var records := [_bar(0.0), _bar(-5.0)]
 	DfLines.install(c, records)
 	w.place(Vector3(0, 5, 0))
