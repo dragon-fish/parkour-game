@@ -488,6 +488,29 @@ func test_a_spring_board_at_a_pipe_takes_the_pipe_and_not_the_beam_behind_it() -
 	assert_eq(_thrown_at_a_beam(false), MoveNames.INTO_GRAB)
 	assert_eq(_thrown_at_a_beam(true), MoveNames.LADDER)
 
+## A bar with a lip a metre over it: the reach for the lip starts first, and the
+## bar is met on the way.
+func test_a_bar_met_while_reaching_for_a_lip_over_it_is_swung_on() -> void:
+	for bar: bool in [false, true]:
+		_fresh()
+		w.box(Vector3(0, 9.7, -4.13), Vector3(6, 0.6, 0.26))
+		if bar:
+			_install([{kind = "swing", points = [Vector3(-2, 9.0, -4.1), Vector3(2, 9.0, -4.1)]}])
+		var c := w.character
+		w.place(Vector3(0, 8.1, -2.4))
+		w.input.set_move(0, 1)
+		c.moves.start(MoveNames.FALLING)
+		c.velocity = Vector3(0, 0.0, -4.0)
+		var seen := []
+		for i in 60:
+			w.step(1)
+			if seen.is_empty() or seen[-1] != c.moves.current_name:
+				seen.append(c.moves.current_name)
+			if c.moves.current_name in [MoveNames.SWING, MoveNames.GRAB]:
+				break
+		assert_has(seen, MoveNames.INTO_GRAB)
+		assert_eq(seen[-1], MoveNames.SWING if bar else MoveNames.GRAB, str(seen))
+
 ## A walk along a line drawn 0.25 m over the floor it is for, with a 0.15 m bump
 ## in the way: the feet keep to the floor, over the bump, to the end and off it.
 func test_a_ledge_that_follows_the_floor_is_walked_on_the_floor_and_over_what_stands_on_it() -> void:

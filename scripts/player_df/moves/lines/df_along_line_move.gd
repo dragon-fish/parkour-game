@@ -50,7 +50,12 @@ func _contact_on(_path: DfLinePath, point: Vector3) -> Vector3:
 func _blocked(_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
 	return character.body.sweeper.raycast(from, from.lerp(to, 0.97)).hit
 
+## Also out of a reach for a ledge that has not touched it yet, as ME's volumes
+## take the body: the first of the two it meets is the one it holds. DO NOT leave
+## the reach out: a bar with a lip anywhere over it is then flown past.
 func _accepts_from(from: DfMove) -> bool:
+	if from.name == MoveNames.INTO_GRAB:
+		return not character.grounded and from.collides()
 	return from.name in [MoveNames.WALKING, MoveNames.FALLING, MoveNames.JUMP, MoveNames.WALL_RUN]
 
 func offer(from: DfMove) -> bool:
