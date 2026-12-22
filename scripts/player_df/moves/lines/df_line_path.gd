@@ -6,7 +6,8 @@ extends RefCounted
 #
 # THE RECORD is dfgk's InterestLine, kept as a Dictionary with dfgk's own field
 # names (the shape DfLevelData documents): kind, points, and optionally front,
-# reach, spacing, wallDistance, narrowSpace. World metres. Ladders run bottom
+# reach, spacing, wallDistance, narrowSpace, and followsFloor, which is this
+# project's own (follows_floor below). World metres. Ladders run bottom
 # to top and cables run in travel order. Walking lines (balance, ledge) are at
 # sole height, hanging lines (swing, zipline) at hand height. `front` is
 # horizontal and points out from a wall. A swing accepts both sides of its bar.
@@ -61,6 +62,10 @@ static func yaw_of(v: Vector3) -> float:
 ## facing `v`.
 static func right_of(v: Vector3) -> Vector3:
 	return Vector3(-v.z, 0.0, v.x).normalized()
+
+## How far apart two points are, seen from above.
+static func planar_distance(a: Vector3, b: Vector3) -> float:
+	return Vector2(a.x - b.x, a.z - b.z).length()
 
 static func vec(value: Variant) -> Vector3:
 	if value is Vector3:
@@ -140,6 +145,14 @@ var spacing: float:
 var narrow_space: bool:
 	get:
 		return bool(line.get("narrowSpace", false))
+
+## Whether a walking line is only roughly where it is walked: the feet take their
+## height from the floor under it, and a ledge's body is thin all along it, since
+## the line may run nearer its wall than the body is wide. The lines of the ME
+## levels are such; dfgk's own lie exactly on their floor, clear of the wall.
+var follows_floor: bool:
+	get:
+		return bool(line.get("followsFloor", false))
 
 var wall_distance: float:
 	get:

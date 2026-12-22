@@ -42,6 +42,14 @@ func _accepts(_path: DfLinePath, _point: Vector3, _tangent: Vector3, _offset: fl
 	push_error("DfAlongLineMove._accepts() is abstract: %s" % name)
 	return false
 
+## Where a body on `path` at `point` has its contact: the point itself.
+func _contact_on(_path: DfLinePath, point: Vector3) -> Vector3:
+	return point
+
+## What is in the way of the body going from `from` to `to` to be caught.
+func _blocked(_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
+	return character.body.sweeper.raycast(from, from.lerp(to, 0.97)).hit
+
 func _accepts_from(from: DfMove) -> bool:
 	return from.name in [MoveNames.WALKING, MoveNames.FALLING, MoveNames.JUMP, MoveNames.WALL_RUN]
 
@@ -58,11 +66,14 @@ func offer(from: DfMove) -> bool:
 			continue
 		var along := candidate.nearest(at)
 		var sample := candidate.at(along)
-		var distance := at.distance_squared_to(sample.position)
-		if distance > candidate.reach ** 2 or distance >= best \
-				or not _accepts(candidate, sample.position, sample.tangent, along):
+		if DfLinePath.planar_distance(at, sample.position) > candidate.reach:
 			continue
-		if distance > 1e-6 and c.body.sweeper.raycast(at, at.lerp(sample.position, 0.97)).hit:
+		var point := _contact_on(candidate, sample.position)
+		var distance := at.distance_squared_to(point)
+		if distance > candidate.reach ** 2 or distance >= best \
+				or not _accepts(candidate, point, sample.tangent, along):
+			continue
+		if distance > 1e-6 and _blocked(candidate, at, point):
 			continue
 		best = distance
 		path = candidate

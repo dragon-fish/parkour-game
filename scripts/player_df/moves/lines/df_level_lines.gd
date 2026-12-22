@@ -20,6 +20,8 @@ extends RefCounted
 #                  ledge's front() REVERSED, since PKG's points at the wall and
 #                  dfgk's points out of it. Other kinds do not read front.
 #       narrowSpace  narrow_space, ledges only.
+#       followsFloor  set on every balance and ledge: the original's lines run
+#                  0.2 to 0.4 m from the wall and up to 0.4 m off the floor.
 #       Not carried: reach_radius (tuned for the ME player's own reach test,
 #       e.g. 2.4 m on a cable against dfgk's 1.15; dfgk's per-kind default is
 #       used), pipe, can_exit_at_top and tag (dfgk's lines have no such
@@ -75,4 +77,6 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 		record["front"] = -line.front()
 		if line.narrow_space:
 			record["narrowSpace"] = true
+	if kind == "ledge" or kind == "balance":
+		record["followsFloor"] = true
 	return record

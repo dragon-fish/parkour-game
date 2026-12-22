@@ -487,3 +487,42 @@ func _thrown_at_a_beam(pipe: bool) -> StringName:
 func test_a_spring_board_at_a_pipe_takes_the_pipe_and_not_the_beam_behind_it() -> void:
 	assert_eq(_thrown_at_a_beam(false), MoveNames.INTO_GRAB)
 	assert_eq(_thrown_at_a_beam(true), MoveNames.LADDER)
+
+## A walk along a line drawn 0.25 m over the floor it is for, with a 0.15 m bump
+## in the way: the feet keep to the floor, over the bump, to the end and off it.
+func test_a_ledge_that_follows_the_floor_is_walked_on_the_floor_and_over_what_stands_on_it() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(-0.75, 2, -5), Vector3(2.5, 4, 14))
+	w.box(Vector3(-0.75, 6, -5), Vector3(0.5, 4, 6))
+	w.box(Vector3(0.1, 4.075, -5), Vector3(1, 0.15, 0.4))
+	_install([{kind = "ledge", points = [Vector3(0, 4.25, -2), Vector3(0, 4.25, -8)],
+		front = Vector3(1, 0, 0), followsFloor = true}])
+	w.place(Vector3(0, 4, -1))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	var highest := 0.0
+	var i := 0
+	while i < 900 and c.moves.current_name == MoveNames.LEDGE_WALK:
+		w.step(1)
+		highest = maxf(highest, c.footing.y)
+		i += 1
+	assert_eq(c.moves.current_name, MoveNames.WALKING)
+	assert_lt(c.footing.z, -7.5)
+	assert_almost_eq(c.footing.y, 4.0, 0.05)
+	assert_almost_eq(highest, 4.15, 0.05)
+
+func test_a_slot_whose_mouth_is_wide_on_one_side_only_is_stepped_out_of_to_that_side() -> void:
+	_fresh()
+	var c := w.character
+	# One wall runs on past the slot, close by the line; the other ends with it.
+	w.box(Vector3(-0.65, 2, -8), Vector3(1, 4, 14))
+	w.box(Vector3(0.65, 2, -4.5), Vector3(1, 4, 5))
+	_install([{kind = "ledge", points = [Vector3(0, 0, -2), Vector3(0, 0, -7)],
+		front = Vector3(1, 0, 0), followsFloor = true, narrowSpace = true}])
+	w.place(Vector3(0.3, 0, -1))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LEDGE_WALK)
+	_until(MoveNames.WALKING)
+	assert_lt(c.footing.z, -7.0)
+	assert_almost_eq(c.body.shape_half_width, w.config.body.half_width, 1e-4)

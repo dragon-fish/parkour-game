@@ -10,8 +10,28 @@ extends DfAlongLineMove
 #              watched from outside); dropped from with crouch or jump. A
 #              narrowSpace ledge is a slot: the body is thin while in it, keeps
 #              to it, and leaves only at an end with room to stand.
+#
+# On a line that follows its floor (DfLinePath.follows_floor) the feet are set on
+# the floor under the line, and a ledge's body is thin as in a slot.
+
+## A thin body's half width.
+const THIN_HALF_WIDTH := 0.1
+## How far above and below such a line its floor is looked for.
+const FLOOR_SEARCH := 0.5
+## What a body stepping onto such a line may step over: the raised lip of a
+## shelf, a floor a hair above the line.
+const STEP_OVER := 0.3
+## How far past the end of such a line a slot may still go on: the body keeps
+## straight ahead until it has room to stand.
+const SLOT_OVERRUN := 1.0
+## And how far to the side of it that room is looked for, and in what steps: a
+## slot's mouth is as wide on one side only, with the body against the other.
+const SLOT_ASIDE := 0.5
+const SLOT_ASIDE_STEP := 0.1
 
 var _sign := 1.0
+## How far the body has stepped aside at a slot's mouth, along path.front.
+var _aside := 0.0
 var _drop: Variant = null
 var _drop_time := 0.0
 var _lean := 0.0
@@ -33,6 +53,56 @@ func _init(p_character, p_paths: Array, p_name: StringName) -> void:
 func _contact() -> Vector3:
 	return character.footing
 
+func _contact_on(p_path: DfLinePath, point: Vector3) -> Vector3:
+	if not p_path.follows_floor:
+		return point
+	var rise := Vector3.UP * FLOOR_SEARCH
+	var hit: DfShapeSweeper.Hit = character.body.sweeper.raycast(point + rise, point - rise)
+	return Vector3(point.x, hit.point.y, point.z) if hit.hit and hit.normal.y > 0.7 else point
+
+func _blocked(p_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
+	var rise := Vector3.UP * (STEP_OVER if p_path.follows_floor else 0.0)
+	return super(p_path, from + rise, to + rise)
+
+## On a line that follows its floor the body WALKS to where the line has it, over
+## what a step takes it over. DO NOT sweep it straight there: the first plank edge
+## or bracket on a shelf stops the sweep, and the body is dropped off the line.
+## A body held up stays on the line where it is; only one with no floor is let go.
+func _place(feet: Vector3, dt: float) -> bool:
+	if not path.follows_floor:
+		return super(feet, dt)
+	var c = character
+	var from: Vector3 = c.footing
+	var target := _entry.lerp(feet, minf(c.moves.time / ATTACH_TIME, 1.0))
+	var report: DfKinematicBody.WalkReport = c.body.walk(Vector3(target.x - from.x, 0.0, target.z - from.z))
+	if not report.on_floor:
+		return false
+	c.velocity = (c.footing - from) * (1.0 / dt)
+	c.velocity.y = 0.0
+	c.fall.reset(c.body.feet.y)
+	return true
+
+## From where the body is, how far along path.front (negative: against it) the
+## nearest floor is with room for the whole body and nothing between; 0 when it
+## has room already or there is none.
+func _room_aside() -> float:
+	var body: DfKinematicBody = character.body
+	var full: float = character.config.body.half_width
+	for i in roundi(SLOT_ASIDE / SLOT_ASIDE_STEP) + 1:
+		for side: float in [1.0, -1.0]:
+			var aside: Vector3 = path.front * (side * i * SLOT_ASIDE_STEP)
+			if not body.fits_at(body.feet + aside, body.shape_height, full):
+				continue
+			if i == 0:
+				return 0.0
+			var over: Vector3 = body.feet + aside + Vector3.UP * STEP_OVER
+			if body.sweeper.raycast(over, over + Vector3.DOWN * (STEP_OVER + FLOOR_SEARCH)).hit and not body.sweep(aside).hit:
+				return side * i * SLOT_ASIDE_STEP
+	return 0.0
+
+func _thin() -> bool:
+	return path.narrow_space or (path.follows_floor and name == MoveNames.LEDGE_WALK)
+
 func _accepts(p_path: DfLinePath, point: Vector3, tangent: Vector3, p_offset: float) -> bool:
 	var c = character
 	if c.velocity.y > 0.0 or absf(point.y - c.footing.y) > 0.35 or c.fall.fall_height >= c.config.landing.hard_height:
@@ -50,6 +120,7 @@ func _attach() -> void:
 	_direction = DfLinePath.flat(tangent) * _sign
 	_lean = 0.0
 	_rate = 0.0
+	_aside = 0.0
 	_side = 0
 	_outside = character.view_from_outside
 	_last_side = 0
@@ -58,14 +129,17 @@ func _attach() -> void:
 	_assist = NAN
 	_drop = null
 	_drop_time = 0.0
-	if path.narrow_space:
+	if _thin():
 		var body = character.body
-		body.set_shape(body.shape_kind, 0.1, body.shape_height)
+		body.set_shape(body.shape_kind, THIN_HALF_WIDTH, body.shape_height)
 
 func exit(to: StringName) -> void:
-	if path.narrow_space:
+	if _thin():
 		var c = character
 		c.body.set_shape(c.body.shape_kind, c.config.body.half_width, c.body.shape_height)
+		# Full width again nearer the wall than that: out from it, not into it.
+		if not path.narrow_space:
+			c.body.resolve_penetration()
 	super(to)
 
 func _ledge_facing() -> float:
@@ -175,7 +249,14 @@ func tick(dt: float) -> StringName:
 	var speed := wish.dot(_direction) * line_cfg.balance_speed if balance else _shuffle(dt)
 	offset += _sign * speed * dt
 	var sample := path.at(offset)
-	var position := sample.position
+	var position := _contact_on(path, sample.position)
+	if narrow and path.follows_floor:
+		offset = clampf(offset, -SLOT_OVERRUN, path.length + SLOT_OVERRUN)
+		var past := offset - clampf(offset, 0.0, path.length)
+		position += sample.tangent * past
+		var room := _room_aside() if past != 0.0 else -_aside
+		_aside = move_toward(_aside, _aside + room, line_cfg.shuffle_speed * dt)
+		position += path.front * _aside
 	_direction = DfLinePath.flat(sample.tangent) * _sign
 	if balance:
 		position += lateral * (_lean * 0.15)
@@ -185,12 +266,18 @@ func tick(dt: float) -> StringName:
 		offset = path.nearest(c.footing)
 		c.velocity = Vector3.ZERO
 		return &""
+	if path.follows_floor and c.moves.time > ATTACH_TIME:
+		# Held up by something: do not run on ahead of the body.
+		var overrun := offset - clampf(offset, 0.0, path.length)
+		if DfLinePath.planar_distance(c.footing, position) > 0.1 and overrun == 0.0:
+			offset = path.nearest(c.footing)
 	if offset > 0.0 and offset < path.length:
 		return &""
 	if narrow and not c.body.fits_at(c.body.feet, c.body.shape_height, c.config.body.half_width):
 		# An end can be obstructed. Let the player reverse from the end rather
 		# than accumulating distance off the path or expanding inside a wall.
-		offset = clampf(offset, 0.0, path.length)
+		if not path.follows_floor:
+			offset = clampf(offset, 0.0, path.length)
 		c.velocity = Vector3.ZERO
 		return &""
 	return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
