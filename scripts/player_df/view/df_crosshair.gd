@@ -25,8 +25,11 @@ extends CanvasLayer
 #   wall climb                a chevron pointing up, and still while turned round
 #                             for as long as a jump would kick
 #   slide, ramp, crouch       a chevron pointing down
-#   roll                      [poolcore] a bigger dot with a halo: the view is not
-#                             the player's to turn
+#   roll                      a ring with a gap round the dot; the gap goes round
+#                             once as the view does, and is back on top as it ends.
+#                             The dot stays: a turning thing is not one to look at.
+#   the input locked          [poolcore] a bigger dot with a halo: a scene or an
+#                             interaction has the player
 #   beam                      [PKG] an arc over the dot with the lean on it
 # WHATEVER THE SHAPE, its point (a chevron's tip, a ring's middle) is the exact
 # centre of the screen: the eyes hold on to that place.
@@ -51,6 +54,9 @@ const CROSS_SIZE := 9.0
 const HELD_SIZE := 8.0
 const HELD_HALO := 4.0
 const HELD_SECONDS := 0.25
+## The roll's ring, px across, and its gap, radians.
+const ROLL_SIZE := 22.0
+const ROLL_GAP := PI * 0.4
 ## A chevron: the length of an arm, px, and its angle off the axis.
 const CHEVRON_ARM := 11.0
 const CHEVRON_HALF_ANGLE := PI * 0.25
@@ -84,6 +90,9 @@ var _drawn_size := -1.0
 var _cross := false
 ## 0 = dot, 1 = the bigger dot of a view taken over.
 var _held := 0.0
+## 0 = dot, 1 = the roll's ring round it, and how much of the roll is done.
+var _roll := 0.0
+var _rolled := 0.0
 ## 0 = dot, 1 = chevron, and the way it points.
 var _chevron := 0.0
 var _points := Vector2.DOWN
@@ -139,9 +148,16 @@ func _process(delta: float) -> void:
 		_prompt_label.text = focus.interact_label()
 	var target := 1.0 if ready else 0.0
 	_grow = move_toward(_grow, target, delta / GROW_SECONDS)
-	var held := 1.0 if move == MoveNames.SKILL_ROLL and not dead else 0.0
+	var held := 1.0 if player != null and player.is_input_locked() and not helpless else 0.0
 	if _held != held:
 		_held = move_toward(_held, held, delta / HELD_SECONDS)
+		_mark.queue_redraw()
+	var rolling := move == MoveNames.SKILL_ROLL and not helpless
+	if rolling:
+		var moves: DfMoveMachine = player.character.moves
+		_rolled = clampf((moves.time + Engine.get_physics_interpolation_fraction() / Engine.physics_ticks_per_second) / float(moves.pose.spin.over), 0.0, 1.0)
+	if rolling or _roll > 0.0:
+		_roll = move_toward(_roll, 1.0 if rolling else 0.0, delta / GROW_SECONDS)
 		_mark.queue_redraw()
 	_follow_move(move, not ready, delta)
 	_shown = move_toward(_shown, target, delta / PROMPT_FADE_SECONDS)
@@ -228,6 +244,8 @@ func _draw_mark() -> void:
 		return
 	if _balancing:
 		_draw_lean(centre)
+	if _roll > 0.0:
+		_draw_roll(centre)
 	if _chevron > 0.0:
 		_draw_chevron(centre)
 		return
@@ -243,6 +261,15 @@ func _draw_mark() -> void:
 	var halo := Color(0.0, 0.0, 0.0, 0.55 if _grow > 0.0 else 0.75)
 	_mark.draw_arc(centre, ring, 0.0, TAU, 48, halo, BORDER + 2.0, true)
 	_mark.draw_arc(centre, ring, 0.0, TAU, 48, Color.WHITE, BORDER, true)
+
+## Turned as DfEye turns the view: once over, eased at both ends.
+func _draw_roll(centre: Vector2) -> void:
+	var share := _ease_out(_roll)
+	var radius := lerpf(DOT_SIZE, ROLL_SIZE, share) * 0.5 - BORDER * 0.5
+	var from := -PI * 0.5 + TAU * _rolled * _rolled * (3.0 - 2.0 * _rolled) + ROLL_GAP * 0.5
+	var to := from + TAU - ROLL_GAP
+	_mark.draw_arc(centre, radius, from, to, 48, Color(0.0, 0.0, 0.0, 0.55 * share), BORDER + 2.0, true)
+	_mark.draw_arc(centre, radius, from, to, 48, Color(1.0, 1.0, 1.0, share), BORDER, true)
 
 ## Two arms back from the centre, growing out of the dot. The stroke's outer
 ## corner reaches half its width / sin(half angle) past the line's own corner, so
