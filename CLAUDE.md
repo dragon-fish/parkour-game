@@ -60,6 +60,10 @@ PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60 \
 # camera: the cam_* scenarios through the player's own camera, first and third person
 # ik: the figure's IK contacts (stairs, slope, sprint, hang, ladder, beam, swing, zipline, ledge, lying), outside and eye, with the IK's per-frame cost
 
+# Screenshot the df death ragdoll (fall, hazard, wall, the impact lab's bullet and blast, the
+# ragdoll lab's drops, the ragdoll head view) and print the ragdoll's per-tick cost
+PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 960x540 --fixed-fps 60     --script res://tools/capture_df_ragdoll.gd -- <scenario|all> <output_dir>
+
 # Screenshot every page of the df F1 panel and the overlays it switches
 PARKOUR_PLAYER_MODEL=df <engine> --path . --resolution 1280x900 --fixed-fps 60 \
     --script res://tools/capture_df_panel.gd -- <output_dir>
