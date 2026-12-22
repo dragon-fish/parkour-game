@@ -88,9 +88,11 @@ var _doll: DfDoll = null
 var _frame := {}
 
 func _ready() -> void:
-	# Babylon's camera: near plane 0.05 m, far 800 m.
+	# Babylon's camera: near plane 0.05 m.
 	camera.near = 0.05
-	camera.far = 800.0
+	# The far plane stays Godot's: an extracted level's sky is a dome of geometry
+	# more than a kilometre out. DO NOT pull it in; a level that must caps it itself
+	# (Arena.view_distance).
 	# Placed in world space every frame, not carried by the body.
 	top_level = true
 	_probe.radius = PROBE_RADIUS

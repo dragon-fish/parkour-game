@@ -49,6 +49,7 @@ theme/custom_font="res://assets/fonts/noto_sans_sc.tres"
 [physics]
 
 3d/physics_engine="Jolt Physics"
+jolt_physics_3d/limits/max_bodies=65536
 
 [shader_globals]
 

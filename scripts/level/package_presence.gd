@@ -27,6 +27,11 @@ extends Node3D
 ## re-instance here without reading docs/seamless-loading.md: _set_node() is
 ## the one place that would change, and the frame budget is why it has not.
 ##
+## So every package's bodies count against Jolt's max_bodies from the start, present
+## or not: SP01B holds 15,400. A body past the limit is never made, and nothing
+## makes it later: floors with no collision, a ragdoll that drops to the origin.
+## DO NOT put physics/jolt_physics_3d/limits/max_bodies back to its default 10240.
+##
 ## A FEW NODES PER FRAME, NEAREST FIRST. Stormdrain's first lift swaps some
 ## four thousand nodes; done in one go that was a 286 ms frame in the middle
 ## of a run. The queue is sorted by distance from the player, so what is
