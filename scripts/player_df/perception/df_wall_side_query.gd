@@ -38,6 +38,32 @@ static func query(rig: DfProbeRig, heading: Vector3, height: float, reach: float
 			return out
 	return null
 
+## Not dfgk's: a wall met at a slant, found along the facing. The side rays of
+## query() are square to the body, and with a 0.4 m body and a 0.5 m reach they
+## miss any wall less than about 53 degrees off head-on. The wall must be at
+## least `min_incidence` off the facing, stand `min_height` above the feet, have
+## its plane within `reach` of the axis, and be one `heading` runs into.
+static func ahead(rig: DfProbeRig, heading: Vector3, height: float, reach: float, ahead_reach: float,
+		min_incidence: float, min_height: float) -> WallSideHit:
+	rig.begin("wallSlant")
+	var hit := rig.ray_ahead(height, ahead_reach)
+	if hit == null or not rig.is_wall(hit.normal) or heading.dot(hit.normal) >= 0.0:
+		return null
+	if rig.incidence(rig.forward, hit.normal) < min_incidence:
+		return null
+	var flat := Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()
+	if (rig.at(height) - hit.point).dot(flat) > reach:
+		return null
+	var high := rig.ray_ahead(min_height, ahead_reach)
+	if high == null or not rig.is_wall(high.normal):
+		return null
+	var out := WallSideHit.new()
+	out.point = hit.point
+	out.normal = hit.normal
+	out.side = 1 if hit.normal.dot(rig.right) < 0.0 else -1
+	out.incidence = rig.incidence(heading, hit.normal)
+	return out
+
 ## PKG wall_tracked_query(): the wall a run already has, followed by its known
 ## normal in world space rather than by the body's sides, so turning the view
 ## never swings the ray off it. `direction` is INTO the wall (the negated

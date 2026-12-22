@@ -61,6 +61,8 @@ func offer(_from: DfMove) -> bool:
 	# PKG: not onto the top of the wall just pushed off: the legs are on it.
 	if c.recent_wall_refuses_climb_onto(ledge.edge):
 		return refuse("behind the wall just left")
+	if can_enter(MoveNames.LADDER) and c.moves.registered(MoveNames.LADDER).covers(ledge.edge):
+		return refuse("a ladder to climb is in front of it")
 	_found = ledge
 	return true
 

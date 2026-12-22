@@ -6,6 +6,10 @@ extends DfAlongLineMove
 # deck when the standing body fits there. Caught from the front only, with the
 # hands at ladder_hands above the feet.
 
+## ME IntoClimb.CanDoMove: the facing may point this far off the ladder (cosine)
+## and still catch it.
+const SIDE_ON := 0.1
+
 var _exit_start: Variant = null
 var _exit_time := 0.0
 var _bottom_offset := 0.0
@@ -33,8 +37,40 @@ func _contact() -> Vector3:
 
 func _accepts(p_path: DfLinePath, point: Vector3, _tangent: Vector3, _offset: float) -> bool:
 	var c = character
-	return c.input.move.y > 0.0 and c.forward.dot(p_path.front) < -0.35 \
+	# Off the ground a ladder is caught passing it side on, as ME's IntoClimb
+	# does. DO NOT ask for a facing into the wall there: a wall run holds the view
+	# between along the wall and away from it, and could never catch a pipe.
+	var facing_limit := -0.35 if c.grounded else SIDE_ON
+	# In the air it takes no push either, only no pull away.
+	var asked: bool = c.input.move.y > 0.0 if c.grounded else c.input.move.y >= 0.0
+	return asked and c.forward.dot(p_path.front) < facing_limit \
 		and (c.footing - point).dot(p_path.front) > 0.0
+
+## Not dfgk's: also out of the moves that throw the body at a wall. A spring
+## board holds the body until its apex, a wall climb until its top.
+func _accepts_from(from: DfMove) -> bool:
+	if from.name in [MoveNames.SPRING_BOARD, MoveNames.WALL_CLIMB, MoveNames.DODGE_JUMP]:
+		return not character.grounded
+	return super._accepts_from(from)
+
+## ME IntoGrab's last test: whether a lip at `edge` lies within reach of a ladder
+## the body is in front of and may catch now. Such a lip is not grabbed: a pipe
+## with a ledge behind it is there to be climbed.
+func covers(edge: Vector3) -> bool:
+	if character.input.move.y < 0.0:
+		return false
+	for candidate: DfLinePath in paths:
+		if candidate.ready_at > character.telemetry.tick:
+			continue
+		# One that starts over the hands' reach cannot be caught from here.
+		if candidate.at(0.0).position.y > _contact().y + candidate.reach:
+			continue
+		var on_line := candidate.at(candidate.nearest(edge)).position
+		if on_line.distance_squared_to(edge) <= candidate.reach ** 2 \
+				and character.forward.dot(candidate.front) < SIDE_ON \
+				and (character.footing - on_line).dot(candidate.front) > 0.0:
+			return true
+	return false
 
 func _attach() -> void:
 	_exit_start = null

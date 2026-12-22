@@ -98,7 +98,7 @@ const VAULT_TABLES := {
 }
 
 func body_lengths() -> PackedStringArray:
-	return PackedStringArray(["max_edge_above_feet", "surface_origin_height", "over_apex_above_top", "onto_apex_above_top"])
+	return PackedStringArray(["max_edge_above_feet", "surface_origin_height", "pass_height", "over_apex_above_top", "onto_apex_above_top"])
 
 ## PKG vault_reach: how far ahead of the axis the vault looks, metres.
 @export var vault_reach := 1.4
@@ -112,6 +112,11 @@ func body_lengths() -> PackedStringArray:
 ## SURFACE_ORIGIN_MARGIN over the higher of this and the table's ceiling, metres
 ## above the feet.
 @export var surface_origin_height := 2.8
+## Not dfgk's: the room a vault needs over the top, metres: the body goes over
+## bent, and only has to stand where it lands. The top of the box ME's
+## SpeedVault sweeps over a ledge (VaultClearObjectHeight 35 uu + 90). DO NOT ask
+## for the standing height here: ME's levels vault through windows and under slabs.
+@export var pass_height := 1.25
 ## PKG vault_exit_forward: how far past the found point (top, or floor beyond)
 ## the path ends, along the exit direction, metres.
 @export var exit_forward := 0.6

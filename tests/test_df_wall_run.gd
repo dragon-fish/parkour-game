@@ -221,3 +221,22 @@ func test_round_a_pillar_the_view_is_carried_smoothly_and_the_flat_faces_of_its_
 	assert_gt(ticks, 40)
 	assert_lt(sharpest, deg_to_rad(4.0))
 	assert_gt(slowest, began * 0.9)
+
+## Jumps at a wall ahead whose face is `off` degrees from head-on.
+func _slanted(off: float, height: float) -> Array:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder")
+	w.box(Vector3(0, height / 2.0, -10), Vector3(40, height, 1), 0.0, deg_to_rad(off))
+	w.input.set_move(0, 1)
+	var seen: Array = []
+	while w.character.footing.z > -7.0:
+		_step(seen)
+	w.input.press_jump()
+	for i in 60:
+		_step(seen)
+	return seen
+
+func test_no_approach_angle_between_the_climb_and_the_run_is_left_unanswered() -> void:
+	for off: float in [20.0, 32.0, 36.0, 45.0, 55.0, 58.0, 65.0]:
+		var seen := _slanted(off, 5.0)
+		assert_has(seen, MoveNames.WALL_CLIMB if off < 33.0 else MoveNames.WALL_RUN, "%.0f degrees off head-on" % off)

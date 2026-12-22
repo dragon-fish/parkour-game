@@ -49,16 +49,24 @@ func offer(_from: DfMove) -> bool:
 	var run: DfWallRunMoveConfig = cfg
 	if c.horizontal_speed < run.min_speed:
 		return refuse("too slow, %.1f m/s" % c.horizontal_speed)
-	var heading := Vector3(c.velocity.x, 0.0, c.velocity.z).normalized()
-	var wall := DfWallSideQuery.query(c.probes, heading, run.side_ray_height, run.check_distance)
+	var wall := _find()
 	if wall == null:
-		return refuse("no wall beside")
-	if wall.incidence > run.forward_max_start_angle and wall.incidence < run.strafe_start_angle:
-		return refuse("incidence %.0f deg is between the bands" % rad_to_deg(wall.incidence))
+		return refuse("no wall beside or at a slant ahead")
 	if c.recent_wall_refuses_run(wall.normal, wall.side, run.same_wall_angle):
 		return refuse("the wall just left, same side")
 	_found = wall
 	return true
+
+## The wall to run on: one beside the body, else one met at a slant ahead.
+func _find() -> DfWallSideQuery.WallSideHit:
+	var c = character
+	var run: DfWallRunMoveConfig = cfg
+	var heading := Vector3(c.velocity.x, 0.0, c.velocity.z).normalized()
+	var beside := DfWallSideQuery.query(c.probes, heading, run.side_ray_height, run.check_distance)
+	if beside != null:
+		return beside
+	return DfWallSideQuery.ahead(c.probes, heading, run.side_ray_height, run.check_distance,
+		run.ahead_reach, run.ahead_min_incidence, run.min_wall_height)
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var c = character
@@ -67,8 +75,7 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_aborted = false
 	_turned_out = false
 	# Entered by name, with nothing found: look for a wall here.
-	var heading := Vector3(c.velocity.x, 0.0, c.velocity.z).normalized()
-	var wall := _found if _found != null else DfWallSideQuery.query(c.probes, heading, run.side_ray_height, run.check_distance)
+	var wall := _found if _found != null else _find()
 	_found = null
 	if wall == null:
 		_aborted = true

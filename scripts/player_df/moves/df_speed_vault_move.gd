@@ -93,10 +93,12 @@ func _detect() -> String:
 	var variant := vault.pick_variant(hit.height, hit.over, c.velocity.y, speed)
 	if variant.is_empty():
 		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
-	# Every vault carries the body through the space over the top, landing there
-	# or beyond: a slab over the top is no vault at all.
-	if not c.fits_standing_at(hit.top):
+	# Every vault carries the body through the space over the top, and has to
+	# leave it somewhere it can stand.
+	if not c.fits_at(hit.top, vault.pass_height):
 		return "no room over the top"
+	if not c.fits_standing_at(_landing_for(hit, _direction())):
+		return "no room where it lands"
 	# Committed ahead of contact by time, or already touching on the way up (a
 	# climb topping out has no speed to divide by). DO NOT drop the rise: a body
 	# merely resting against a face would vault from a standstill, end where it
@@ -140,6 +142,23 @@ func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 		return "lands short of it, a step below the top"
 	return ""
 
+## The way the vault carries the body: the way it is going, else its facing.
+func _direction() -> Vector3:
+	var c = character
+	var speed: float = c.horizontal_speed
+	return Vector3(c.velocity.x, 0.0, c.velocity.z) * (1.0 / speed) if speed > 0.01 else c.forward
+
+## Where the vault puts the feet. An over lands on the far side, not on the
+## obstacle: its path never gets on top. With no floor within reach beyond, it is
+## let go past the far face at the top's height, and falls.
+func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
+	var vault: DfSpeedVaultMoveConfig = cfg
+	if not hit.over:
+		return hit.top + direction * vault.exit_forward
+	if hit.far_point != null:
+		return (hit.far_point as Vector3) + direction * vault.exit_forward
+	return hit.top + direction * (vault.over_probe_distance + vault.exit_forward)
+
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var c = character
 	var vault: DfSpeedVaultMoveConfig = cfg
@@ -169,17 +188,8 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	var clamp_max: float = limit if variant.clamp_speed_max == null else float(variant.clamp_speed_max)
 	var top_speed := minf(clamp_max, limit)
 	_exit_speed = minf(maxf(speed + float(variant.speed_addition), float(variant.clamp_speed_min)), top_speed)
-	_exit_direction = horizontal * (1.0 / speed) if speed > 0.01 else c.forward
-
-	# An over lands on the far side, not on the obstacle: its path never gets on
-	# top. With no floor within reach beyond, it is let go past the far face at
-	# the top's height, and falls.
-	if not hit.over:
-		_landing = hit.top + _exit_direction * vault.exit_forward
-	elif hit.far_point != null:
-		_landing = (hit.far_point as Vector3) + _exit_direction * vault.exit_forward
-	else:
-		_landing = hit.top + _exit_direction * (vault.over_probe_distance + vault.exit_forward)
+	_exit_direction = _direction()
+	_landing = _landing_for(hit, _exit_direction)
 
 	var by_travel: float = (c.footing as Vector3).distance_to(_landing) / maxf(speed, 0.5)
 	var duration := float(variant.duration)

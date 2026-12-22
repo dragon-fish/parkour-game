@@ -110,14 +110,14 @@ func test_an_obstacle_whose_face_reaches_past_the_hands_is_not_vaulted() -> void
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
 	assert_has(run.refusals, "nothing to vault")
 
-func test_an_obstacle_with_a_slab_over_its_top_leaves_no_room_and_is_not_vaulted() -> void:
+func test_an_obstacle_with_no_room_to_stand_on_its_top_is_not_vaulted_onto() -> void:
 	var deep := _deep_box(1.0)
 	var run := _run_at(func(t: DfWorld) -> void:
 		deep.call(t)
 		# Underside 1.5 m over the top: a standing body does not fit there.
 		t.box(Vector3(0, 3, FACE - 2), Vector3(6, 1, 4)), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
-	assert_has(run.refusals, "no room over the top")
+	assert_has(run.refusals, "no room where it lands")
 
 func test_running_into_a_vaultable_obstacle_without_a_jump_does_not_vault() -> void:
 	var run := _run_at(_thin_box(1.0), NAN)
@@ -192,3 +192,20 @@ func test_backing_off_a_ledge_never_vaults_back_onto_it() -> void:
 				seen.append(c.moves.current_name)
 		assert_does_not_have(seen, MoveNames.SPEED_VAULT, "height %s" % height)
 		assert_almost_eq(c.footing.y, 0.0, 0.05, "height %s" % height)
+
+func test_a_low_wall_under_a_slab_is_vaulted_when_the_body_can_stand_beyond_it() -> void:
+	var wall := _thin_box(1.1)
+	var run := _run_at(func(t: DfWorld) -> void:
+		wall.call(t)
+		# 1.5 m of room over the wall: under a standing body's height.
+		t.box(Vector3(0, 3.1, FACE - 0.2), Vector3(6, 1, 0.4)), 1.0)
+	assert_has(run.seen, MoveNames.SPEED_VAULT)
+	assert_lt(run.end_z, FACE - 0.4)
+	assert_almost_eq(run.end_y, 0.0, 0.05)
+
+func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
+	var wall := _thin_box(1.1)
+	var run := _run_at(func(t: DfWorld) -> void:
+		wall.call(t)
+		t.box(Vector3(0, 2.6, FACE - 0.2), Vector3(6, 1.4, 0.4)), 1.0)
+	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)

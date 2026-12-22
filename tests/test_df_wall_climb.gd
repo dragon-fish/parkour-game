@@ -110,7 +110,8 @@ func test_a_wall_too_short_to_kick_up_is_left_to_the_vault_and_the_grab() -> voi
 
 func test_a_wall_met_at_a_glancing_angle_is_not_climbed_one_nearly_head_on_is() -> void:
 	# The run is along -Z; the wall is turned so its normal is that far off it.
-	var glancing := _jump_at(10, -1.2, 8.0, deg_to_rad(45.0))
+	# Bare: with the wall run registered it takes the glancing wall first.
+	var glancing := _jump_at(10, -1.2, 8.0, deg_to_rad(45.0), [], true)
 	assert_does_not_have(glancing.seen, MoveNames.WALL_CLIMB)
 	assert_true(glancing.refusals.any(func(r: String) -> bool: return r.ends_with("off head-on")))
 	var near := _jump_at(10, -1.2, 8.0, deg_to_rad(20.0))

@@ -123,11 +123,19 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	var origin_height := maxf(limits.surface_origin_height, limits.table_ceiling) + DfProbeRig.SURFACE_ORIGIN_MARGIN
 	for margin in [ANCHOR_MARGIN * 0.3, ANCHOR_MARGIN]:
 		var from := rig.at(origin_height, distance + margin)
-		var stop := highest_hit - DfProbeRig.MIN_HEIGHT_EPSILON
-		var hit := rig.ray(from, Vector3(from.x, minf(stop, from.y - 0.01), from.z))
-		# The top lies above the highest ray that hit: that ray's sample above missed.
-		if hit == null or hit.point.y < highest_hit + DfProbeRig.MIN_HEIGHT_EPSILON:
-			continue
+		var hit := _top_under(rig, from, highest_hit)
+		# Something over the obstacle (a slab, a window's lintel) is met first by
+		# a ray from above, and reads as a top out of reach. Look again from just
+		# under the lowest thing over the face. The ray up starts inside the
+		# obstacle and does not see it. DO NOT look only this way: between two
+		# rails it stops under the upper one and takes the lower for the top.
+		if hit == null or hit.point.y - feet_y > limits.table_ceiling:
+			var over := rig.ray(Vector3(from.x, highest_hit, from.z), from)
+			if over == null:
+				continue
+			hit = _top_under(rig, Vector3(from.x, over.point.y - DfProbeRig.CEILING_CLEARANCE, from.z), highest_hit)
+			if hit == null:
+				continue
 		top = hit.point
 		top_normal = hit.normal
 		break
@@ -154,6 +162,13 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	out.standable = rig.is_walkable(top_normal)
 	out.floor_before = _floor_before(rig, face_point, face_normal, limits) if falling else null
 	return out
+
+## The first surface below `from` that lies above the highest ray that hit (that
+## ray's sample above missed), or null.
+static func _top_under(rig: DfProbeRig, from: Vector3, highest_hit: float) -> DfProbeRig.ProbeHit:
+	var stop := highest_hit - DfProbeRig.MIN_HEIGHT_EPSILON
+	var hit := rig.ray(from, Vector3(from.x, minf(stop, from.y - 0.01), from.z))
+	return hit if hit != null and hit.point.y >= highest_hit + DfProbeRig.MIN_HEIGHT_EPSILON else null
 
 ## The walkable floor just short of the face, from the feet down as deep as a
 ## vault reaches; null for none.

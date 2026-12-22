@@ -442,3 +442,48 @@ func test_a_cable_admits_a_vertical_jump_and_dodge_from_the_middle_by_facing_not
 	c.velocity.z = -5.0
 	w.step(1)
 	assert_ne(c.moves.current_name, MoveNames.ZIPLINE)
+
+func test_a_wall_run_catches_a_pipe_it_passes_without_turning_to_it() -> void:
+	_fresh()
+	w.box(Vector3(1.0, 3, 0), Vector3(1, 6, 60))
+	_install([{kind = "ladder", points = [Vector3(0.35, 0.3, -14), Vector3(0.35, 5.8, -14)], front = Vector3(-1, 0, 0)}])
+	w.input.set_move(0, 1)
+	var c := w.character
+	while c.footing.z > -10.0:
+		w.step(1)
+	w.input.press_jump()
+	_until(MoveNames.WALL_RUN)
+	_until(MoveNames.LADDER)
+
+func test_walking_past_a_ladder_side_on_does_not_catch_it() -> void:
+	_fresh()
+	_install([{kind = "ladder", points = [Vector3(0.35, 0.3, -4), Vector3(0.35, 5.8, -4)], front = Vector3(-1, 0, 0)}])
+	w.input.set_move(0, 1)
+	while w.character.footing.z > -6.0:
+		w.step(1)
+		assert_ne(w.character.moves.current_name, MoveNames.LADDER)
+
+## A spring board thrown at a beam; with a pipe in front of it when `pipe`. The
+## first of the moves named that takes the body.
+func _thrown_at_a_beam(pipe: bool) -> StringName:
+	_fresh()
+	w.box(Vector3(0, 0.32, -3.5), Vector3(4, 0.64, 1))
+	w.box(Vector3(0, 0.62, -5), Vector3(4, 1.24, 2))
+	w.box(Vector3(0, 4.9, -8.8), Vector3(6, 0.3, 0.3))
+	if pipe:
+		_install([{kind = "ladder", points = [Vector3(0, 0.3, -8.4), Vector3(0, 9, -8.4)]}])
+	w.place(Vector3(0, 0, 5))
+	w.input.set_move(0, 1)
+	var c := w.character
+	while c.footing.z > -1.0:
+		w.step(1)
+	w.input.press_jump()
+	for i in 200:
+		w.step(1)
+		if c.moves.current_name in [MoveNames.LADDER, MoveNames.INTO_GRAB, MoveNames.SPEED_VAULT]:
+			break
+	return c.moves.current_name
+
+func test_a_spring_board_at_a_pipe_takes_the_pipe_and_not_the_beam_behind_it() -> void:
+	assert_eq(_thrown_at_a_beam(false), MoveNames.INTO_GRAB)
+	assert_eq(_thrown_at_a_beam(true), MoveNames.LADDER)

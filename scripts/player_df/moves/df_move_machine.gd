@@ -54,6 +54,10 @@ func dispose() -> void:
 func has(name: StringName) -> bool:
 	return _moves.has(name)
 
+## The move in use under `name`, or null.
+func registered(name: StringName) -> DfMove:
+	return _top(name)
+
 var names: Array:
 	get:
 		return _moves.keys()

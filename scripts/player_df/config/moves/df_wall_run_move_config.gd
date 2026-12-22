@@ -4,7 +4,7 @@ extends DfMoveConfig
 # dfgk wall-run-move.ts WallRunMoveConfig, read by DfWallRunMove.
 
 func body_lengths() -> PackedStringArray:
-	return PackedStringArray(["side_ray_height", "foot_contact_height", "initial_height"])
+	return PackedStringArray(["side_ray_height", "foot_contact_height", "initial_height", "min_wall_height"])
 
 ## ME: seconds the turn key takes to bring the view round to face off the wall.
 @export var turn_out_time := 0.15
@@ -14,12 +14,17 @@ func body_lengths() -> PackedStringArray:
 ## PKG wall_running_min_speed: horizontal speed needed to attach AND to stay
 ## attached, m/s. A run carries speed, never creates it.
 @export var min_speed := 2.0
-## PKG wall_running_forward_max_start_angle: incidence at or below which an
-## approach attaches, radians.
-@export var forward_max_start_angle := deg_to_rad(57.0)
-## PKG wall_running_strafe_start_angle: incidence at or above which an approach
-## attaches, radians. The gap up from 57 attaches neither way.
-@export var strafe_start_angle := deg_to_rad(60.0)
+## Not dfgk's: the facing's least angle off head-on at which a wall AHEAD is run
+## on, radians. ME WallRunningForwardMaxStartAngle, 57 degrees, is measured from
+## the wall's PLANE, so it is 33 from head-on: where the wall climb's cone ends.
+## DO NOT leave a gap between the two: a wall in it answers to nothing.
+@export var ahead_min_incidence := deg_to_rad(33.0)
+## Not dfgk's: how far ahead along the facing that wall is looked for, metres.
+## The body must still be within check_distance of its plane to attach.
+@export var ahead_reach := 1.0
+## ME WallRunningMinWallHeight: a wall found ahead must still be there this high
+## above the feet, metres. Lower ones are the vault's and the grab's.
+@export var min_wall_height := 1.92
 ## PKG wall_running_forward_check_distance: reach of the side rays and of the
 ## tracking ray, from the axis, metres.
 @export var check_distance := 0.5
