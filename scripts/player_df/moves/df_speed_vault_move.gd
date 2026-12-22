@@ -90,6 +90,9 @@ func _detect() -> String:
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
 		return "nothing to vault"
+	var up: float = hit.top.y - c.footing.y
+	if up >= c.probes.overhead(c.footing, up):
+		return "over the ceiling"
 	if c.recent_wall_refuses_climb_onto(hit.top):
 		return "behind the wall just left"
 	var speed: float = c.horizontal_speed

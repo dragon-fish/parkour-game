@@ -142,6 +142,15 @@ func _record(from: Vector3, to: Vector3, hit: Variant, radius_value: float) -> v
 	if not _trace.is_empty():
 		_trace.casts.append({from = from, to = to, hit = hit, radius = radius_value})
 
+## How high over `at_feet` the first thing overhead is, looked for from the middle
+## of a standing body up to `reach`; INF for none.
+func overhead(at_feet: Vector3, reach: float) -> float:
+	var middle: float = _character.standing_height * 0.5
+	if reach <= middle:
+		return INF
+	var hit := ray(at_feet + Vector3.UP * middle, at_feet + Vector3.UP * reach)
+	return hit.point.y - at_feet.y if hit != null else INF
+
 ## The first surface between `from` and `to`, or null.
 func ray(from: Vector3, to: Vector3) -> ProbeHit:
 	var hit: DfShapeSweeper.Hit = _character.body.sweeper.raycast(from, to)

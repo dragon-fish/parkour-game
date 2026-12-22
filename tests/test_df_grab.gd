@@ -406,3 +406,14 @@ func test_a_ledge_a_wall_led_to_may_be_caught_and_one_behind_its_face_may_not() 
 	var face: float = c.body.shape_half_width
 	assert_false(c.recent_wall_refuses_climb_onto(c.body.position + Vector3(face * 0.5, 1, -1)))
 	assert_true(c.recent_wall_refuses_climb_onto(c.body.position + Vector3(face * 1.5, 1, -1)))
+
+## A crate on the floor upstairs, right over the body's head.
+func test_a_crate_over_the_ceiling_is_not_caught_through_it() -> void:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder", _only())
+	w.box(Vector3(0, 2.5, -0.9), Vector3(1, 0.6, 1))
+	w.step(2)
+	assert_not_null(DfLedgeQuery.query(w.character.probes, 1.2, 3.0, 1.0), "the crate is a ledge without a ceiling")
+	w.ceiling(2.2)
+	w.step(2)
+	assert_null(DfLedgeQuery.query(w.character.probes, 1.2, 3.0, 1.0))

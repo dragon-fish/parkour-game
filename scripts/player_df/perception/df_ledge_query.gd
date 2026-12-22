@@ -80,9 +80,14 @@ static func query(rig: DfProbeRig, min_height: float, max_height: float, find_di
 	if spacing > 0.0:
 		lowest = min_height
 		samples = maxi(2, ceili((max_height - lowest) / spacing) + 1)
+	# Not dfgk's: nothing is looked for from over a ceiling. It is one skin, and a
+	# ray that starts above it runs through the room upstairs.
+	var under := rig.overhead(at_feet, max_height)
 	for i in range(samples - 1, -1, -1):
 		var t := float(i) / (samples - 1)
 		var height := lowest + (max_height - lowest) * t
+		if height >= under:
+			continue
 		var from := Vector3(at_feet.x, at_feet.y + height, at_feet.z)
 		var face := rig.ray(from, from + way * find_distance)
 		if face == null:

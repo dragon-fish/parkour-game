@@ -28,15 +28,24 @@ var sweeper: DfShapeSweeper
 
 var _count := 0
 
+## A ceiling that is one skin, 6 m square round the origin, met only from below.
+func ceiling(y: float) -> void:
+	_skin(PackedVector3Array([
+		Vector3(-3, y, -3), Vector3(-3, y, 3), Vector3(3, y, 3),
+		Vector3(-3, y, -3), Vector3(3, y, 3), Vector3(3, y, -3)]))
+
 ## A wall that is one skin, 6 m wide and high, met only from +Z, as the walls of
 ## ME's levels are.
 func skin(z: float) -> void:
+	_skin(PackedVector3Array([
+		Vector3(-3, 0, z), Vector3(-3, 6, z), Vector3(3, 6, z),
+		Vector3(-3, 0, z), Vector3(3, 6, z), Vector3(3, 0, z)]))
+
+func _skin(faces: PackedVector3Array) -> void:
 	var body := StaticBody3D.new()
 	var shape := CollisionShape3D.new()
 	var mesh := ConcavePolygonShape3D.new()
-	mesh.set_faces(PackedVector3Array([
-		Vector3(-3, 0, z), Vector3(-3, 6, z), Vector3(3, 6, z),
-		Vector3(-3, 0, z), Vector3(3, 6, z), Vector3(3, 0, z)]))
+	mesh.set_faces(faces)
 	shape.shape = mesh
 	body.add_child(shape)
 	add_child(body)
