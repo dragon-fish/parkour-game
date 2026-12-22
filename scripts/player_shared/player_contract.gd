@@ -101,6 +101,7 @@ extends RefCounted
 #   enter_interest_line(), exit_interest_line()   InterestLine
 #   use_trigger(zone) -> bool                     UseZone
 #   stand_as_walking()                            a lift ride's start
+#   strike(amount, cause, forces, pose), pose()   the df arena's impact lab (df only)
 # ---------------------------------------------------------------------------
 
 ## Joined by the df player. The ME player is found through its level
