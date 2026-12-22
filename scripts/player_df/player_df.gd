@@ -30,11 +30,11 @@ signal died_from_fall
 
 ## What a lethal volume takes off: a blow no body survives.
 const LETHAL_VOLUME_DAMAGE := 1000.0
-## Dials: the flash of a hazard whose status names no tint of its own (the
-## electric fence's is blue), its alpha the strength it starts at, and how many
-## seconds a full-strength one would take to fade.
-const HAZARD_TINT := Color(0.6, 0.0, 0.0, 0.5)
-const HAZARD_FADE_S := 1.2
+## The flash of a hazard whose status names no tint of its own (the electric
+## fence's is blue, its alpha its strength), and the seconds it takes to fade:
+## the ME player's own.
+const HAZARD_TINT := Color(0.6, 0.0, 0.0)
+const HAZARD_FADE_S := 0.6
 
 ## Render layers the body is on in only one view, the same convention the ME
 ## camera uses (layer 2 first person only, layer 3 third person only), so a
@@ -361,9 +361,8 @@ func _hurt_by(spec: StatusSpec) -> void:
 	if rules.dead or noclip:
 		return
 	take_damage(spec.amount, PlayerContract.CAUSE_HAZARD)
-	var tint := spec.tint if spec.tint.a > 0.0 else HAZARD_TINT
-	_flash = tint.a
-	screen_effects.set_tint(Color(tint, 1.0), _flash)
+	_flash = 1.0
+	screen_effects.set_tint(spec.tint if spec.tint.a > 0.0 else HAZARD_TINT, _flash)
 
 ## Leaves the tint alone once dead: the death sequence draws with it.
 func _fade_flash(delta: float) -> void:

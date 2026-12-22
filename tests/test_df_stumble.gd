@@ -25,6 +25,17 @@ func test_a_blow_on_the_floor_drives_the_body_back_and_gives_it_back() -> void:
 	w.step(30)
 	assert_eq(c.moves.current_name, MoveNames.WALKING)
 
+func test_backing_into_it_pitches_the_body_forward_and_costs_longer() -> void:
+	w = DfWorld.make(self, "cylinder")
+	w.step(2)
+	var c := w.character
+	assert_true(c.moves.force(MoveNames.STUMBLE, Vector3.FORWARD))
+	w.step(40)
+	assert_eq(c.moves.current_name, MoveNames.STUMBLE)
+	assert_lt(c.footing.z, -2.0)
+	w.step(30)
+	assert_eq(c.moves.current_name, MoveNames.WALKING)
+
 func test_a_blow_breaks_off_a_hang() -> void:
 	w = DfWorld.make(self, "cylinder",
 		{only = [DfWalkingMove, DfJumpMove, DfFallingMove, DfIntoGrabMove, DfGrabMove, DfStumbleMove]})
