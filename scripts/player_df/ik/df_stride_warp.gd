@@ -8,22 +8,25 @@ extends RefCounted
 # play rate takes the rest, within CADENCE.
 #
 # On by default (`enabled`); off, the figure is exactly the clips.
+#
+# Its dials are static vars, as dfgk's are one shared object: the F1 panel
+# (DfPanelDials) tunes them live. Not read once into anything.
 
 ## The shortest a stride is made, as a share of the clip's.
-const MIN := 0.5
+static var MIN := 0.5
 ## The longest. Past this the feet slide again; further, a sidestep's legs split
 ## or cross absurdly.
-const MAX := 1.3
+static var MAX := 1.3
 ## How far the hips may sink so the legs reach a lengthened stride, metres on
 ## the figure as modelled.
-const PELVIS_DROP := 0.12
+static var PELVIS_DROP := 0.12
 ## The most the cadence may quicken (or slow) past the play rate's own to make
 ## up what the stride cannot. ME moves far faster than the clips were authored
 ## for (a 2.88 m/s crouch, a 2 m/s sidestep on a 0.6 m/s clip): made up in full
 ## by the cadence, the feet patter comically. Past this the feet slide.
-const CADENCE := 1.25
+static var CADENCE := 1.25
 ## Easing of the stretch and the sink, seconds.
-const EASE_TIME := 0.1
+static var EASE_TIME := 0.1
 ## Under this the body is all but standing and nothing is stretched, m/s.
 const MOVING := 0.3
 ## A planted ball is within this of its lowest point in the clip, metres at the

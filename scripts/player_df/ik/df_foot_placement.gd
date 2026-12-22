@@ -27,37 +27,40 @@ extends RefCounted
 #
 # On by default (`enabled`); off, the figure stands on the level floor the
 # clips assume.
+#
+# Its dials are static vars, as dfgk's are one shared object: the F1 panel
+# (DfPanelDials) tunes them live. Not read once into anything.
 
 ## The most a foot is raised or lowered to meet the ground, metres on the
 ## figure as modelled.
-const REACH := 0.45
+static var REACH := 0.45
 ## The most the hips come down so the lower foot reaches, metres on the figure
 ## as modelled.
-const PELVIS_DROP := 0.3
+static var PELVIS_DROP := 0.3
 ## At or under this speed the feet are placed in full, m/s.
-const FIRM_BELOW := 2.5
+static var FIRM_BELOW := 2.5
 ## At RUN_SPEED and over, the share of the placing kept.
-const AT_RUN := 0.5
+static var AT_RUN := 0.5
 ## How fast a foot follows a change in the ground under it, seconds.
-const EASE_TIME := 0.08
+static var EASE_TIME := 0.08
 ## The figure's height eased over a step the way the eye's is, instead of moved
 ## the whole step in one tick. The feet are still put on the steps.
-const SMOOTH_STEPS := true
+static var SMOOTH_STEPS := true
 ## How far a planted foot may be moved to find firm ground, metres on the
 ## figure as modelled.
-const SEARCH_RADIUS := 0.12
+static var SEARCH_RADIUS := 0.12
 ## The most points tried for one foot in one frame before it comes down where it was.
-const SEARCH_BUDGET := 17
+static var SEARCH_BUDGET := 17
 ## Standing, two feet further apart in height than this, metres on the figure as
 ## modelled, are too far: the one further from the bottom of the body looks for
 ## a place nearer the other's height. Within it each foot keeps its own tread;
 ## DO NOT pull both feet to the body's height, which stands them on one tread
 ## side on to a stair, a pose nobody takes.
-const LEVEL_GAP := 0.36
+static var LEVEL_GAP := 0.36
 ## How far a standing foot may be moved to come level, metres on the figure as modelled.
-const LEVEL_RADIUS := 0.3
+static var LEVEL_RADIUS := 0.3
 ## The most places tried for one standing foot in one frame to come level.
-const LEVEL_BUDGET := 33
+static var LEVEL_BUDGET := 33
 
 ## Where AT_RUN applies, m/s. [PKG] body_run_reference_speed.
 const RUN_SPEED := 7.2

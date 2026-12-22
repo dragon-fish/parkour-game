@@ -10,12 +10,19 @@ extends RefCounted
 # Kept in its own file under user://, apart from the ME camera's: the two
 # players' framings are different numbers. Saved whenever it changes, not on
 # quit: a crash or the editor's stop button must not lose it.
+#
+# dfgk's CHASE dials: RIGHT, UP, MIN_FRACTION and SHOULDER_TIME are static vars,
+# tuned live from the F1 panel (DfPanelDials); its `back` is the framing's own.
 
 ## Metres right of the view the chase camera sits over the shoulder chosen
 ## (dfgk CHASE.right).
-const RIGHT := 0.6
+static var RIGHT := 0.6
 ## Metres up, in the view's own frame.
-const UP := 0.35
+static var UP := 0.35
+## The camera is never pulled in closer than this share of its arm.
+static var MIN_FRACTION := 0.15
+## [PKG third_person_shoulder_time] Seconds a change of shoulder takes.
+static var SHOULDER_TIME := 0.25
 ## The wheel's range, metres.
 const MIN_BACK := 1.2
 const MAX_BACK := 6.0

@@ -28,6 +28,9 @@ extends Node3D
 # was spliced in (BoneSplice) has no chest bone of its own above Chest, so its
 # Chest takes the figure's UpperChest turn and the spliced bone rides along.
 # A bone with no partner keeps its rest pose against its parent.
+#
+# THIRD_PERSON_SCALE, STRIDE and HANG_* are dfgk's BERIUL dials, static vars the
+# F1 panel (DfPanelDials) tunes live.
 
 ## The body height, metres, a tuning file's mount_scale and eye_forward were
 ## tuned for.
@@ -36,7 +39,7 @@ const MOUNT_HEIGHT := 1.8
 ## The body's size while the chase view shows it, about its feet. Nothing else
 ## follows it: not the capsule, not the moves, not the eye. Drawn at
 ## first-person size it looms over the capsule in third person.
-const THIRD_PERSON_SCALE := 0.9
+static var THIRD_PERSON_SCALE := 0.9
 ## [dfgk BERIUL_HEAD_SCALE] Head bone scales dfgk sets on a body before
 ## measuring it, by model file name. dfgk's only.
 const HEAD_SCALES := {"beriul_body": 0.85}
@@ -51,10 +54,10 @@ const HEAD_SCALES := {"beriul_body": 0.85}
 ## side of the waist, a little in front of the hip, the arm loose. Further out
 ## the elbow wings out (hands on hips); straight down and back the hand goes
 ## behind the body.
-const STRIDE := 0.8
-const HANG_DOWN := 0.72
-const HANG_OUT := -0.05
-const HANG_FORWARD := 0.22
+static var STRIDE := 0.8
+static var HANG_DOWN := 0.72
+static var HANG_OUT := -0.05
+static var HANG_FORWARD := 0.22
 
 ## The figure this body copies.
 var figure: Node3D

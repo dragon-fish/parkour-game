@@ -13,53 +13,56 @@ extends RefCounted
 # Seen from outside, the nods, the turn roll and the beam lean are
 # THIRD_PERSON_SCALE of the eye's; the hard landing's sink and the wall run's
 # and the vault's banks are not scaled.
+#
+# Its dials are static vars, as dfgk's NOD is one shared object: the F1 panel
+# (DfPanelDials) tunes them live.
 
 ## [PKG third_person_pitch_kick_scale] The nods and the bank seen from outside, as a share of the eye's.
-const THIRD_PERSON_SCALE := 0.3
+static var THIRD_PERSON_SCALE := 0.3
 ## [PKG jump_pitch_kick_min_deg] A standing take-off's nod, negative down.
-const JUMP_MIN_DEG := -1.0
+static var JUMP_MIN_DEG := -1.0
 ## [PKG jump_pitch_kick_deg] A running take-off's nod, up, reached at JUMP_SPEED_REF.
-const JUMP_DEG := 2.5
+static var JUMP_DEG := 2.5
 ## [PKG jump_pitch_kick_speed_ref] Horizontal m/s at which the take-off nods its whole JUMP_DEG.
-const JUMP_SPEED_REF := 2.0
+static var JUMP_SPEED_REF := 2.0
 ## [PKG jump_pitch_kick_rise_time / _recover_time] Both legs cubic ease-out.
-const JUMP_RISE := 0.25
-const JUMP_RECOVER := 0.55
+static var JUMP_RISE := 0.25
+static var JUMP_RECOVER := 0.55
 ## [PKG land_pitch_kick_deg] Every landing's small nod down, whatever the fall.
-const LAND_DEG := 1.5
-const LAND_RISE := 0.1
-const LAND_RECOVER := 0.1
+static var LAND_DEG := 1.5
+static var LAND_RISE := 0.1
+static var LAND_RECOVER := 0.1
 ## [PKG coil_land_pitch_kick_*] A landing with a coil in its airborne stretch
 ## throws the head down and springs back past level by COIL_LAND_BOUNCE_DEG.
 ## From the eye only: from outside it takes the ordinary nod.
-const COIL_LAND_DEG := 7.5
-const COIL_LAND_RISE := 0.2
-const COIL_LAND_RECOVER := 0.3
-const COIL_LAND_BOUNCE_DEG := 1.0
+static var COIL_LAND_DEG := 7.5
+static var COIL_LAND_RISE := 0.2
+static var COIL_LAND_RECOVER := 0.3
+static var COIL_LAND_BOUNCE_DEG := 1.0
 ## [PKG LandingConfig.camera_pitch_offset] 0.35 rad: the hard landing tips the
 ## view down this far at the impact, back to level by the end of the hold.
-const HARD_LANDING_DEG := 20.05
+static var HARD_LANDING_DEG := 20.05
 ## [PKG turn_roll_*] The bank into a turn: the most it leans, at this turn rate
 ## (deg/s) and this speed (m/s), eased at this rate (1/s).
-const TURN_ROLL_MAX_DEG := 2.0
-const TURN_ROLL_RATE_REF := 180.0
-const TURN_ROLL_SPEED_REF := 2.0
-const TURN_ROLL_SMOOTH := 8.0
+static var TURN_ROLL_MAX_DEG := 2.0
+static var TURN_ROLL_RATE_REF := 180.0
+static var TURN_ROLL_SPEED_REF := 2.0
+static var TURN_ROLL_SMOOTH := 8.0
 ## [PKG wall_camera_roll_deg / _speed] The roll on a wall run, the TOP leaning
 ## away from the wall (clockwise on a wall to the left), and how fast it comes
 ## on and off, deg/s. Not scaled from outside.
-const WALL_ROLL_DEG := 8.0
-const WALL_ROLL_SPEED := 56.0
+static var WALL_ROLL_DEG := 8.0
+static var WALL_ROLL_SPEED := 56.0
 ## [PKG vault_roll_deg] The bank through a vault, negative leaning the top of
 ## the view right, toward the hand SafetyVault plants. A clip that plants the
 ## other hand banks the other way (DfFigure.vault_bank). Not for a step-up: no
 ## hand goes down. Not scaled from outside.
-const VAULT_ROLL_DEG := -7.0
+static var VAULT_ROLL_DEG := -7.0
 ## Dial: seconds the vault's bank eases by, so a vault that ends mid-bank hands
 ## on no tilted horizon.
-const VAULT_ROLL_EASE := 0.05
+static var VAULT_ROLL_EASE := 0.05
 ## Display-only pitch on a swing. DO NOT feed it into the launch tangent.
-const SWING_PITCH_DEG := 8.0
+static var SWING_PITCH_DEG := 8.0
 
 enum Easing { CUBIC_OUT, SINE_IN_OUT }
 

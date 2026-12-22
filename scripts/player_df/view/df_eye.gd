@@ -35,10 +35,6 @@ extends Node3D
 ## [PKG] A sphere of this radius, not a ray: a ray threads seams and railings
 ## and leaves half the near plane inside the wall it slipped past.
 const PROBE_RADIUS := 0.2
-## The camera is never pulled in closer than this share of its arm.
-const MIN_FRACTION := 0.15
-## [PKG third_person_shoulder_time] Seconds a change of shoulder takes.
-const SHOULDER_TIME := 0.25
 ## How far through the move between the eye and the shoulder the view counts
 ## as seen from outside: the whole body drawn, the nods scaled.
 const OUTSIDE_BLEND := 0.35
@@ -297,7 +293,7 @@ func _ease_shoulder(seconds: float) -> void:
 	var wall := c.moves.pose.side if c.moves.current_name == MoveNames.WALL_RUN else 0
 	var side := -signi(wall) if wall != 0 else framing.side
 	var wanted := 0.0 if c.moves.current_name == MoveNames.LEDGE_WALK else side * absf(DfChaseFraming.RIGHT)
-	var rate := (absf(DfChaseFraming.RIGHT) * 2.0) / maxf(SHOULDER_TIME, 1e-3)
+	var rate := (absf(DfChaseFraming.RIGHT) * 2.0) / maxf(DfChaseFraming.SHOULDER_TIME, 1e-3)
 	_shoulder += clampf(wanted - _shoulder, -rate * seconds, rate * seconds)
 
 ## Where the chase camera sits for a view from `pivot` along `forward`, pulled
@@ -315,7 +311,7 @@ func _chase_from(pivot: Vector3, forward: Vector3) -> Vector3:
 	var across := 0.0 if not is_nan(corridor) else _shoulder + framing.x
 	var wanted := right * across + up * (DfChaseFraming.UP + framing.y) + along * -framing.back
 	var hit := c.body.sweeper.sweep(_probe, pivot, wanted)
-	var fraction := clampf(hit.time, MIN_FRACTION, 1.0) if hit.hit else 1.0
+	var fraction := clampf(hit.time, DfChaseFraming.MIN_FRACTION, 1.0) if hit.hit else 1.0
 	return pivot + wanted * fraction
 
 ## From the eye the body's headless copy is drawn and its whole self is not;
