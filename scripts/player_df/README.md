@@ -35,7 +35,7 @@ A GDScript port of dfish-game-kit's parkour character (dfgk `master`,
 | `input/` | dfgk's input: `DfMoveInput`, the scripted source tests and the parity harness drive, the keyboard source, dfgk's channels and its key map (`DfBindings`). |
 | `view/` | The camera, dfgk's sandbox camera. `DfViewRig` (parkour `view.ts`: eye height, step smoothing, crouch eye, landing dip, speed FOV), ticked with the body. `DfEye` (engine `PlayerView`) places the camera every rendered frame between ticks and drives the figure's frame: `DfViewNod` (nods and banks), `DfFirstPersonEye` (the eye riding the figure's head, its wall run, slide and lying corrections, collar and wall clearance with the figure moved back), `DfFirstPersonMotion` (the sandbox's gait damping, pitch arc, run roll, slide wing hold), `DfChaseFraming` (the chase view's shoulder, drag, wheel and V, kept in `user://df_camera_prefs.cfg`), `DfDamageCamera`, `DfDeathCamera` (death clip choice, swing to the shoulder, orbit, the no-figure fall), `DfDoll` (F9) and `DfLevelShake` (the contract's `add_camera_shake`). The ragdoll's camera plugs in at `DfEye.ragdoll`. |
 | `anim/` | The figure (dfgk `body/mannequin.ts`), drawn from the logic and never driving it. `DfFigure` is dfgk's invisible UAL mannequin, posed each frame by `DfEye`: body yaw and head look, clip choice and blending, one-shots, play rates, clip offsets, the lift cancel, the swing offset, the arm overlay, the vault bank. `DfClipPolicy` is dfgk's `clip-select.ts`, `DfClipTuning` its `clip-tuning.ts` read from PKG's tuning JSON, `DfBonePoses` its `bone-pose.ts`, `DfWornBody` is `beriul.ts`: the profile's model drawn in the figure's place, its pose copied from the figure's, its arm splay and springs. `DfSprings` is `springs.ts` with the slide-time wing hold. `DfPoseBuffer` holds the frame's pose apart from the skeleton and writes it once; `DfClip` is one clip's clock and tracks. |
-| `ik/` | The analytic two-bone solver on a `SkeletonModifier3D` and every contact IK built on it. |
+| `ik/` | dfgk's IK (`leg-ik.ts`, `stride-warp.ts`, `foot-placement.ts`, `hand-grip.ts`, `line-pose.ts`, the IK parts of `mannequin.ts`), on the figure's `DfPoseBuffer`, never on a `Skeleton3D` and not `TwoBoneIK3D`. `DfLegRig` is the analytic two-bone solver (soft straighten, the clip's own knee kept, floating chains, finger batching); `DfFigureIk` runs it all once a frame for the figure (stride warp, foot placement, the hang grip with shimmy, shuffle, corner and hang turn, one-handed plants with the chest leaned to reach, the lying prop, the line contacts); `DfWornBody` re-reaches the same targets with its own limbs. `DfFigureGround` is what the feet stand on and the hands grip (see its header for colliders against drawn boxes). |
 | `ragdoll/` | Ragdoll and ragdoll-taken death (optional in the spec). |
 
 Tests for this player's logic layer go in `tests/` as `test_df_*.gd`, apart from
@@ -74,16 +74,16 @@ What later tasks use, on `DfFigure`:
 | `collar()` | The worn body's neck and head joints in the world, this frame (dfgk `collar()`). |
 | `vault_bank`, `pelvis_lean()` | The one-handed vault's pelvis swing, 0..1 signed by side, null off those clips; the pelvis lean measured now (dfgk `measureLean`/`pelvisLean`). |
 | `bone(name)`, `bone_world_position(i)`, `pose` | Bones by humanoid name; `pose` is the frame's `DfPoseBuffer`. |
-| `worn` | The `DfWornBody`: its `pose`, `skeleton`, `model`, `mount_scale`. dfgk's worn body re-reaches the figure's IK targets with its own limbs; that is the IK task's. |
-| `ik_pass` | Callables run with the figure after the clips, the head turn and the corrections, before anything is measured or written: IK writes into `pose` there. Batch the writes, then read: never read a global pose between writes in a loop. |
+| `worn` | The `DfWornBody`: its `pose`, `skeleton`, `model`, `mount_scale`, `stride_share`. After copying the figure's pose it re-reaches every target the figure's IK reached with its own limbs, its hips sunk for shorter legs. |
+| `ik` | The `DfFigureIk`: its switches `hand_grip`, `foot_placement`, `stride_warp` (dfgk's panel switches, plain bools here); `rig`/`arm_rig` (whose feet are "after IK"), `stride.ratio`, `placement`, `hands`, `hangs`. `ik_usec` on the figure is what the last frame's IK cost, the worn body's pass included. |
+| `ik_pass` | Callables run with the figure after its own IK, before anything is measured or written: further IK writes into `pose` there. Batch the writes, then read: never read a global pose between writes in a loop. |
 | `posed` | Signal after the figure's pose is written and copied onto the worn body: the eye places itself here, and may `shift()` both. |
 | `update()`, `pose_frame()` | The frame, in two halves, called by `DfEye`: where the body is drawn, faces and looks (with the death clip family while dying), then the posing. Nothing else drives it. |
 | `body_yaw`, `clip`, `clip_time`, `scale_factor`, `mannequin_scale`, `eye_forward`, `pelvis` | As dfgk's mannequin (`eye_forward` as its `wornEyeForward`). `mannequin_scale` equals `scale_factor`. |
 
-Not here yet, and left to the IK task: the stride warp's say in the play rate
-(`_stride_rate`), the hand grip's hang-turn swing of the body yaw, foot
-placement, hand plants, the lying prop, line contacts. Swimming (dfgk's
-`Swim` mixing and head-at-eye) is out of scope.
+With foot placement on, `DfEye` draws the figure's feet at the view's eased
+step height (`DfViewRig.feet_height`), as dfgk's sandbox does. Swimming
+(dfgk's `Swim` mixing and head-at-eye) is out of scope.
 
 ## Shared utilities it may reuse
 

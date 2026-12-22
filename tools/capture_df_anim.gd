@@ -19,9 +19,18 @@ extends SceneTree
 # The camera scenarios shoot through the player's own camera (DfEye), each run
 # twice: once from the eye (<scenario>_fp_...) and once in the chase view
 # (<scenario>_tp_...).
+#
+# The IK scenarios ("ik", or one of IK_SCENARIOS' keys) shoot the figure's
+# contacts from outside and from the eye (<scenario>_<n>_eye_...), and print the
+# IK's cost per frame.
 
 const SCENARIOS := ["idle", "run", "sprint", "slide", "vault", "wallrun", "hang", "ladder", "swing", "duct", "eye"]
 const CAMERA_SCENARIOS := ["cam_lookdown", "cam_slide", "cam_wallrun", "cam_vault", "cam_hang", "cam_hardland", "cam_death"]
+## The figure's IK: each shot from outside (_snap) and, where it shows, from the
+## player's own eye (_eye_shot). "ik" runs them all; each prints the IK's
+## per-frame cost at its end.
+const IK_SCENARIOS := ["ik_stairs", "ik_slope", "ik_sprint", "ik_hang", "ik_hangturn", "ik_vault", "ik_pullup",
+	"ik_ladder", "ik_beam", "ik_swing", "ik_zipline", "ik_ledge", "ik_lying"]
 
 var _arena: Node
 var _player: Node
@@ -69,7 +78,7 @@ func _main() -> void:
 	# Seen from outside: the whole body, not the eye's headless copy.
 	_camera.cull_mask = (_camera.cull_mask | _player.THIRD_PERSON_BODY_LAYERS) & ~_player.FIRST_PERSON_BODY_LAYERS
 	_camera.make_current()
-	var list: Array = SCENARIOS if which == "all" else (CAMERA_SCENARIOS if which == "camera" else [which])
+	var list: Array = SCENARIOS if which == "all" else (CAMERA_SCENARIOS if which == "camera" else (IK_SCENARIOS if which == "ik" else [which]))
 	for name: String in list:
 		var views: Array = ["fp", "tp"] if name.begins_with("cam_") else [""]
 		for view: String in views:
@@ -88,6 +97,8 @@ func _main() -> void:
 				_camera.make_current()
 				# A death leaves the arena's curtain running: let it finish.
 				await _ticks(330)
+			if name.begins_with("ik_"):
+				_report_cost()
 	root.remove_child(_arena)
 	_arena.free()
 	quit(0)
@@ -377,6 +388,288 @@ func _s_cam_death() -> void:
 	await _ticks(60)
 	await _frame_shot()
 
+# --- the figure's IK ---------------------------------------------------------
+
+## basics: the real stairs, the stairs drawn over a ramp collider, walked up and
+## stood on.
+func _s_ik_stairs() -> void:
+	for x in [12.0, 18.0]:
+		_arena.travel_to("basics")
+		await _ticks(3)
+		await _place(Vector3(x, 0.0, -33.0), 0.0)
+		_input.set_move(0, 1)
+		await _ticks(45)
+		await _snap_feet(Vector3(3.0, 0.4, 0.6))
+		_input.set_move(0, 0)
+		await _ticks(50)
+		await _snap_feet(Vector3(2.6, 0.2, 0.8))
+		await _pitch_by(-60.0)
+		await _ticks(10)
+		await _eye_shot()
+		await _pitch_by(60.0)
+
+## basics: the 15 degree ramp, walked up and stood on.
+func _s_ik_slope() -> void:
+	_arena.travel_to("basics")
+	await _ticks(3)
+	await _place(Vector3(24.0, 0.0, -33.0), 0.0)
+	_input.set_move(0, 1)
+	await _ticks(60)
+	await _snap_feet(Vector3(3.0, 0.3, 0.0))
+	_input.set_move(0, 0)
+	await _ticks(50)
+	await _snap_feet(Vector3(2.6, 0.1, 0.0))
+
+## Open floor at a sprint: three frames a tick apart from one place, to see a
+## planted foot stay put; the feet's world places printed tick by tick.
+func _s_ik_sprint() -> void:
+	await _hub()
+	_input.set_move(0, 1)
+	await _ticks(170)
+	var f = _player.figure
+	var at: Vector3 = f.pelvis + Vector3(3.0, -0.4, -1.5)
+	print("authored strides: ", f.ik.stride.authored)
+	for i in 3:
+		await _snap_from(at)
+		await _ticks(1)
+	for i in 16:
+		await _ticks(1)
+		var l: Vector3 = f.worn.pose.world_position(f.worn.skeleton.find_bone("LeftToes"))
+		var r: Vector3 = f.worn.pose.world_position(f.worn.skeleton.find_bone("RightToes"))
+		print("sprint toes L(%.3f %.3f %.3f) R(%.3f %.3f %.3f) stride x%.2f rate %.2f clip %s" % [l.x, l.y, l.z, r.x, r.y, r.z,
+			f.ik.stride.ratio, f._playing.speed_ratio, f.clip])
+	await _pitch_by(-50.0)
+	await _ticks(4)
+	await _eye_shot()
+	await _pitch_by(50.0)
+
+## basics: the free-standing 3 m block. Caught from a run up its face, hung,
+## shimmied right to the corner and round it.
+func _s_ik_hang() -> void:
+	await _hang_block()
+	_print_hands()
+	await _snap(Vector3(1.2, 0.2, 2.4))
+	await _snap(Vector3(2.4, 1.2, 0.2))
+	await _pitch_by(30.0)
+	await _ticks(10)
+	await _eye_shot()
+	await _pitch_by(-30.0)
+	_input.set_move(1, 0)
+	await _ticks(16)
+	await _snap(Vector3(0.6, 0.3, 2.4))
+	await _ticks(10)
+	await _snap(Vector3(0.6, 0.3, 2.4))
+	await _until(func() -> bool: return _player.character.moves.pose.variant == "corner", 400)
+	await _ticks(8)
+	await _snap(Vector3(1.6, 0.6, 2.2))
+	await _ticks(10)
+	await _snap(Vector3(1.6, 0.6, 2.2))
+	await _until(func() -> bool: return _player.character.moves.pose.variant == "hang", 200)
+	_input.set_move(0, 0)
+	await _ticks(40)
+	await _snap(Vector3(1.0, 0.3, 2.4))
+	await _eye_shot()
+
+## Hanging, the view turned far along the wall: the near hand lets go and the
+## body swings open about the other.
+func _s_ik_hangturn() -> void:
+	await _hang_block()
+	await _yaw_by(110.0)
+	await _ticks(40)
+	await _snap(Vector3(0.0, 0.4, 2.6))
+	await _eye_shot()
+	await _yaw_by(-110.0)
+	await _ticks(40)
+	await _snap(Vector3(0.0, 0.4, 2.6))
+
+## combos station 3: the vault over the box, the right hand planted.
+func _s_ik_vault() -> void:
+	await _station(2)
+	_input.set_move(0, 1)
+	await _at(9.5 - 1.0)
+	await _jump()
+	await _until(func() -> bool: return _player.current_move_name() == &"WallClimb")
+	await _ticks(10)
+	_input.press_turn()
+	await _ticks(4)
+	await _jump()
+	await _until(func() -> bool: return _player.current_move_name() == &"SpeedVault")
+	for i in 4:
+		await _ticks(4)
+		await _snap(Vector3(2.2, 0.5, 0.4))
+	_input.set_move(0, 0)
+
+## The hang on the block, then the pull-up: the left hand carried from its grip
+## onto the top, the right letting go.
+func _s_ik_pullup() -> void:
+	await _hang_block()
+	_input.set_move(0, 1)
+	for i in 5:
+		await _ticks(6)
+		await _snap(Vector3(1.8, 0.6, 1.6))
+		if i == 2:
+			await _eye_shot()
+	_input.set_move(0, 0)
+
+func _s_ik_ladder() -> void:
+	await _lines(-39.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.current_move_name() == &"Ladder")
+	await _ticks(50)
+	await _snap(Vector3(2.0, 0.2, 1.6))
+	await _ticks(9)
+	await _snap(Vector3(2.0, 0.2, 1.6))
+	await _eye_shot()
+	_input.set_move(0, 0)
+	await _ticks(40)
+	await _snap(Vector3(-2.0, 0.2, 1.6))
+
+func _s_ik_beam() -> void:
+	await _lines(-26.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.current_move_name() == &"Balance")
+	await _ticks(40)
+	await _snap(Vector3(0.0, 0.4, 2.6))
+	await _snap(Vector3(2.4, 0.2, 0.0))
+	await _eye_shot()
+	_input.set_move(0, 0)
+
+func _s_ik_swing() -> void:
+	await _lines(0.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _start.z - _player.character.footing.z <= -9.25 or _player.character.footing.z - _start.z <= -9.25)
+	await _jump(1)
+	await _until(func() -> bool: return _player.current_move_name() == &"Swing")
+	await _ticks(10)
+	await _snap(Vector3(3.2, 0.0, 0.0))
+	await _eye_shot()
+	await _ticks(20)
+	await _snap(Vector3(0.0, 0.6, 3.0))
+	_input.set_move(0, 0)
+
+func _s_ik_zipline() -> void:
+	await _lines(39.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _start.z - _player.character.footing.z >= 8.6)
+	await _jump()
+	await _until(func() -> bool: return _player.current_move_name() == &"Zipline", 200)
+	await _ticks(15)
+	await _snap(Vector3(2.6, 0.2, 0.6))
+	await _snap(Vector3(0.0, 0.6, 2.8))
+	await _eye_shot()
+	_input.set_move(0, 0)
+
+func _s_ik_ledge() -> void:
+	await _lines(-13.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.current_move_name() == &"LedgeWalk")
+	await _ticks(30)
+	await _snap(Vector3(0.0, 0.4, 2.4))
+	await _snap(Vector3(2.4, 0.3, 0.0))
+	await _eye_shot()
+	_input.set_move(0, 0)
+
+## A forward jump turned round lands on the back: the palms propped on the
+## floor, then the get-up.
+func _s_ik_lying() -> void:
+	await _hub()
+	_input.set_move(0, 1)
+	await _ticks(60)
+	await _jump(4)
+	await _ticks(4)
+	_input.press_turn()
+	await _until(func() -> bool: return _player.current_move_name() == &"LayOnGround", 200)
+	_input.set_move(0, 0)
+	await _ticks(40)
+	await _snap(Vector3(2.0, 0.8, 0.0))
+	await _snap(Vector3(0.0, 1.0, -2.2))
+	await _eye_shot()
+	_input.set_move(0, 1)
+	await _ticks(10)
+	await _snap(Vector3(2.0, 0.6, 0.0))
+	_input.set_move(0, 0)
+
+## Hanging from the basics block's east face, caught from a run up it.
+func _hang_block() -> void:
+	_arena.travel_to("basics")
+	await _ticks(3)
+	await _place(Vector3(-22.0, 0.0, -17.0), PI / 2.0)
+	_input.set_move(0, 1)
+	await _until(func() -> bool: return _player.character.footing.x <= -25.6)
+	await _jump()
+	await _until(func() -> bool: return _player.current_move_name() == &"Grab")
+	_input.set_move(0, 0)
+	await _until(func() -> bool: return _player.character.moves.pose.variant == "hang", 120)
+	await _ticks(30)
+
+## Where the hands are against their targets and the ledge: the figure's and
+## the worn body's wrists.
+func _print_hands() -> void:
+	var f = _player.figure
+	var ik = f.ik
+	var ledge = _player.character.moves.pose.ledge
+	print("ledge ", ledge, " grip weight %.2f" % ik.hands.weight)
+	for side in 2:
+		var name := "LeftHand" if side == 0 else "RightHand"
+		print("  hand %d target %s figure %s worn %s" % [side, ik.hands.targets[side],
+			f.pose.world_position(f.bone(name)), f.worn.pose.world_position(f.worn.skeleton.find_bone(name))])
+
+## Turns the view by `yaw_deg` (positive left) in one tick.
+func _yaw_by(yaw_deg: float) -> void:
+	var sensitivity: float = _player.config.view.mouse_sensitivity
+	_input.look(-deg_to_rad(yaw_deg) / sensitivity, 0.0)
+	await _ticks(1)
+	_input.look(0.0, 0.0)
+
+## A frame through the player's own eye.
+func _eye_shot() -> void:
+	_player.get_camera().make_current()
+	var was := _view
+	_view = "eye"
+	await _frame_shot()
+	_view = was
+	_camera.make_current()
+
+## A picture from the world point `at`, looking at the hips, or `low` metres under them.
+func _snap_from(at: Vector3, low: float = 0.3) -> void:
+	var f = _player.figure
+	_camera.global_position = at
+	_camera.look_at(f.pelvis + Vector3.DOWN * low, Vector3.UP)
+	await process_frame
+	await RenderingServer.frame_post_draw
+	var image := root.get_texture().get_image()
+	var path := "%s/%s_%d_%s_%s.png" % [_out, _scenario, _shot, _player.current_move_name(), f.clip]
+	image.save_png(path)
+	print("capture: %s" % path)
+	_shot += 1
+
+## A picture of the feet from `offset` off the hips in the body's frame, as _snap.
+func _snap_feet(offset: Vector3) -> void:
+	var f = _player.figure
+	var yaw: float = f.body_yaw
+	var right := Vector3(cos(yaw), 0.0, -sin(yaw))
+	var behind := Vector3(sin(yaw), 0.0, cos(yaw))
+	await _snap_from(f.pelvis + right * offset.x + Vector3.UP * offset.y + behind * offset.z, 0.55)
+
+## The IK's cost over the frames since the last report.
+var _cost_sum := 0
+var _cost_max := 0
+var _cost_frames := 0
+func _sample_cost() -> void:
+	if _player == null or _player.figure == null:
+		return
+	var usec: int = _player.figure.ik_usec
+	_cost_sum += usec
+	_cost_max = maxi(_cost_max, usec)
+	_cost_frames += 1
+
+func _report_cost() -> void:
+	if _cost_frames > 0:
+		print("ik cost %s: mean %.0f us, max %d us over %d frames" % [_scenario, float(_cost_sum) / _cost_frames, _cost_max, _cost_frames])
+	_cost_sum = 0
+	_cost_max = 0
+	_cost_frames = 0
+
 # --- driving -----------------------------------------------------------------
 
 func _place(feet: Vector3, yaw: float) -> void:
@@ -416,6 +709,7 @@ func _marks(index: int) -> Array:
 func _ticks(n: int) -> void:
 	for i in n:
 		await physics_frame
+		_sample_cost()
 	await process_frame
 
 func _until(condition: Callable, limit: int = 900) -> void:
@@ -423,6 +717,7 @@ func _until(condition: Callable, limit: int = 900) -> void:
 		if condition.call():
 			return
 		await physics_frame
+		_sample_cost()
 	push_warning("capture_df_anim %s: cue not met" % _scenario)
 
 func _at(distance: float) -> void:
@@ -437,8 +732,12 @@ func _frame_shot() -> void:
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var image := root.get_texture().get_image()
-	var tag := _scenario if _view == "" else "%s_%s" % [_scenario, _view]
-	var path := "%s/%s_%d_%s_%s.png" % [_out, tag, _shot, _player.current_move_name(), _player.figure.clip]
+	var path: String
+	if _view == "eye":
+		path = "%s/%s_%d_eye_%s_%s.png" % [_out, _scenario, _shot, _player.current_move_name(), _player.figure.clip]
+	else:
+		var tag := _scenario if _view == "" else "%s_%s" % [_scenario, _view]
+		path = "%s/%s_%d_%s_%s.png" % [_out, tag, _shot, _player.current_move_name(), _player.figure.clip]
 	image.save_png(path)
 	print("capture: %s" % path)
 	_shot += 1
