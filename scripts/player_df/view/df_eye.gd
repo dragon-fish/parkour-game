@@ -24,11 +24,12 @@ extends Node3D
 #
 # A DEATH WITH A RAGDOLL (`ragdoll`, the player's DfDeathRagdoll) keeps the
 # death camera's rules. Once the doll has the body the chase view follows its
-# pelvis (DfDeathRagdoll.follow(): the place eased, the direction the mouse's,
-# turned toward where it flies), and the eye view rides its head. The head view
-# is the ragdoll first-person switch (`ragdoll_eye`) or a fatal fall seen from
-# the eye; it starts on the first dying frame, on the clip's head, with the
-# head hidden and the look locked, never swinging out over the shoulder.
+# pelvis (DfDeathRagdoll.orbit(): the place eased, the direction the mouse's,
+# turned toward where it flies), and the eye view rides its head, from the first
+# dying frame on the clip's head, with the head hidden and the look locked.
+# Which of the two a death starts in is settled as it happens: the head for a
+# player in the eye view with the setting on (`ragdoll_eye`), outside for
+# everyone else. V changes it at any time until the respawn, for that death only.
 
 ## [PKG CameraRig third person] The chase camera hangs off the same rig as the
 ## eye -- the steps eased out, the head's movement ridden -- pulled back over
@@ -63,8 +64,12 @@ var show_doll := false
 ## The death ragdoll (DfDeathRagdoll) of this death, from the death to the
 ## respawn; its camera takes over once its doll has the body.
 var ragdoll: DfDeathRagdoll = null
-## dfgk view.ragdollEye (F1 「布娃娃第一人称」): a ragdoll death is seen from its head.
+## The settings page's 「第一人称布娃娃」: a death in the eye view stays in it.
 var ragdoll_eye := false
+## Whether this death is seen from the head; null until one has a ragdoll.
+var _death_inside: Variant = null
+## This death was seen from the head at some time: the way out starts at it.
+var _through_head := false
 ## Seen from outside on the last frame, and dying in the figure's clips.
 var outside := false
 var dying := false
@@ -132,9 +137,14 @@ var chase: bool:
 		if player != null and player.character != null:
 			player.character.view_from_outside = on
 
-## V: the view the player chose, kept. Not while dead.
+## V: the view the player chose, kept. While dead it changes how this death is
+## seen and not what was chosen.
 func toggle_chase() -> void:
-	if player == null or player.rules.dead:
+	if player == null:
+		return
+	if player.rules.dead:
+		if _death_inside != null:
+			_death_inside = not _death_inside
 		return
 	chase = not chase
 	framing.on = chase
@@ -146,6 +156,8 @@ func reset() -> void:
 	_offset = 1.0
 	_view.at = -1.0
 	_death_turn = INF
+	_death_inside = null
+	_through_head = false
 	damage.reset()
 	death.reset()
 	shake.clear()
@@ -184,10 +196,12 @@ func frame(alpha: float, seconds: float) -> void:
 	player.begin_death()
 	var physical: DfDeathRagdoll = ragdoll if ragdoll != null and ragdoll.corpse != null else null
 	var chase_on := chase
-	# KNOWN AND KEPT: a fatal fall from the eye view rides the doll's head with
-	# `ragdoll_eye` off, where every other death swings outside. It is
-	# inconsistent and it plays well under the death grade. DO NOT "fix" it.
-	var head_view := ragdoll != null and (ragdoll_eye or (rules.last_cause == PlayerContract.CAUSE_FALL and not chase_on))
+	if dead and ragdoll != null and _death_inside == null:
+		_death_inside = ragdoll_eye and not chase_on
+	var to_head: bool = dead and ragdoll != null and _death_inside
+	_through_head = _through_head or to_head
+	# On the way back in the death camera goes on aiming until the head has the view.
+	var head_view := to_head and _view.at <= 0.0
 	dying = dead and figure != null and physical == null
 	var free_orbit := dead and ((not head_view) if physical != null else (figure == null and chase_on))
 	if dead:
@@ -196,12 +210,12 @@ func frame(alpha: float, seconds: float) -> void:
 			if death.pose == "":
 				rig.reset()
 				nod.reset()
-			death.update(c, rules.last_cause, figure.body_yaw, chase_on, seconds, mouse, head_view)
+			death.update(c, rules.last_cause, figure.body_yaw, chase_on or (ragdoll != null and not to_head), seconds, mouse, head_view)
 		elif free_orbit:
 			death.orbit(c, mouse, seconds, physical.velocity if physical != null else null)
 	var from_eye := _view.at < 1.0
-	if head_view:
-		_view.snap(0.0)
+	if _through_head:
+		_view.advance(0.0 if to_head else 1.0, seconds)
 	elif dying:
 		_view.snap(death.blend)
 	else:
@@ -251,7 +265,7 @@ func frame(alpha: float, seconds: float) -> void:
 		_ease_shoulder(seconds)
 	_frame = {alpha = alpha, seconds = seconds, yaw = yaw, shown = shown, shown_pitch = shown_pitch,
 		pitch_limit = pitch_limit, spin = spin, kick = kick, roll = nodded.y, blend = blend, eye = eye,
-		shake = shake.offset(seconds), head_view = head_view}
+		shake = shake.offset(seconds)}
 	if physical == null:
 		_aim(_orbit(eye), 0.0)
 	camera.fov = rig.fov
@@ -265,10 +279,18 @@ func frame(alpha: float, seconds: float) -> void:
 
 	if physical != null:
 		_doll.show_at(false, Vector3.ZERO, 0.0)
-		var placed := physical.follow(null if from_eye else global_position, c.body.sweeper, _probe, shown, framing.back, seconds, head_view)
-		if not head_view and blend < 1.0:
-			placed.origin = _left.lerp(placed.origin, blend)
-		global_transform = placed
+		if blend <= 0.0 and _through_head:
+			global_transform = physical.head_eye()
+		else:
+			var placed := physical.orbit(null if from_eye else global_position, c.body.sweeper, _probe, shown, framing.back, seconds)
+			if blend < 1.0:
+				if _through_head:
+					placed = physical.head_eye().interpolate_with(placed, blend)
+				else:
+					placed.origin = _left.lerp(placed.origin, blend)
+			global_transform = placed
+			if blend <= 0.0:
+				physical.leave_orbit()
 	elif figure != null:
 		var feet_at := c.render_feet(alpha)
 		# With the feet placed on the steps, the figure's height is eased over a
@@ -299,10 +321,12 @@ func _on_posed(figure: DfFigure) -> void:
 	if _frame.is_empty():
 		return
 	# A ragdoll's head view before the doll exists: the eye on the clip's head.
-	if _frame.head_view:
-		if ragdoll != null:
-			global_transform = ragdoll.follow_animated_head()
-		return
+	var head: Variant = null
+	if _through_head and ragdoll != null and _frame.blend < 1.0:
+		head = ragdoll.follow_animated_head()
+		if _frame.blend <= 0.0:
+			global_transform = head
+			return
 	var c: DfCharacter = player.character
 	var seconds: float = _frame.seconds
 	var placed := first_person_eye.place(c, player.view_rig, figure, _frame.eye, _frame.yaw, _frame.alpha, seconds,
@@ -320,7 +344,14 @@ func _on_posed(figure: DfFigure) -> void:
 			var speed := clampf((c.horizontal_speed - 3.0) / 3.0, 0.0, 1.0)
 			target = deg_to_rad(motion.run_roll_deg) * speed * clampf((right - left) / (0.2 * figure.body_height), -1.0, 1.0)
 		_step_roll += (target - _step_roll) * (1.0 - exp(-seconds / 0.06))
+	if head == null:
+		_aim(_orbit(placed), _step_roll)
+		return
+	var share: float = _frame.blend
+	_frame.blend = 1.0
 	_aim(_orbit(placed), _step_roll)
+	_frame.blend = share
+	global_transform = (head as Transform3D).interpolate_with(global_transform, share)
 
 ## The chase camera for a view from `at`, `blend` of the way out to it.
 func _orbit(at: Vector3) -> Vector3:

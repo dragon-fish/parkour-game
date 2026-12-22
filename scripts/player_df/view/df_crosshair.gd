@@ -5,10 +5,14 @@ extends CanvasLayer
 # a 4 px white dot at the centre that opens into a 20 px ring while a button
 # is aimed at within reach, with the interact key in a small box under it.
 #
-# Below ScreenEffects (layer 100), so a death blackout or a respawn fade
-# covers it the way dfgk's covering screen does. Hidden while dead, as dfgk
-# hides it; NOT hidden while the cursor is released for the F1 panel, also as
-# dfgk.
+# Below ScreenEffects (layer 100), so a respawn fade covers it the way dfgk's
+# covering screen does. NOT hidden while the cursor is released for the F1
+# panel, as in dfgk.
+#
+# NEVER HIDDEN BY A DEATH, unlike dfgk's: there is still something to rest the
+# eyes on, which is what keeps a tumbling view bearable. Dead and seen from the
+# head it is a small cross, which says that the controls are gone. It is drawn
+# over ScreenEffects then, clear of the death's blur, and goes with the blackout.
 #
 # The level owns the buttons and the focus. A level with buttons puts one node
 # in GROUP answering focused_button() -> Node3D (null when nothing is aimed
@@ -23,6 +27,10 @@ const GROUP := &"df_interaction"
 const DOT_SIZE := 4.0
 const READY_SIZE := 20.0
 const BORDER := 2.0
+## The cross's size, px, corner to corner of the square it fills.
+const CROSS_SIZE := 9.0
+const LAYER := 1
+const LAYER_DEAD := 101
 const GROW_SECONDS := 0.14
 const PROMPT_OFFSET := 17.0
 const PROMPT_FADE_SECONDS := 0.12
@@ -39,9 +47,10 @@ var _prompt_label: Label
 var _grow := 0.0
 var _shown := 0.0
 var _drawn_size := -1.0
+var _cross := false
 
 func _ready() -> void:
-	layer = 1
+	layer = LAYER
 	_mark = Control.new()
 	_mark.name = "Mark"
 	_mark.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -74,7 +83,14 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	var dead: bool = player != null and player.current_hp() <= 0.0
-	_mark.visible = not dead
+	layer = LAYER_DEAD if dead else LAYER
+	var effects: ScreenEffects = player.screen_effects if player != null else null
+	var black := dead and effects != null and effects.tint_color().get_luminance() < 0.05
+	_mark.modulate.a = 1.0 - effects.tint_amount if black else 1.0
+	var cross: bool = dead and not player.view.outside
+	if cross != _cross:
+		_cross = cross
+		_mark.queue_redraw()
 	var focus := get_tree().get_first_node_in_group(GROUP)
 	var ready := not dead and focus != null and focus.focused_button() != null
 	if ready:
@@ -102,6 +118,14 @@ static func _ease_out(t: float) -> float:
 ## halo for dfgk's box-shadow; at the dot's size the ring closes into a disc.
 func _draw_mark() -> void:
 	var centre := (_mark.size * 0.5).round()
+	if _cross:
+		var arm := Vector2.ONE * CROSS_SIZE * 0.5
+		for pass_index in 2:
+			for along: Vector2 in [arm, Vector2(arm.x, -arm.y)]:
+				var over := along.normalized() if pass_index == 0 else Vector2.ZERO
+				_mark.draw_line(centre - along - over, centre + along + over,
+					Color(0.0, 0.0, 0.0, 0.75) if pass_index == 0 else Color.WHITE, BORDER + 2.0 * (1 - pass_index), true)
+		return
 	var outer := _drawn_size * 0.5
 	var ring := outer - BORDER * 0.5
 	var halo := Color(0.0, 0.0, 0.0, 0.55 if _grow > 0.0 else 0.75)

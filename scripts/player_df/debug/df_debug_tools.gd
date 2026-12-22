@@ -100,8 +100,6 @@ func _exit_tree() -> void:
 ## `dev` keeps a development build's overlays apart from a release build's.
 func register() -> void:
 	var dev := "dev." if OS.is_debug_build() else "prod."
-	dials.add_switch("布娃娃第一人称", func() -> bool: return player.view.ragdoll_eye,
-		func(on: bool) -> void: player.view.ragdoll_eye = on, dev + "ragdollEye")
 	for overlay: Array in OVERLAYS:
 		var key: String = overlay[1]
 		dials.add_switch(overlay[2], overlay_shown.bind(key), show_overlay.bind(key), dev + key)

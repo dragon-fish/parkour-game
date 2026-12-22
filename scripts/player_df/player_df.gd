@@ -603,6 +603,7 @@ func add_camera_shake(amplitude: float, frequency: float, hold: float) -> void:
 func apply_settings(settings: Dictionary) -> void:
 	config.view.mouse_sensitivity = float(settings.get("sensitivity", config.view.mouse_sensitivity))
 	config.view.fov_base = float(settings.get("fov", config.view.fov_base))
+	_view.ragdoll_eye = bool(settings.get("ragdoll_first_person", false))
 
 # --- contract: body presentation -------------------------------------------
 
@@ -651,7 +652,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event as InputEventKey).physical_keycode == KEY_T:
 		toggle_noclip()
 		return
-	if _presses(event, "toggle_view") and not is_input_locked():
+	# A death locks the input, and the view is still the player's to change.
+	if _presses(event, "toggle_view") and (rules.dead or not is_input_locked()):
 		_view.toggle_chase()
 		if debug_tools != null:
 			debug_tools.dials.sync()

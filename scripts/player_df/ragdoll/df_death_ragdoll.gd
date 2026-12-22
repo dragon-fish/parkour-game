@@ -222,20 +222,24 @@ func follow_animated_head() -> Transform3D:
 	return _place_eye(head.position, head.rotation, head.radius)
 
 func _place_eye(position: Vector3, rotation: Quaternion, radius: float) -> Transform3D:
-	_pivot = null
 	var forward := rotation * Vector3.BACK
 	var at := position + forward * (radius * 0.5)
 	return Transform3D(Basis.looking_at(forward, rotation * Vector3.UP), at)
 
-## Where the eye is this frame while the doll lies: in its head (`head_view`),
-## or orbiting its pelvis along `direction`, `arm_length` away and centred on it,
-## starting from `camera_at` (null: from its full distance), pulled in short of anything behind (`probe` swept
-## by `sweeper`).
-func follow(camera_at: Variant, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, arm_length: float, seconds: float, head_view: bool) -> Transform3D:
-	if head_view:
-		var head := corpse.body_named("Head")
-		var radius := corpse.pose.part("Head").radius
-		return _place_eye(head.global_position, head.global_basis.get_rotation_quaternion(), radius)
+## The eye in the doll's head.
+func head_eye() -> Transform3D:
+	var head := corpse.body_named("Head")
+	return _place_eye(head.global_position, head.global_basis.get_rotation_quaternion(), corpse.pose.part("Head").radius)
+
+## The next orbit() starts afresh.
+func leave_orbit() -> void:
+	_pivot = null
+
+## Where the eye is this frame orbiting the doll's pelvis along `direction`,
+## `arm_length` away and centred on it, starting from `camera_at` (null: from its
+## full distance), pulled in short of anything behind (`probe` swept by
+## `sweeper`).
+func orbit(camera_at: Variant, sweeper: DfShapeSweeper, probe: Shape3D, direction: Vector3, arm_length: float, seconds: float) -> Transform3D:
 	var hips := corpse.bodies[0].global_position
 	var pivot := hips + Vector3(0.0, LIFT, 0.0)
 	# Only the translation is eased. Easing the eye's place turns a mouse flick

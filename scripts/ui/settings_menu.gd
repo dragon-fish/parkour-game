@@ -57,7 +57,7 @@ const PLAYER_MODEL_LABELS := {"me": "ME 原味", "df": "DF"}
 var show_player_model := false
 
 ## Stepper rows that are an on/off switch.
-const _SWITCH_KEYS := ["small_third_person_body", "physics_props"]
+const _SWITCH_KEYS := ["small_third_person_body", "ragdoll_first_person", "physics_props"]
 
 ## Rows that are a BUTTON rather than a value: they do something once and have
 ## nothing to save. THE THIRD ROW KIND -- before this there were only steppers
@@ -73,6 +73,7 @@ const _ROWS := [
 	{"key": "fov", "label": "视野 FOV", "desc": "调整摄像机基准视野角度。"},
 	{"key": "volume", "label": "总音量", "desc": "调整主音量大小。"},
 	{"key": "small_third_person_body", "label": "第三人称小体型", "desc": "第三人称下把角色模型缩小到 85%，人物与场景的比例会更舒服。只影响观感，不改变碰撞与动作，因此部分手部动作可能碰不到或穿过物体。"},
+	{"key": "ragdoll_first_person", "label": "第一人称布娃娃", "desc": "在第一人称下死亡时，镜头留在角色头上，跟着身体一起摔。关闭后切到第三人称。第三人称下死亡始终是第三人称。死亡期间随时可以按切换视角键换过来。只对 DF 动作模型生效。"},
 	{"key": "physics_props", "label": "物理模拟", "desc": "布料会随风飘动、被人推开，纸箱可以撞开。关闭后布料停在原本的形状，纸箱不再移动，能提高帧数。"},
 	{"key": "lighting", "label": "光照", "desc": "只对镜之边缘的关卡生效。经典 ME 光照使用原版烘焙的光照贴图，还原原作的画面，开销也小。混合光照保留烘焙的灯光与环境光，太阳换成实时的，场景投下实时阴影，开销略高于经典。现代光照改用实时的太阳与灯光，加上全局光照，一切物体都投下实时阴影，但更吃性能。"},
 	{"key": "player_model", "label": "动作模型", "desc": "进入关卡时使用的角色动作。ME 原味是对原版《镜之边缘》动作逻辑的移植；DF 是 dfish-game-kit 版的动作与手感。只能在主菜单里切换，从下一次进入关卡起生效。"},
