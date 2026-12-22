@@ -28,6 +28,8 @@ var head: Variant = null
 var corridor_yaw := NAN
 ## Balance lean in radians, positive to the runner's right; NAN for none.
 var lean := NAN
+## How fast it grows, rad/s, the same way round.
+var lean_rate := 0.0
 ## World-space midpoint of a grip, or a palm contact on a wall; null for none.
 var anchor: Variant = null
 ## Direction along the bar toward the right hand; null for none.

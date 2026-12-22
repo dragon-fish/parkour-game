@@ -14,6 +14,10 @@ extends DfAlongLineMove
 # On a line that follows its floor (DfLinePath.follows_floor) the feet are set on
 # the floor under the line, and a ledge's body is thin as in a slot.
 
+## The lean a body falls off a beam at, radians, and the seconds an uncorrected
+## one takes to grow e-fold.
+const FALL_LEAN := PI / 10.0
+const LEAN_TIME := 0.8
 ## A thin body's half width.
 const THIN_HALF_WIDTH := 0.1
 ## How far above and below such a line its floor is looked for.
@@ -193,7 +197,8 @@ func pose() -> DfMovePose:
 		var reverse: bool = character.velocity.dot(_direction) < -0.01
 		var balance := DfMovePose.of("back" if reverse else "")
 		balance.facing = DfLinePath.yaw_of(_direction)
-		balance.lean = _lean * PI / 10.0
+		balance.lean = _lean * FALL_LEAN
+		balance.lean_rate = _rate * FALL_LEAN
 		return balance
 	var corridor_yaw := DfLinePath.yaw_of(_direction) if path.narrow_space else NAN
 	if _turn_left > 0.0:
@@ -241,7 +246,7 @@ func tick(dt: float) -> StringName:
 		# angular velocity. A periodic gust keeps a motionless runner tipping.
 		var correction := wish.dot(lateral)
 		var gust: float = 0.32 * sin(2.6 * c.moves.time)
-		_rate += (_lean / 0.8 ** 2 + correction * (2.5 + 5.5 * absf(_lean) ** 3) + gust) * dt
+		_rate += (_lean / LEAN_TIME ** 2 + correction * (2.5 + 5.5 * absf(_lean) ** 3) + gust) * dt
 		_lean += _rate * dt
 		if absf(_lean) >= 1.0:
 			_drop = lateral * (4.0 * signf(_lean))
