@@ -14,6 +14,21 @@ moves. What differs is the camera: several offsets in `CameraConfig` were tuned
 against the first-person eye, so a change that improves third-person framing may
 be paying for it in first person. Check both before calling a camera change done.
 
+## The three versions: PKG, ME, DF
+
+Feel is compared between three versions of the player, by these names. "Like
+PKG" is a request about feel; read that version's code before answering it.
+
+| name | what | where |
+|---|---|---|
+| **PKG** | hand-tuned, capsule collider, before the decompiled logic was ported | commit `90db1a8`, `scripts/player/` |
+| **ME** | port of the original's decompiled state machine and physics, box collider | port begins at `13c8d57`; `scripts/player/` today, kept as the reference and not tuned further |
+| **DF** | PKG refined in `dfish-game-kit` (dfgk), ported back here; the one being worked on | begins at `1552a82`; `scripts/player_df/`, spec `docs/superpowers/specs/2026-12-22-df-player-design.md` |
+
+ME and DF are both in the current build, chosen in settings or with
+`PARKOUR_PLAYER_MODEL=me|df`. PKG is read with `git show 90db1a8:<path>`.
+`[PKG ...]` in DF's comments names a value or rule that came from PKG.
+
 ## Commands
 
 The engine binary is untracked and lives in `.engine/` (on macOS, inside the
