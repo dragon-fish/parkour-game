@@ -147,7 +147,8 @@ func _settle() -> StringName:
 
 func _query() -> DfLedgeQuery.Ledge:
 	var reach_cfg: DfIntoGrabMoveConfig = cfg
-	return DfLedgeQuery.query(character.probes, reach_cfg.min_wall_height, reach_cfg.ledge_max_height, reach_cfg.ledge_find_distance)
+	return DfLedgeQuery.query_wide(character.probes, reach_cfg.min_wall_height, reach_cfg.ledge_max_height,
+		reach_cfg.ledge_find_distance, reach_cfg.side_reach)
 
 ## PKG hanging_pose(), as a FOOTING: back from the edge along the WALL's normal,
 ## not along the approach (that leaves the hang skewed by the angle it was

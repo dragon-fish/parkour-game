@@ -95,6 +95,8 @@ var _pitch_grace := 0.0
 var _ceiling_speed := 0.0
 var _ceiling_left := 0.0
 var _recent_wall_normal := Vector3.ZERO
+## Where the body's axis was when it last touched that wall.
+var _recent_wall_from := Vector3.ZERO
 var _recent_wall_side := 0
 var _recent_wall_timer := 0.0
 ## Not dfgk's: what the body stands on and where that was, so that a lift or a
@@ -712,6 +714,7 @@ func _note_base() -> void:
 ## The same wall is then not run on again, nor climbed onto from behind.
 func note_wall_contact(normal: Vector3, side: int, seconds: float) -> void:
 	_recent_wall_normal = normal
+	_recent_wall_from = body.position
 	_recent_wall_side = side
 	_recent_wall_timer = seconds
 
@@ -732,11 +735,13 @@ func recent_wall_refuses_run(normal: Vector3, side: int, same_wall_angle: float)
 	return alike > cos(same_wall_angle)
 
 ## PKG: whether `point` lies behind the wall just left, so that reaching it
-## would mean climbing that wall.
+## would mean climbing that wall. Measured from the wall's face, not from the
+## body as PKG does: a ledge straight ahead that the wall leads to is a hand's
+## breadth to the wall's side of the body, and is what the kick was for.
 func recent_wall_refuses_climb_onto(point: Vector3) -> bool:
 	if not _has_recent_wall():
 		return false
-	return (point - body.position).dot(_recent_wall_normal) < 0.0
+	return (point - _recent_wall_from).dot(_recent_wall_normal.normalized()) < -body.shape_half_width
 
 ## Moves the interpolation records by `offset`, for a body the level has just
 ## shifted as a whole (a lift, a wrap): the frames drawn before the next tick
@@ -744,6 +749,7 @@ func recent_wall_refuses_climb_onto(point: Vector3) -> bool:
 func shift_records(offset: Vector3) -> void:
 	_previous_feet += offset
 	_current_feet += offset
+	_recent_wall_from += offset
 	# A wrap may have shifted the base along with the body: do not carry it twice.
 	_note_base()
 

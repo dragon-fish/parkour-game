@@ -343,3 +343,22 @@ func test_asking_for_a_shimmy_with_the_view_turned_along_the_ledge_walks_the_vie
 	w.input.set_move(0, 0)
 	w.step(10)
 	assert_lt(off.call(), deg_to_rad(46))
+
+func test_a_ledge_beside_the_axis_but_in_front_of_the_body_is_caught() -> void:
+	for side in [1.0, -1.0]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder", _only())
+		# Its near end is 0.2 m to the side of the line the body runs along.
+		w.box(Vector3(side * 1.2, 2.9, FACE_Z - 1), Vector3(2, 0.2, 2))
+		w.step(2)
+		_jump_at_ledge()
+		assert_eq(_current(), MoveNames.GRAB)
+
+func test_a_ledge_a_wall_led_to_may_be_caught_and_one_behind_its_face_may_not() -> void:
+	_world(2.4)
+	var c := w.character
+	# A wall touched on the right, its face a body's half width away.
+	c.note_wall_contact(Vector3.LEFT, 1, 1.0)
+	var face: float = c.body.shape_half_width
+	assert_false(c.recent_wall_refuses_climb_onto(c.body.position + Vector3(face * 0.5, 1, -1)))
+	assert_true(c.recent_wall_refuses_climb_onto(c.body.position + Vector3(face * 1.5, 1, -1)))

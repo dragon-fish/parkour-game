@@ -4,7 +4,7 @@ extends DfMoveConfig
 # dfgk into-grab-move.ts IntoGrabMoveConfig, read by DfIntoGrabMove.
 
 func body_lengths() -> PackedStringArray:
-	return PackedStringArray(["min_wall_height", "ledge_max_height", "max_reach_distance", "probe_lift"])
+	return PackedStringArray(["min_wall_height", "ledge_max_height", "max_reach_distance", "side_reach", "probe_lift"])
 
 ## PKG align_speed (IntoGrabAlignSpeed): the speed the body is carried to the
 ## hang at after contact, m/s. The reach's length falls out of the distance.
@@ -36,6 +36,9 @@ func body_lengths() -> PackedStringArray:
 ## PKG, mirrors grab.ledge_find_distance: how far ahead the column looks for a
 ## face, metres. Not how far the body is hauled.
 @export var ledge_find_distance := 3.5
+## How far to either side of the axis a ledge the axis misses is looked for,
+## metres. Not dfgk's: ME sweeps the body's own box for one, 0.3 either side.
+@export var side_reach := 0.3
 ## PKG, mirrors grab.shimmy_probe_lift: how far above the top the safe-zone
 ## probe starts, metres.
 @export var probe_lift := 0.3
