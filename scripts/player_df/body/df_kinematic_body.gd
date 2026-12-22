@@ -146,6 +146,16 @@ func way_is_clear(from: Vector3, to: Vector3, height: float, half_width: float) 
 	var shape := _shape_for(height, half_width)
 	return not sweeper.sweep(shape, from + middle, to - from).hit and not sweeper.overlaps(shape, to + middle)
 
+## How far over `base` a body of this shape, `height` tall, comes to rest let down
+## from `lift` over it; NAN when there is no room for it up there.
+func rest_over(base: Vector3, height: float, lift: float) -> float:
+	var shape := _shape_for(height, _half_width)
+	var above := base + Vector3.UP * (lift + height / 2.0)
+	if sweeper.overlaps(shape, above):
+		return NAN
+	var hit := sweeper.sweep(shape, above, Vector3.DOWN * lift)
+	return lift * (1.0 - hit.time) if hit.hit else 0.0
+
 func _shape_for(height: float, half_width: float) -> Shape3D:
 	var key := "%s/%s" % [height, half_width]
 	var found: Shape3D = _shapes.get(key)

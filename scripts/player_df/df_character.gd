@@ -664,6 +664,15 @@ var standing_height: float:
 func fits_at(feet: Vector3, height: float) -> bool:
 	return body.fits_at(Vector3(feet.x, feet.y + DfProbeRig.CLEARANCE_LIFT + slope_allowance(feet), feet.z), height)
 
+## How far above `feet` a body `height` tall has room to stand, up to one step:
+## 0 where it fits as it is, NAN where it does not even so. A top is not always
+## flat: DO NOT ask fits_at() alone whether a ledge can be climbed onto, a rim a
+## hand high round an air conditioner then keeps the body hanging from it.
+func rise_to_fit(feet: Vector3, height: float) -> float:
+	if fits_at(feet, height):
+		return 0.0
+	return body.rest_over(feet, height, body.max_step_height)
+
 ## How far a flat base centred over `feet` must be lifted to clear the walkable
 ## surface there: nothing on the level, and on a slope the rise across the
 ## base's half-width. PKG's rounded capsule needed none of this; a flat base

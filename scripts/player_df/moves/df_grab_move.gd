@@ -154,7 +154,7 @@ func hold() -> Dictionary:
 	return {normal = _face_normal, hand = _edge, ladder = null}
 
 func has_room_above() -> bool:
-	return character.fits_at(_edge, character.config.body.crouch_height)
+	return not is_nan(character.rise_to_fit(_edge, character.config.body.crouch_height))
 
 ## None after a transfer: it hands the body back within the cooldown, to another
 ## ledge.
@@ -256,7 +256,7 @@ func _pull_up() -> bool:
 	# climb folds to, with its feet on the edge: gating on a standing body
 	# refuses every duct a crouched one fits through. Refused, the hang stays: it
 	# is still a perfectly good hang, and can travel to room.
-	if not c.fits_at(_edge, c.config.body.crouch_height):
+	if not has_room_above():
 		# Once per hang, not once per tick the key is held.
 		if not _refusal_logged:
 			c.telemetry.log_event("no room on top to pull up")
@@ -274,6 +274,10 @@ func _pull_up() -> bool:
 		# surface's height it would be standing IN the uphill side.
 		to.y = surface.point.y
 		to.y += c.slope_allowance(to)
+		# Onto whatever stands up from it by less than a step.
+		var over: float = c.rise_to_fit(to, c.config.body.crouch_height)
+		if not is_nan(over):
+			to.y += over
 	var rise := maxf(to.y - from.y, 0.0)
 	var duration := grab.pull_up_time_base + grab.pull_up_time_per_metre * rise
 	begin(from, to, duration, {

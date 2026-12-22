@@ -162,6 +162,13 @@ func test_a_ledge_with_no_room_on_top_is_hung_from_but_not_pulled_onto() -> void
 	assert_eq(_current(), MoveNames.GRAB)
 	assert_lt(w.character.footing.y, 2.4 - w.config.body.crouch_height)
 
+func test_a_top_that_rises_by_less_than_a_step_behind_its_lip_is_pulled_onto() -> void:
+	_hang_on([[Vector3(0, 1.5, FACE_Z - 1.5), Vector3(6, 3, 3)], [Vector3(0, 3.055, FACE_Z - 1.65), Vector3(6, 0.11, 2.7)]])
+	w.input.set_move(0, 1)
+	_run(200, _until_walking)
+	assert_eq(_current(), MoveNames.WALKING)
+	assert_almost_eq(w.character.footing.y, 3.11, 0.02)
+
 func test_a_ledge_above_reach_is_not_caught() -> void:
 	_world(4.5)
 	w.input.set_move(0, 1)

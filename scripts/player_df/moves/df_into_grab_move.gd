@@ -205,7 +205,7 @@ func _hangable(edge: Vector3, sideways: Vector3, normal: Vector3, reach: float) 
 	for side in [1.0, -1.0]:
 		if DfLedgeQuery.ledge_beside(c.probes, edge, sideways * (side * reach), normal, reach_cfg.probe_lift, reach_cfg.edge_tolerance) == null:
 			return false
-	return c.fits_at(edge, c.config.body.crouch_height)
+	return not is_nan(c.rise_to_fit(edge, c.config.body.crouch_height))
 
 ## PKG search_offsets(): 0, then +-step, +-2 step, ... out to `limit`.
 static func _search_offsets(limit: float, samples: int) -> Array[float]:
