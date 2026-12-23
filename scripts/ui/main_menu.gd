@@ -23,6 +23,11 @@ extends Control
 signal beat_rise
 signal beat_title
 
+## The entrance is for a launch, once. Set as it starts, and by PauseUi for a
+## launch that opened on a level: coming out of one is not an arrival, and a click
+## to be let back in is a click in the way.
+static var entrance_seen: bool = false
+
 
 ## What 开始 loads, and where the first-ever click goes. The tutorial is the
 ## first level as well as the game's front door. Set on main_menu.tscn by
@@ -222,7 +227,12 @@ func _ready() -> void:
 	_solve_framing()
 	_frame_close()
 	resized.connect(_on_resized)
-	_play_entrance()
+	if entrance_seen:
+		if _music != null:
+			_music.to_chorus()
+		_skip_entrance()
+	else:
+		_play_entrance()
 
 func _process(delta: float) -> void:
 	if _loading:
@@ -611,6 +621,7 @@ func _track(tween: Tween) -> Tween:
 ## strand. The game HOLDS on the opening shot until then: crouched close-up,
 ## mark, breathing invitation, and nothing else moving.
 func _play_entrance() -> void:
+	entrance_seen = true
 	_entrance_active = true
 	_plate.open()
 

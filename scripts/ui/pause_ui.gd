@@ -395,6 +395,7 @@ func _on_settings_closed() -> void:
 func go_to_main_menu() -> void:
 	if not ResourceLoader.exists(FRONT_DOOR_SCENE):
 		return
+	MainMenu.entrance_seen = true
 	_set_shown(false)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

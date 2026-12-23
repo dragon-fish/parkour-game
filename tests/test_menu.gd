@@ -86,6 +86,7 @@ func before_each() -> void:
 	# The tutorial flow is what these tests are about; the shipped switch may be
 	# off while the tutorial is unfinished.
 	ProgressStore.tutorial_enabled = true
+	MainMenu.entrance_seen = false
 
 func after_each() -> void:
 	_delete_settings_file()
@@ -1064,3 +1065,11 @@ func test_with_the_tutorial_switched_off_settings_has_no_replay_row() -> void:
 			if child is Label:
 				assert_ne((child as Label).text, "新手教程",
 					"the settings page offers to replay a tutorial that is switched off")
+
+func test_the_entrance_waits_for_a_click_once_a_launch_and_never_again() -> void:
+	for first: bool in [true, false]:
+		var menu := MainMenu.new()
+		add_child_autofree(menu)
+		await step(10)
+		assert_eq(menu._entrance_active, first)
+		assert_eq(menu._menu_list.visible, not first, "the menu itself, on visit %s" % ("one" if first else "two"))
