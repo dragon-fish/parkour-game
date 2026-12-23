@@ -70,12 +70,15 @@ var stride_warp := true:
 		stride.enabled = value
 
 var _ray: Callable
+var _surface: Callable
+var _touch: Array[DfWallTouch] = [DfWallTouch.new(), DfWallTouch.new()]
 var _ladder_gait := DfLinePose.LadderGait.new()
 var _spine := PackedInt32Array()
 ## Per hand, the index and little finger roots: across the palm.
 var _palm_edges: Array = []
 ## Per hand, its fingers but the thumb: bones from the knuckle out.
 var _fingers: Array = [[], []]
+var _thumbs: Array = []
 var _curl := 0.0
 ## Where the ankle rests over the floor, at the body's size.
 var _ankle_rest := 0.0
@@ -106,6 +109,8 @@ func _init(p_figure: DfFigure) -> void:
 	rig = figure.worn._legs
 	arm_rig = figure.worn._arms
 	for s in ["Left", "Right"]:
+		_thumbs.append(PackedInt32Array([figure.bone(s + "ThumbMetacarpal"),
+			figure.bone(s + "ThumbProximal"), figure.bone(s + "ThumbDistal")]))
 		_palm_edges.append([figure.bone(s + "IndexProximal"), figure.bone(s + "LittleProximal")])
 		for finger in ["Index", "Middle", "Ring", "Little"]:
 			var chain := PackedInt32Array([figure.bone(s + finger + "Proximal"),
@@ -130,8 +135,10 @@ func measure_strides(key: String, clips: Dictionary, sample: Callable) -> void:
 
 ## Gives the figure the world its feet stand on and its hands find a ledge's
 ## top and face in: `ray` (from, to) -> the first point hit or null; `ground`
-## (x, z, top, bottom) -> {y, normal} or null.
-func set_world(ray: Callable, ground: Callable) -> void:
+## (x, z, top, bottom) -> {y, normal} or null. The shoulder fan uses
+## `surface` (from, to) -> [point, normal] or an empty array.
+func set_world(ray: Callable, ground: Callable, surface: Callable) -> void:
+	_surface = surface
 	_ray = ray
 	hands = DfHandGrip.new(ray)
 	plant = DfHandPlant.new(ray)
@@ -436,6 +443,43 @@ func _prop_hands(forward: Vector3) -> void:
 		var splay := tan(deg_to_rad(H.PROP_SPLAY))
 		_flatten_palm(side, (forward + out * splay).normalized(), w)
 
+func reset_wall_touch() -> void:
+	for hand in _touch:
+		hand.reset()
+
+func _touch_wall(forward: Vector3) -> void:
+	var left := pose.world_position(arm_rig.legs[0].thigh)
+	var right := pose.world_position(arm_rig.legs[1].thigh)
+	var center := (left + right) * 0.5
+	var across := forward.cross(Vector3.UP)
+	for side in 2:
+		var arm := arm_rig.legs[side]
+		var out := across * (-1.0 if side == 0 else 1.0)
+		var touch := _touch[side]
+		touch.update(_surface, left if side == 0 else right, center, forward, out, arm_rig.length(side), figure.velocity, figure.seconds)
+		var w := touch.weight
+		if w <= 0.0:
+			continue
+		var wrist := pose.world_position(arm.foot)
+		arm_rig.ways[side] = Vector3.DOWN + out * 0.45
+		arm_rig.reach(side, wrist.lerp(touch.wrist, w), forward, true)
+		var up := Vector3.UP + out * 0.15 + forward * 0.32
+		var fingers := (up - touch.normal * up.dot(touch.normal)).normalized()
+		_flatten_palm(side, fingers, w, -touch.normal)
+		# Spread in the plane of the wall, mirrored about the torso.
+		var axis := touch.normal * (1.0 if side == 1 else -1.0)
+		var spread := 6.0
+		for chain: PackedInt32Array in _fingers[side]:
+			_open_finger(chain, axis, spread, w)
+			spread -= 5.0
+		if not _thumbs[side].has(-1):
+			_open_finger(_thumbs[side], axis, 12.0, w)
+
+func _open_finger(chain: PackedInt32Array, axis: Vector3, spread: float, weight: float) -> void:
+	for bone in chain:
+		pose.set_rotation(bone, pose.rotation[bone].slerp(pose.rest_rotation[bone], weight))
+	pose.turn_in_world(chain[0], Quaternion(axis, deg_to_rad(spread) * weight))
+
 ## The hands brought onto the ledge the body hangs from, after every other turn
 ## of the bones: the chest turned to the view still leaves them where they hold.
 ## Or the propped palms, or the planted hand.
@@ -453,9 +497,14 @@ func _bend_arms(line_owns_arms: bool) -> void:
 		hands.update_corner(_corner.ledge, _corner.next, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress, reach)
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
+	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
+	if hand_grip and f.on_foot and f.character.moves.current_name == &"Walking" and not line_owns_arms \
+			and hands.weight < 1e-3 and _prop < 1e-3 and plant.weights[0] < 1e-3 and plant.weights[1] < 1e-3:
+		_touch_wall(forward)
+		return
+	reset_wall_touch()
 	if line_owns_arms:
 		return
-	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
 	if _prop > 1e-3:
 		_prop_hands(forward)
 		return

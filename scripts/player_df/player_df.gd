@@ -670,7 +670,7 @@ func _mount_figure() -> void:
 	if figure != null:
 		# The feet stand on what is drawn and the hands grip it (DfFigureGround).
 		_figure_ground = DfFigureGround.new(get_world_3d(), get_tree(), collision_mask, [get_rid()])
-		figure.ik.set_world(_figure_ground.ray, _figure_ground.ground)
+		figure.ik.set_world(_figure_ground.ray, _figure_ground.ground, _figure_ground.surface)
 
 func begin_direct_body_animation() -> AnimationPlayer:
 	return null

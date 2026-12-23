@@ -1,0 +1,75 @@
+class_name DfWallTouch
+extends RefCounted
+
+# One shoulder's outward fan. All directions are in the mounted body's
+# world frame, independent of the camera and the model's import rotation.
+const FAN := [0.0, 12.0, 22.5, 36.0, 48.0, 60.0, 75.0, 90.0]
+const FRONT := 27.0 * PI / 180.0
+const RAISE := 0.17
+const RELEASE := 0.20
+
+var weight := 0.0
+var wrist := Vector3.ZERO
+var normal := Vector3.ZERO
+var _progress := 0.0
+var _offset := Vector3.ZERO
+var _facing := Vector3.ZERO
+
+func reset() -> void:
+	_progress = 0.0
+	weight = 0.0
+
+func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector3, out: Vector3,
+		length: float, velocity: Vector3, seconds: float) -> void:
+	var origin := shoulder + Vector3.UP * (length * 0.04)
+	var reach := length * (1.04 if weight > 0.0 else 0.98)
+	# A passing post can be in reach for less than the lift time. Begin
+	# lifting only if this shoulder will actually pass within arm's reach.
+	var lead := (velocity * 0.10).limit_length(length * 0.8)
+	var best := INF
+	var point := Vector3.ZERO
+	var face := Vector3.ZERO
+	for degrees: float in FAN:
+		var angle := deg_to_rad(degrees)
+		var direction := forward * cos(angle) + out * sin(angle)
+		var hit: Array = probe.call(origin, origin + direction * (reach + maxf(0.0, direction.dot(lead))))
+		if hit.is_empty():
+			continue
+		var n: Vector3 = hit[1]
+		var at: Vector3 = hit[0]
+		if absf(n.y) > 0.35 or n.dot(direction) > -0.25:
+			continue
+		# Only a nearly head-on surface can take the far hand.
+		var frontal := n.dot(-forward) >= cos(FRONT)
+		if not frontal and n.dot(out) > -0.25:
+			continue
+		var target := at + n * (length * 0.05)
+		if (target - center).dot(out) < length * 0.15:
+			continue
+		var distance := target.distance_to(shoulder)
+		if distance > length * 0.98 and target.distance_to(shoulder + lead) > length * 0.94:
+			continue
+		# Slightly wide in front, slightly ahead when walking alongside.
+		var score := distance + length * absf(degrees - (22.5 if frontal else 60.0)) / 105.0
+		if score < best:
+			best = score
+			point = target
+			face = n
+	# Follow the plane without chasing every ray change along it. As
+	# contact fades, carry the hand with its own shoulder through turns.
+	var frame := Basis(out, Vector3.UP, forward)
+	if best < INF:
+		var t := 1.0 if weight == 0.0 else 1.0 - exp(-seconds / 0.055)
+		wrist = point + (wrist - point).slide(face) * (1.0 - t)
+		normal = normal.lerp(face, t).normalized()
+		_progress = minf(1.0, _progress + seconds / RAISE)
+		_offset = frame.transposed() * (wrist - shoulder)
+		_facing = frame.transposed() * normal
+	else:
+		_progress = maxf(0.0, _progress - seconds / RELEASE)
+		wrist = shoulder + frame * _offset
+		normal = frame * _facing
+	weight = smoothstep(0.0, 1.0, _progress)
+	if weight > 0.0:
+		wrist = shoulder + (wrist - shoulder).limit_length(length * 0.98)
+		wrist += out * maxf(0.0, length * 0.15 - (wrist - center).dot(out))

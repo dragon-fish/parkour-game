@@ -1,0 +1,59 @@
+extends ParkourTest
+
+# Synthetic vertical surfaces in world space. The camera never enters the query.
+const CENTER := Vector3(0, 1.4, 0)
+const ARM := 0.6
+
+func _wall(normal: Vector3, distance: float) -> Callable:
+	return func(from: Vector3, to: Vector3) -> Array:
+		var hit: Variant = Plane(normal, CENTER - normal * distance).intersects_segment(from, to)
+		return [] if hit == null else [hit, normal]
+
+func _step(hand: DfWallTouch, probe: Callable, forward: Vector3, side: float) -> void:
+	var out := forward.cross(Vector3.UP) * side
+	hand.update(probe, CENTER + out * 0.11, CENTER, forward, out, ARM, Vector3.ZERO, 1.0 / 60.0)
+
+func test_facing_a_wall_uses_both_palms_on_their_own_sides_at_any_yaw() -> void:
+	for forward: Vector3 in [Vector3.FORWARD, Vector3.LEFT, Vector3.BACK, Vector3.RIGHT]:
+		for side: float in [-1.0, 1.0]:
+			var hand := DfWallTouch.new()
+			_step(hand, _wall(-forward, 0.45), forward, side)
+			assert_gt(hand.weight, 0.0)
+			assert_gt((hand.wrist - CENTER).dot(forward.cross(Vector3.UP)) * side, 0.0)
+
+func test_passing_a_post_reaches_with_only_the_near_arm_and_releases() -> void:
+	for side: float in [-1.0, 1.0]:
+		var at := Transform3D(Basis.IDENTITY, CENTER + Vector3.RIGHT * side * 0.58)
+		var box := [at, at.affine_inverse(), Vector3(0.1, 1, 0.1)]
+		var probe := func(a: Vector3, b: Vector3) -> Array: return DfFigureGround._ray_box(a, b, box)
+		var near := DfWallTouch.new()
+		var far := DfWallTouch.new()
+		var touched := false
+		for i in 90:
+			var center := CENTER + Vector3.FORWARD * (i / 30.0 - 1.0)
+			var out := Vector3.RIGHT * side
+			for hand in [near, far]:
+				var way := out if hand == near else -out
+				hand.update(probe, center + way * 0.11, center, Vector3.FORWARD, way, ARM, Vector3.FORWARD * 2.0, 1.0 / 60.0)
+			if far.weight > 0.0:
+				fail_test("The far hand crossed toward the post")
+				return
+			touched = touched or near.weight > 0.0
+		assert_true(touched)
+		assert_eq(near.weight, 0.0)
+
+func test_contact_fades_on_its_own_side_through_a_turn() -> void:
+	var hand := DfWallTouch.new()
+	var front := _wall(Vector3.BACK, 0.45)
+	for frame in 20:
+		_step(hand, front, Vector3.FORWARD, 1.0)
+	var previous := hand.weight
+	_step(hand, front, Vector3.BACK, 1.0)
+	assert_between(hand.weight, 0.001, previous - 0.001)
+	assert_lt(hand.wrist.x, CENTER.x)
+
+func test_rejects_distant_and_back_facing_surfaces() -> void:
+	var hand := DfWallTouch.new()
+	_step(hand, _wall(Vector3.BACK, 1.2), Vector3.FORWARD, 1.0)
+	_step(hand, _wall(Vector3.FORWARD, -0.35), Vector3.FORWARD, 1.0)
+	assert_eq(hand.weight, 0.0)
