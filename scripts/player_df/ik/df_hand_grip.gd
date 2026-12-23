@@ -38,15 +38,9 @@ var _steps: Array = [null, null]
 ## Each hand's wall, the face's normal toward the body: round a corner the two
 ## hold different ones.
 var _normals: Array[Vector3] = [Vector3(0, 0, 1), Vector3(0, 0, 1)]
-## A corner under way: {from, to, meet, leading, n0, n1}, or null.
+## Alternating grips on the old and new lips for this turn.
 var _corner: Variant = null
-## Both hands settle once round a corner: round an outside one they
-## come round beside each other, within STEP_AT of their grips and palm over
-## palm, and would hang that way.
 var _settling: Array[bool] = [false, false]
-## The hand to shuffle first, or -1 for either: the leading hand after a
-## corner, so the two do not cross.
-var _settle_first := -1
 ## The way the body is swung open: 1 to its left, -1 to its right, 0 neither.
 ## Kept while it swings back.
 var _turn_side := 0.0
@@ -75,37 +69,29 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 			_held = [null, null]
 			_steps = [null, null]
 			_settling.fill(false)
-			_settle_first = -1
 			_corner = null
 		if weight < 1e-3:
 			last_ledge = null
 		return
 	last_ledge = ledge
 	if _corner != null:
-		_settling[0] = true
-		_settling[1] = true
-		_settle_first = _corner.leading
+		# The lead has opened to shoulder width. The support follows last.
+		_settling[1 - int(_corner.leading)] = true
 		_corner = null
+		travel = 0.0
 	var lip: Vector3 = ledge.lip
 	var n := _flat(ledge.face_normal)
 	_normals[0] = n
 	_normals[1] = n
 	var along := Vector3.UP.cross(n)
 	var middle := (shoulders[0].dot(along) + shoulders[1].dot(along)) / 2.0
-	var span := absf((shoulders[0] - shoulders[1]).dot(along)) + (2.0 * H.WIDEN + H.SHIMMY_REACH) * size
 	for side in 2:
 		var s := (shoulders[side] - lip).dot(along)
 		var out := _side_of(shoulders[side].dot(along) - middle, side)
 		var base := lip + along * (s + out * H.WIDEN * size)
 		var reaching: Variant = null
 		if travel != 0.0 and out == travel:
-			# Limit the extra reach against the supporting hand before
-			# probing the lip, so the result is still a real grip.
-			var extra := H.SHIMMY_REACH * size
-			if _held[1 - side] != null:
-				var gap := (base - (_held[1 - side] as Vector3)).dot(along) * out
-				extra = clampf(span - gap, 0.0, extra)
-			reaching = _grip(base + along * (travel * extra), n, size)
+			reaching = _grip(base + along * (travel * H.SHIMMY_REACH * size), n, size)
 		var wanted: Vector3
 		if reaching != null:
 			wanted = reaching
@@ -146,13 +132,10 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 				_settling[side] = true
 			if _settling[side] and off < H.SHUFFLE_DONE * size:
 				_settling[side] = false
-				if _settle_first == side:
-					_settle_first = -1
-			if _settling[side] and _steps[1 - side] == null and (_settle_first == -1 or _settle_first == side):
+			if _settling[side] and _steps[1 - side] == null:
 				step = _settle(held, wanted, size)
 				_settling[side] = false
 				_steps[side] = step
-				_settle_first = -1
 		if step != null:
 			step.time = float(step.time) + seconds
 			_carry(side, step, minf(float(step.time) / float(step.duration), 1.0), n, size)
@@ -166,71 +149,90 @@ static func _settle(at: Vector3, grip: Vector3, size: float) -> Dictionary:
 	var duration := maxf(H.SHUFFLE_TIME, 1e-3) * sqrt(maxf(1.0, distance))
 	return {from = at, to = grip, time = 0.0, duration = duration, paced = false}
 
-## One frame round a corner, from `ledge` onto `next`, `progress` 0 to 1 of the
-## swing; `travel` as in update(). The grips on the new wall are where the
-## hands hold it once the body has come round square to it, a shoulder's width
-## either side of the point on its lip in front of the body. Each hand is held
-## where it is outside its own share of the swing.
-func update_corner(ledge: Dictionary, next: Dictionary, shoulders: Array[Vector3], size: float, seconds: float, travel: float, progress: float) -> void:
+## Plan once in wall space. A planted hand must not follow the moving
+## shoulders or the clip's changing yaw.
+func _plan_corner(ledge: Dictionary, next: Dictionary, size: float, travel: float, reach: float) -> Dictionary:
+	var n0 := _flat(ledge.face_normal)
+	var n1 := _flat(next.face_normal)
+	var along0 := Vector3.UP.cross(n0) * travel
+	var along1 := Vector3.UP.cross(n1) * travel
+	var lip0: Vector3 = ledge.lip
+	var lip1: Vector3 = next.lip
+	var leading := 1 if travel > 0.0 else 0
+	var trailing := 1 - leading
+	var corner := lip0 + along0 * ((lip1 - lip0).dot(n1) / along0.dot(n1))
+	var outside := along0.dot(n1) > 0.0
+	var unit := minf(size, reach / 0.56)
+	var near := (0.08 if outside else 0.16) * unit
+	var room := maxf(H.CORNER_REACH, 0.18) * unit
+	var old_lead := _corner_grip(corner - along0 * near, n0, size)
+	var old_trail := _corner_grip(corner - along0 * (near + 0.16 * unit), n0, size)
+	corner.y = lip1.y
+	var first := _corner_grip(corner + along1 * (near + 0.04 * unit), n1, size)
+	# Leave the support within reach even at the end of a deep inside turn.
+	var support := maxf(near, (lip1 - corner).dot(along1) - reach * 0.96)
+	var open := _corner_grip(corner + along1 * maxf(near + room, support + 0.18 * unit), n1, size)
+	var follow := _corner_grip(corner + along1 * support, n1, size)
+	var shoulder := _corner_grip(lip1 + along1 * minf(0.26 * size, 0.41 * reach), n1, size)
+	var start: Array[Vector3] = []
+	for side in 2:
+		start.append(targets[side] if _held[side] != null else _place(lip0, lip0.y, n0, size))
+	var tracks := [[], []]
+	# Finish an airborne trailing step first. Holding it in the air while
+	# the lead moves would leave neither palm supporting the body.
+	var gather := 0.34
+	var begin := 0.0
+	if _steps[trailing] != null:
+		var behind := (corner - start[leading]).dot(along0) + 0.16 * unit
+		var brace := _corner_grip(corner - along0 * maxf(behind, near + 0.16 * unit), n0, size)
+		var approach := start[trailing].distance_to(brace)
+		var remaining := start[leading].distance_to(old_lead) + brace.distance_to(old_trail)
+		begin = gather * clampf(approach / maxf(approach + remaining, 0.001), 0.12, 0.62)
+		tracks[trailing].append(_step(0.0, begin, start[trailing], brace, n0, n0, size))
+		start[trailing] = brace
+	var a := start[leading].distance_to(old_lead)
+	var b := start[trailing].distance_to(old_trail)
+	var split := lerpf(begin, gather, clampf(a / maxf(a + b, 0.001), 0.15, 0.8))
+	var arc := (n0 + n1).normalized() * (0.09 * unit if outside else 0.0)
+	tracks[leading] = [
+		_step(begin, split, start[leading], old_lead, n0, n0, size),
+		_step(0.35, 0.49, old_lead, first, n0, n1, size, arc),
+		_step(0.51, 0.63, first, open, n1, n1, size),
+		_step(0.80, 0.98, open, shoulder, n1, n1, size),
+	]
+	tracks[trailing].append(_step(split, gather, start[trailing], old_trail, n0, n0, size))
+	tracks[trailing].append(_step(0.64, 0.79, old_trail, follow, n0, n1, size, arc))
+	return {leading = leading, tracks = tracks}
+
+func _corner_grip(at: Vector3, normal: Vector3, size: float) -> Vector3:
+	var grip: Variant = _grip(at, normal, size)
+	return grip if grip != null else _place(at, at.y, normal, size)
+
+static func _step(begin: float, end: float, a: Vector3, b: Vector3, n0: Vector3, n1: Vector3, size: float, arc := Vector3.ZERO) -> Dictionary:
+	var lift := minf(H.CORNER_LIFT * size, a.distance_to(b) * (0.09 if n0 == n1 else 0.18))
+	return {begin = begin, end = end, a = a, b = b, n0 = n0, n1 = n1, offset = arc + Vector3.UP * lift}
+
+func update_corner(ledge: Dictionary, next: Dictionary, size: float, seconds: float, travel: float, progress: float, reach: float) -> void:
 	weight += ((1.0 if enabled else 0.0) - weight) * (1.0 - exp(-seconds / maxf(H.EASE_TIME, 1e-3)))
 	if not enabled:
 		return
-	var n0 := _flat(ledge.face_normal)
-	var n1 := _flat(next.face_normal)
-	var lip0: Vector3 = ledge.lip
-	var lip1: Vector3 = next.lip
 	if _corner == null:
-		var along0 := Vector3.UP.cross(n0)
-		var along1 := Vector3.UP.cross(n1)
-		var middle := (shoulders[0].dot(along0) + shoulders[1].dot(along0)) / 2.0
-		var half := absf((shoulders[0] - shoulders[1]).dot(along0)) / 2.0
-		var from: Array[Vector3] = []
-		var to: Array[Vector3] = []
-		var leading := 0 if travel < 0.0 else 1
-		for side in 2:
-			# The side a hand is on, read off the old wall; the body keeps its
-			# hands' sides round the corner.
-			var out := _side_of(shoulders[side].dot(along0) - middle, side)
-			if out == travel:
-				leading = side
-			from.append(_held[side] if _held[side] != null else _place(lip0 + along0 * (out * half), lip0.y, n0, size))
-			var base := lip1 + along1 * (out * (half + H.WIDEN * size))
-			var gripped: Variant = _grip(base, n1, size)
-			to.append(gripped if gripped != null else _place(base, lip1.y, n1, size))
-		# Each hand's corner: where its grip line along the old wall meets its
-		# line along the new one.
-		var det := along1.x * along0.z - along0.x * along1.z
-		var meet: Array[Vector3] = []
-		for side in 2:
-			var a := from[side]
-			var b := to[side]
-			var at := a.lerp(b, 0.5) if absf(det) < 1e-4 else a + along0 * ((along1.x * (b.z - a.z) - (b.x - a.x) * along1.z) / det)
-			at.y = (a.y + b.y) / 2.0
-			meet.append(at)
-		# Outside, the new wall faces the way the body travels: from the trailing
-		# hand to the leading one.
-		if n1.dot(from[leading] - from[1 - leading]) > 0.0:
-			for side in 2:
-				var m := meet[side]
-				var past := to[side] - m
-				past.y = 0.0
-				var reach := H.CORNER_REACH * size * (1.0 if side == leading else 0.5)
-				if past.length() > reach:
-					to[side] = Vector3(m.x, to[side].y, m.z) + past.normalized() * reach
+		_corner = _plan_corner(ledge, next, size, travel, reach)
 		_steps = [null, null]
-		_corner = {from = from, to = to, meet = meet, leading = leading, n0 = n0, n1 = n1}
-	var k: Dictionary = _corner
+		_settling.fill(false)
 	last_ledge = next
 	for side in 2:
-		var span: Vector2 = H.CORNER_LEAD if side == int(k.leading) else H.CORNER_TRAIL
-		var u := clampf((progress - span.x) / maxf(span.y - span.x, 1e-3), 0.0, 1.0)
-		var e := u * u * (3.0 - 2.0 * u)
-		# A quadratic through the corner point: out round an outside corner, into
-		# an inside one; lifted in the middle.
-		var at: Vector3 = (k.from[side] as Vector3) * ((1.0 - e) * (1.0 - e)) + (k.meet[side] as Vector3) * (2.0 * e * (1.0 - e)) + (k.to[side] as Vector3) * (e * e)
+		var track: Array = _corner.tracks[side]
+		var step: Dictionary = track[0]
+		for stop: Dictionary in track:
+			if progress < stop.begin:
+				break
+			step = stop
+		var u := smoothstep(step.begin, step.end, progress)
+		var at := (step.a as Vector3).lerp(step.b, u) + (step.offset as Vector3) * (4.0 * u * (1.0 - u))
 		_held[side] = at
-		targets[side] = at + Vector3(0.0, sin(PI * u) * H.CORNER_LIFT * size, 0.0)
-		_normals[side] = (k.n0 as Vector3).lerp(k.n1, e).normalized()
+		targets[side] = at
+		_normals[side] = (step.n0 as Vector3).lerp(step.n1, u).normalized()
 
 ## A hand `u` of the way through its step, lifted clear of the lip in the
 ## middle; the step ended at 1.

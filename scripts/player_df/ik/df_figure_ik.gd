@@ -79,7 +79,6 @@ var _fingers: Array = [[], []]
 var _curl := 0.0
 ## Where the ankle rests over the floor, at the body's size.
 var _ankle_rest := 0.0
-var _shoulder_width := 0.0
 ## The hips sunk so a leg reaches its target, eased.
 var _sink := 0.0
 ## Lying on the back: how far the palms are propped on the floor, 0 to 1, and
@@ -98,7 +97,6 @@ var _ledge: Variant = null
 var _shimmy_travel := 0.0
 ## A ledge corner being rounded: {ledge, next, progress}, or null.
 var _corner: Variant = null
-var _corner_time := 0.0
 ## The shoulders as the clip has them this frame, before the chest's turn.
 var _shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
@@ -119,9 +117,6 @@ func _init(p_figure: DfFigure) -> void:
 		if index >= 0:
 			_spine.append(index)
 	var body := figure.worn
-	var left := body.skeleton.get_bone_global_rest(arm_rig.legs[0].thigh).origin
-	var right := body.skeleton.get_bone_global_rest(arm_rig.legs[1].thigh).origin
-	_shoulder_width = left.distance_to(right) * body.mount_scale
 	_ankle_rest = (body._skeleton_in_root * body.skeleton.get_bone_global_rest(rig.legs[0].foot).origin).y * body.mount_scale
 
 ## Measures the clips' authored ground speeds (DfStrideWarp.measure), before any
@@ -164,9 +159,8 @@ func read_move(move: StringName, move_pose: DfMovePose, grounded: bool, seconds:
 	_ledge = move_pose.ledge if (move == &"Grab" and move_pose.variant == "hang") or move == &"GrabTransfer" else null
 	hanging = (move == &"Swing" or move == &"Zipline") and move_pose.anchor != null
 	var cornering := move == &"Grab" and move_pose.variant == "corner" and move_pose.ledge != null and move_pose.turn_ledge != null
-	_corner_time = _corner_time + seconds if cornering else 0.0
 	_corner = {ledge = move_pose.ledge, next = move_pose.turn_ledge,
-		progress = minf(_corner_time / maxf(move_pose.duration, 1e-3), 1.0)} if cornering else null
+		progress = move_pose.corner_progress} if cornering else null
 	_shimmy_travel = float(move_pose.side) if _ledge != null or _corner != null else 0.0
 	var planting := (move == &"Grab" and move_pose.variant == "mantle") \
 		or (move == &"Ladder" and move_pose.variant == "exit") \
@@ -203,14 +197,12 @@ func swing_root(at: Vector3, swing: float) -> Vector3:
 func begin_pose() -> void:
 	rig.restore()
 	arm_rig.restore()
-	# Sample the unturned shoulder axis, then use the model's own span.
-	if _ledge != null or _corner != null or (hands != null and hands.weight > 1e-3):
-		var left := figure._sampled.world_position(figure.worn._source[arm_rig.legs[0].thigh])
-		var right := figure._sampled.world_position(figure.worn._source[arm_rig.legs[1].thigh])
-		var center := (left + right) * 0.5
-		var half := (right - left).normalized() * (_shoulder_width * figure.worn.view_scale * 0.5)
-		_shoulders[0] = center - half
-		_shoulders[1] = center + half
+	# The clip sets the grip spacing. Narrowing it to the model's shoulder
+	# width lets the trailing hand catch up to the planted one.
+	if _ledge != null or (hands != null and hands.weight > 1e-3):
+		for side in 2:
+			var source := figure.worn._source[arm_rig.legs[side].thigh]
+			_shoulders[side] = figure._sampled.world_position(source)
 
 ## After the head's turn, the corrections and the lift cancel: every bend.
 func bend(move: StringName, move_pose: DfMovePose) -> void:
@@ -457,7 +449,8 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	if on_screen != null and on_screen.name in SHIMMY_CLIPS and on_screen.seconds > 0.0:
 		cycle = fposmod((on_screen.time - on_screen.from) / on_screen.seconds, 1.0)
 	if _corner != null:
-		hands.update_corner(_corner.ledge, _corner.next, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress)
+		var reach := minf(arm_rig.length(0), arm_rig.length(1))
+		hands.update_corner(_corner.ledge, _corner.next, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress, reach)
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
 	if line_owns_arms:

@@ -38,19 +38,9 @@ static var TRAIL_UNTIL := 0.54
 static var STEP_LIFT := 0.08
 ## Seconds the hands take to come onto the ledge and to leave it.
 static var EASE_TIME := 0.12
-## Round a corner, the shares of the swing over which the leading hand and then
-## the trailing one move onto the new wall, and metres a hand is lifted on the
-## way: over the top of an outside corner, which a hand carried straight across
-## goes through.
-const CORNER_LEAD := Vector2(0.0, 0.3)
-const CORNER_TRAIL := Vector2(0.3, 0.65)
+## Maximum lift in a corner and how far the leading hand opens
+## along the new lip to leave room for the trailing hand.
 static var CORNER_LIFT := 0.15
-## Round an outside corner the leading hand takes the new wall no further than
-## this past the corner, metres, and the trailing hand half as far, beside it:
-## their grips on the finished hang are out of reach while the body is still
-## coming round, and the trailing hand's would be past the leading one's. The
-## hang settles both once round, one hand at a time, as it does any grip its
-## shoulder has left behind.
 static var CORNER_REACH := 0.25
 ## Degrees the hand leans from straight up in toward the wall, its knuckles over the lip.
 static var FINGER_TIP := 10.0

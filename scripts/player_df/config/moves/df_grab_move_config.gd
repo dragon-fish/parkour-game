@@ -98,12 +98,10 @@ func body_lengths() -> PackedStringArray:
 ## while a strafe is held is not ported.
 @export var shimmy_assist_angle_deg := 90.0
 
-## PKG corner_duration: seconds to round a ninety-degree corner (measured in the
-## original, not a clip).
-@export var corner_duration := 1.0
-## PKG corner_lockout (DisableShimmyTime 0.6): seconds the shimmy is refused
-## after a corner.
-@export var corner_lockout := 0.6
+## The approach and final reach share the 1.6 s window with the pause
+## before the next shimmy. Keep enough pause for the last hand to settle.
+@export var corner_duration := 1.35
+@export var corner_lockout := 0.25
 ## PKG corner_probe_drop: how far below the lip the face and corner probes
 ## fire, metres.
 @export var corner_probe_drop := 0.3
