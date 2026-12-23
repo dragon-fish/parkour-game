@@ -359,7 +359,24 @@ func _runner_vision_target(placement: Dictionary, mesh: ArrayMesh, baked: bool) 
 	target.set("paint_in_material", baked)
 	if mesh.has_meta("loi_color"):
 		target.set("paint", mesh.get_meta("loi_color"))
+	target.set("surfaces", _painted_surfaces(placement, mesh))
 	return target
+
+
+## The surfaces whose material, the placement's own where it has one, takes the
+## paint: see RunnerVisionTarget.surfaces. Empty when all do, or none is known to.
+func _painted_surfaces(placement: Dictionary, mesh: ArrayMesh) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var drawn: Array = mesh.get_meta("surface_materials", [])
+	var slots: PackedInt32Array = mesh.get_meta("surface_slots", PackedInt32Array())
+	var overrides: Array = placement.get("materials", [])
+	for surface in drawn.size():
+		var entry: Dictionary = drawn[surface]
+		if surface < slots.size() and slots[surface] < overrides.size() and overrides[slots[surface]] is Dictionary:
+			entry = overrides[slots[surface]]
+		if library != null and library.takes_paint(str(entry.get("material", ""))):
+			out.append(surface)
+	return PackedInt32Array() if out.size() == drawn.size() else out
 
 
 ## One occluder of the level's large, still, solid surfaces and its BSP.

@@ -51,6 +51,11 @@ const GROUP := "runner_vision"
 ## The meshes to paint. Empty: every MeshInstance3D under the parent.
 @export var meshes: Array[NodePath] = []
 
+## Which surfaces of a painted mesh take the built-in paint, by index. Empty: all.
+## [ME:CONFIRMED 14] a material without LOI parameters cannot light up, and one
+## object mixes both: a helicopter's shell does, its glass, crew and rotors do not.
+@export var surfaces: PackedInt32Array = []
+
 ## What to paint WITH, when the object deserves better than a flat coat: any
 ## material, drawn over the surface exactly as the built-in one is. A material
 ## that declares `instance uniform float strength` fades with the rest; one
@@ -85,6 +90,8 @@ var _strength: float = 0.0
 var _near_for: float = 0.0
 var _lit_for: float = 0.0
 var _painted: Array[GeometryInstance3D] = []
+## Mesh -> {surface: [the override it had, the coated one it has]}, while lit.
+var _coats := {}
 
 
 func _ready() -> void:
@@ -153,17 +160,80 @@ func _apply(strength: float) -> void:
 		# Assigned once and shared: the overlay is one material for the whole
 		# level, and the strength rides on the instance.
 		if paint_in_material:
+			_uncoat(node)
 			if _is_built_in(node.material_overlay):
 				node.material_overlay = null
 		elif overlay_material != null:
 			if node.material_overlay != overlay_material:
 				node.material_overlay = overlay_material
+		elif _needs_coats(node):
+			if strength > 0.0:
+				_coat(node as MeshInstance3D)
+			else:
+				_uncoat(node)
 		elif not _is_built_in(node.material_overlay):
 			var material := ShaderMaterial.new()
 			material.shader = OVERLAY
 			node.material_overlay = material
 		node.set_instance_shader_parameter("strength", strength)
 		node.set_instance_shader_parameter("paint", Vector3(paint.r, paint.g, paint.b))
+
+
+## An overlay is drawn over every surface of a node and knows none of their
+## holes, so it does only for a mesh that is solid and painted all over.
+func _needs_coats(node: GeometryInstance3D) -> bool:
+	var instance := node as MeshInstance3D
+	if instance == null or instance.mesh == null:
+		return false
+	if not surfaces.is_empty() or _coats.has(node):
+		return true
+	for surface in instance.mesh.get_surface_count():
+		var material := instance.get_active_material(surface) as BaseMaterial3D
+		if material != null and material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			return true
+	return false
+
+
+## Paint as the next pass of each surface's own material, with that material's
+## holes in it. Only while lit, so nothing is drawn twice for a target far off.
+func _coat(instance: MeshInstance3D) -> void:
+	if _coats.has(instance):
+		return
+	var coats := {}
+	for surface in instance.mesh.get_surface_count():
+		if not surfaces.is_empty() and not surfaces.has(surface):
+			continue
+		var base := instance.get_active_material(surface)
+		var coat := ShaderMaterial.new()
+		coat.shader = OVERLAY
+		var plain := base as BaseMaterial3D
+		if plain != null and plain.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+			coat.set_shader_parameter("cutout", plain.albedo_texture)
+			coat.set_shader_parameter("cutout_scale", Vector2(plain.uv1_scale.x, plain.uv1_scale.y))
+			coat.set_shader_parameter("cutout_offset", Vector2(plain.uv1_offset.x, plain.uv1_offset.y))
+			if plain.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA:
+				coat.set_shader_parameter("see_through", true)
+			else:
+				coat.set_shader_parameter("cutout_below", plain.alpha_scissor_threshold)
+		var coated: Material = base.duplicate() if base != null else StandardMaterial3D.new()
+		coated.next_pass = coat
+		coats[surface] = [instance.get_surface_override_material(surface), coated]
+		instance.set_surface_override_material(surface, coated)
+	_coats[instance] = coats
+
+
+## DO NOT put back an override somebody else has replaced since: a lighting mode
+## switched while lit writes its own.
+func _uncoat(node: GeometryInstance3D) -> void:
+	if not _coats.has(node):
+		return
+	var instance := node as MeshInstance3D
+	var coats: Dictionary = _coats[node]
+	for surface: int in coats:
+		if surface < instance.get_surface_override_material_count() \
+				and instance.get_surface_override_material(surface) == coats[surface][1]:
+			instance.set_surface_override_material(surface, coats[surface][0])
+	_coats.erase(node)
 
 
 static func _is_built_in(material: Material) -> bool:

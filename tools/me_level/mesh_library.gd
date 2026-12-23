@@ -321,6 +321,11 @@ func _material(family: String, blend: String, unlit: bool) -> StandardMaterial3D
 	return material
 
 
+## Whether Runner Vision can light this material: see RunnerVisionTarget.surfaces.
+func takes_paint(material_name: String) -> bool:
+	return (_bakes.get(material_name, {}) as Dictionary).has("loi_color")
+
+
 ## The material a placement's override names, or null when it cannot be
 ## drawn textured (no bake, or additive): the mesh's own material stays.
 func override_material(entry: Dictionary) -> Material:

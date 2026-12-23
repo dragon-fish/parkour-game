@@ -102,3 +102,30 @@ func test_a_material_that_takes_the_paint_gets_no_overlay() -> void:
 	assert_null(mesh.material_overlay, "an overlay drawn over a material that paints itself")
 	assert_gt(float(mesh.get_instance_shader_parameter(&"strength")), 0.0,
 		"the material was not handed the strength")
+
+
+## A chain-link fence is a flat quad: painted over its holes it is a red board.
+func test_a_surface_with_holes_keeps_them_and_one_that_takes_no_paint_is_left_alone() -> void:
+	var built := ArrayMesh.new()
+	for i in 2:
+		built.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, BoxMesh.new().get_mesh_arrays())
+	var wire := StandardMaterial3D.new()
+	wire.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	wire.alpha_scissor_threshold = 0.4
+	built.surface_set_material(0, wire)
+	built.surface_set_material(1, StandardMaterial3D.new())
+	var mesh := MeshInstance3D.new()
+	mesh.mesh = built
+	_root.add_child(mesh)
+	var target := RunnerVisionTarget.new()
+	target.surfaces = [0]
+	mesh.add_child(target)
+	target.advance(1.0, Vector3.ZERO)
+	assert_null(mesh.material_overlay, "a coat over the whole object, holes and all")
+	var coat := mesh.get_active_material(0).next_pass as ShaderMaterial
+	assert_not_null(coat, "not painted")
+	assert_almost_eq(float(coat.get_shader_parameter("cutout_below")), 0.4, 0.001, "painted without its holes")
+	assert_null(mesh.get_active_material(1).next_pass, "painted what takes no paint")
+	for i in 10:
+		target.advance(1.0, Vector3(500.0, 0.0, 0.0))
+	assert_eq(mesh.get_active_material(0), wire, "the paint was never taken off")

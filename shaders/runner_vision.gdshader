@@ -27,11 +27,24 @@ instance uniform vec3 paint : source_color = vec3(1.5, 0.0, 0.0);
 // How much of the paint also glows. The original's runner-vision materials add
 // emissive at a tenth of the colour; this is that tenth, as a dial.
 uniform float glow : hint_range(0.0, 1.0) = 0.1;
+// The surface's own holes, for a coat put on one surface: a chain-link fence is
+// a flat quad, and painted without them it is a red board. Defaults: no holes.
+uniform sampler2D cutout : source_color, hint_default_white, repeat_enable;
+uniform vec2 cutout_scale = vec2(1.0);
+uniform vec2 cutout_offset = vec2(0.0);
+// Alpha below this is a hole.
+uniform float cutout_below = 0.0;
+// Whether the surface is glass rather than wire: the paint is as thin as it is.
+uniform bool see_through = false;
 
 void fragment() {
+	float there = texture(cutout, UV * cutout_scale + cutout_offset).a;
+	if (there < cutout_below) {
+		discard;
+	}
 	ALBEDO = paint;
 	// A little glow so the paint still reads in an unlit corner, well under
 	// what would flatten it again.
 	EMISSION = paint * glow * strength;
-	ALPHA = clamp(strength, 0.0, 1.0);
+	ALPHA = clamp(strength, 0.0, 1.0) * (see_through ? there : 1.0);
 }
