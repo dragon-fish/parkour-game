@@ -247,3 +247,13 @@ func test_a_step_is_climbed_slowly_without_being_slid_off() -> void:
 	w.input.set_move(0, 0.25)
 	w.step(240)
 	assert_almost_eq(w.character.footing.y, 0.38, 0.01)
+
+## The top of an air wall that may be stood on and nothing else is still a floor.
+func test_the_top_of_a_no_interaction_wall_is_stood_on_not_slid_off() -> void:
+	_crouch_world()
+	w.config.body.slide_off_ledges = true
+	w.box(Vector3(0, 2.0, -20), Vector3(4, 4, 4)).add_to_group(DfSurfaces.NO_INTERACTION)
+	w.place(Vector3(0, 4.02, -20))
+	w.step(60)
+	assert_almost_eq(w.character.footing.y, 4.0, 0.03)
+	assert_lt(Vector2(w.character.footing.x, w.character.footing.z + 20.0).length(), 0.01)

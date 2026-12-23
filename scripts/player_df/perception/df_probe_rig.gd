@@ -151,11 +151,12 @@ func overhead(at_feet: Vector3, reach: float) -> float:
 	var hit := ray(at_feet + Vector3.UP * middle, at_feet + Vector3.UP * reach)
 	return hit.point.y - at_feet.y if hit != null else INF
 
-## The first surface between `from` and `to`, or null.
-func ray(from: Vector3, to: Vector3) -> ProbeHit:
+## The first surface between `from` and `to`, or null. One that may only be stood
+## on (no_interaction) is null too, unless `footing` asks what holds the body up.
+func ray(from: Vector3, to: Vector3, footing := false) -> ProbeHit:
 	var hit: DfShapeSweeper.Hit = _character.body.sweeper.raycast(from, to)
 	_record(from, to, hit.point if hit.hit else null, 0.0)
-	if not hit.hit or DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION):
+	if not hit.hit or (not footing and DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION)):
 		return null
 	var out := ProbeHit.new()
 	out.point = hit.point
@@ -177,13 +178,13 @@ func ray_down(from: Vector3, depth: float) -> ProbeHit:
 	return ray(from, Vector3(from.x, from.y - depth, from.z))
 
 ## A sphere of `radius` swept from `from` to `to`: the first surface it
-## touches, or null.
-func sphere_cast(radius_value: float, from: Vector3, to: Vector3) -> ProbeHit:
+## touches, or null. `footing` as in ray().
+func sphere_cast(radius_value: float, from: Vector3, to: Vector3, footing := false) -> ProbeHit:
 	var delta := to - from
 	var hit: DfShapeSweeper.Hit = _character.body.sweeper.sweep(_sphere(radius_value), from, delta)
 	var centre := from + delta * hit.time
 	_record(from, to, centre if hit.hit else null, radius_value)
-	if not hit.hit or DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION):
+	if not hit.hit or (not footing and DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION)):
 		return null
 	var out := ProbeHit.new()
 	out.point = hit.point

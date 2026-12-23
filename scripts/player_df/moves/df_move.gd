@@ -311,12 +311,12 @@ func _footing_way(i: float) -> Vector3:
 ## deep as a step: a body on its way up one has its centre behind the edge.
 func _footing_at(offset: Vector3) -> bool:
 	var at: Vector3 = character.footing + offset
-	return character.probes.ray(at + Vector3.UP * 0.05, at + Vector3.DOWN * _footing_depth()) != null
+	return character.probes.ray(at + Vector3.UP * 0.05, at + Vector3.DOWN * _footing_depth(), true) != null
 
 ## Where something is within `radius` of the middle of the base, or null.
 func _footing_under(radius: float) -> Variant:
 	var at: Vector3 = character.footing
-	var hit = character.probes.sphere_cast(radius, at + Vector3.UP * (radius + 0.05), at + Vector3.DOWN * (_footing_depth() - radius))
+	var hit = character.probes.sphere_cast(radius, at + Vector3.UP * (radius + 0.05), at + Vector3.DOWN * (_footing_depth() - radius), true)
 	return hit.point if hit != null else null
 
 func _footing_depth() -> float:
