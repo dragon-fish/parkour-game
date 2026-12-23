@@ -85,3 +85,52 @@ func test_a_respawn_out_of_a_fall_leaves_no_blur_on_the_picture() -> void:
 	await step(5)
 	assert_ne(p.current_move_name(), MoveNames.FALL_UNCONTROLLED)
 	assert_eq(p.screen_effects.blur, 0.0)
+
+## A pane across the player's way, `ahead` metres off, and the glass that owns it.
+func _pane(ahead: float) -> BreakableGlass:
+	var p := _player()
+	var pane := AnimatableBody3D.new()
+	pane.name = "Pane"
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.6, 2.0, 0.02)
+	collision.shape = shape
+	pane.add_child(collision)
+	arena.add_child(pane)
+	pane.global_transform = Transform3D(p.global_basis, p.global_position - p.global_basis.z * ahead)
+	var glass := BreakableGlass.new()
+	glass.name = "Glass"
+	glass.pane = NodePath("../Pane")
+	arena.add_child(glass)
+	return glass
+
+func test_a_kick_breaks_the_glass_in_front_and_only_within_reach() -> void:
+	await step(30)
+	var glass := _pane(2.5)
+	await step(2)
+	_player().kick()
+	await step(40)
+	assert_false(glass.is_broken(), "it broke from across the room")
+	var pane: Node3D = arena.get_node("Pane")
+	pane.global_position = _player().global_position - _player().global_basis.z * 0.7
+	await step(2)
+	assert_false(glass.is_broken(), "it broke with nobody kicking")
+	_player().kick()
+	await step(3)
+	assert_true(glass.is_broken(), "the kick went through it")
+
+func test_a_button_is_pressed_facing_it_and_not_with_the_back_to_it() -> void:
+	await step(30)
+	var p := _player()
+	var zone := UseZone.new()
+	zone.interact_type = UseZone.InteractType.BUTTON
+	arena.add_child(zone)
+	var pressed: Array = []
+	zone.used.connect(func() -> void: pressed.append(true))
+	# The zone's +X points out of the button, toward whoever presses it.
+	zone.global_basis = Basis(p.global_basis.z, Vector3.UP, p.global_basis.z.cross(Vector3.UP))
+	assert_true(p.use_trigger(zone), "the press was refused")
+	assert_eq(pressed.size(), 1)
+	zone.global_basis = Basis(-p.global_basis.z, Vector3.UP, (-p.global_basis.z).cross(Vector3.UP))
+	assert_false(p.use_trigger(zone), "it was pressed by a back turned to it")
+	assert_eq(pressed.size(), 1)

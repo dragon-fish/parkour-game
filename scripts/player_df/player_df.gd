@@ -695,6 +695,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			and (event as InputEventKey).physical_keycode == KEY_T:
 		toggle_noclip()
 		return
+	if _presses(event, "melee") and not is_input_locked():
+		kick()
 	# A death locks the input, and the view is still the player's to change.
 	if _presses(event, "toggle_view") and (rules.dead or not is_input_locked()):
 		_view.toggle_chase()
@@ -706,6 +708,45 @@ func _unhandled_input(event: InputEvent) -> void:
 			and not (debug_tools != null and debug_tools.panel.open) \
 			and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+## How long a kick waits for something to come within reach, so it can be asked
+## for on the run-up. The original's shoulder looks the same half second ahead.
+const KICK_WAIT_S := 0.5
+## From the body's centre, as the original's standing kick (BargeMinTraceDistance).
+const KICK_REACH_M := 0.9
+var _kick_left := 0.0
+
+## Breaks what a barge breaks (BargeMove.hit_object) once it is within reach.
+## It has no move or animation of its own: the body runs on as it was.
+func kick() -> void:
+	_kick_left = KICK_WAIT_S
+
+func _try_kick(delta: float) -> void:
+	if _kick_left <= 0.0:
+		return
+	_kick_left -= delta
+	var ahead := -global_basis.z
+	# What the body covers this tick is added, or a sprint meets the pane first.
+	var reach := KICK_REACH_M + maxf(velocity.dot(ahead), 0.0) * delta
+	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + ahead * reach)
+	ray.exclude = [get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	if hit.is_empty() or not BargeMove.is_interactable(hit.collider):
+		return
+	_kick_left = 0.0
+	BargeMove.hit_object(self, hit.collider, hit.position, hit.normal)
+
+## A button's UseZone asks for the press. Refused in the air and when turned
+## away from it, as in the original; taken, it is pressed at once, there being
+## no press animation to wait for.
+func use_trigger(zone: UseZone) -> bool:
+	if not grounded or rules.dead or is_input_locked():
+		return false
+	var off := rad_to_deg((-global_basis.z).angle_to(-zone.global_basis.x))
+	if off > zone.angle_limit * 0.5:
+		return false
+	zone.used.emit()
+	return true
 
 ## A fresh press of one of `action`'s bindings; a mouse button or the wheel only
 ## while the mouse is captured. A held modifier does not matter: walk is held on
@@ -739,6 +780,7 @@ func _physics_process(delta: float) -> void:
 			character.tick_passive(delta)
 		death_time += delta
 	else:
+		_try_kick(delta)
 		character.tick(delta)
 		rules.tick(delta)
 		begin_death()

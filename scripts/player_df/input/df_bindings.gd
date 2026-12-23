@@ -66,11 +66,12 @@ static func parkour_actions() -> Array:
 		{id = "turn", drives = DfMovementChannels.TURN, label = "转身", description = "快速转身 180 度。", defaults = [key("KeyQ")]},
 	]
 
-## What is bound on top of the parkour body's: the view switch, read by PlayerDf
-## as a press, and the chase view's framing (DfChaseFraming). They drive no
+## What is bound on top of the parkour body's: the attack and the view switch,
+## read by PlayerDf as presses, and the chase view's framing (DfChaseFraming). They drive no
 ## movement channel.
 static func sandbox_actions() -> Array:
 	return [
+		{id = "melee", label = "攻击", description = "踢开面前的玻璃。", defaults = [mouse(0)]},
 		{id = "toggle_view", label = "切换视角", description = "在第一人称与第三人称之间切换。", defaults = [key("KeyV")]},
 		{id = "zoom_in", label = "镜头拉近", description = "第三人称下拉近镜头。", defaults = [wheel("up")]},
 		{id = "zoom_out", label = "镜头拉远", description = "第三人称下拉远镜头。", defaults = [wheel("down")]},
