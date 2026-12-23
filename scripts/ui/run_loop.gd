@@ -22,6 +22,12 @@ const HALF_FOV_TAN := 0.52
 const GROUND_SPACING := 4.0
 const GROUND_SPEED := 6.0
 
+## Her reflection, as the menu's floor shows it: turned over about her feet, and gone
+## by REFLECTION_LENGTH of her height.
+const REFLECTION_ALPHA := 0.28
+const REFLECTION_LENGTH := 0.8
+const REFLECTION_STRIPS := 12
+
 var _sheet: Texture2D
 var _ground: ShaderMaterial
 var _figure: Control
@@ -91,4 +97,21 @@ func _draw_figure() -> void:
 	var at := Vector2(frame % COLUMNS, frame / COLUMNS) * cell
 	var shown := cell * (size.y * HEIGHT / cell.y)
 	var corner := Vector2((size.x - shown.x) * 0.5, size.y * FEET - shown.y)
+	_draw_reflection(Rect2(corner, shown), Rect2(at, cell))
 	_figure.draw_texture_rect_region(_sheet, Rect2(corner, shown), Rect2(at, cell))
+
+
+## In strips, for a fade that is not a straight line.
+func _draw_reflection(shown: Rect2, cell: Rect2) -> void:
+	var sheet := _sheet.get_size()
+	for strip in REFLECTION_STRIPS:
+		var points := PackedVector2Array()
+		var colours := PackedColorArray()
+		var uvs := PackedVector2Array()
+		for edge: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 1)]:
+			var down := (strip + edge.y) / REFLECTION_STRIPS
+			var along := Vector2(edge.x, down * REFLECTION_LENGTH)
+			points.append(Vector2(shown.position.x, shown.end.y) + along * shown.size)
+			uvs.append((Vector2(cell.position.x, cell.end.y) + along * Vector2(cell.size.x, -cell.size.y)) / sheet)
+			colours.append(Color(1.0, 1.0, 1.0, REFLECTION_ALPHA * (1.0 - down) * (1.0 - down)))
+		_figure.draw_polygon(points, colours, uvs, _sheet)

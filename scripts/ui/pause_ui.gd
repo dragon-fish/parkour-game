@@ -429,19 +429,19 @@ func go_to_main_menu() -> void:
 func _clear_pending_scene_change() -> void:
 	_pending_scene_change = false
 
-## A chapter is over: on to the next one, or to the menu where there is none.
+## A chapter is over: on to the next one, or to the menu where there is none. A
+## chapter picked from the list was a visit to that one, and ends at the menu too.
 func complete_level() -> void:
 	if _changing_chapter:
 		return
 	var scene := get_tree().current_scene
-	var next := Story.next_after(scene.scene_file_path) if scene != null else ""
+	var next := Story.next_after(scene.scene_file_path) if scene != null and ProgressStore.recording else ""
 	if next == "":
 		go_to_main_menu()
 		return
 	# Before the load, so quitting during it does not cost the chapter just won.
-	if ProgressStore.recording:
-		ProgressStore.save_at(next, "")
-		ProgressStore.begin_level(next)
+	ProgressStore.save_at(next, "")
+	ProgressStore.begin_level(next)
 	if DisplayServer.get_name() == "headless":
 		_change_scene.call(next)
 		return

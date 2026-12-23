@@ -29,8 +29,7 @@ signal beat_title
 static var entrance_seen: bool = false
 
 
-## What 开始 loads, and where the first-ever click goes. The tutorial is the
-## first level as well as the game's front door. Set on main_menu.tscn by
+## What 新游戏 loads: the first of Story.CHAPTERS. Set on main_menu.tscn by
 ## dragging a level scene onto it; the editor stores a uid://, so moving or
 ## renaming the level does not break it. This default is only what a bare
 ## MainMenu.new() sees.
@@ -39,7 +38,7 @@ static var entrance_seen: bool = false
 ## load behind 开始 would have nothing left to do.
 ## DO NOT copy it into another field at declaration: values from the scene file
 ## are applied after initializers run, so the copy would keep this default.
-@export_file("*.tscn") var start_scene: String = "res://scenes/local_debug_levels/mirrors_edge/sp00_tutorial.tscn"
+@export_file("*.tscn") var start_scene: String = "res://scenes/local_debug_levels/mirrors_edge/sp01a_edge.tscn"
 ## What 选择关卡 lists, in this order. An empty list hides the entry.
 @export var levels: Array[LevelEntry] = []
 
@@ -184,7 +183,6 @@ var _music: MenuMusic
 var _chladni: ChladniField
 var _quit_confirm: Control
 var _new_game_confirm: Control
-var _corner_buttons: HBoxContainer
 ## The fake-load run (✅ the owner's storyboard): threaded load of the level
 ## while the menu keeps playing -- she sprints screen-left, camera on her
 ## LEFT side (azimuth 0), then a push into her eye under a white cover.
@@ -466,33 +464,6 @@ func _build_menu_list() -> void:
 	# only two places allowed to flip this back to true.
 	_menu_list.skip_entrance()
 	_menu_list.visible = false
-	_build_corner_buttons()
-
-## The two entries that are not part of playing on, small and out of the column.
-## They come and go with the column: during the entrance, in the settings and in the
-## credits there is no menu for them to belong to.
-func _build_corner_buttons() -> void:
-	_corner_buttons = HBoxContainer.new()
-	_corner_buttons.add_theme_constant_override("separation", 12)
-	_corner_buttons.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	_corner_buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_corner_buttons.offset_left = 24.0
-	_corner_buttons.offset_bottom = -20.0
-	add_child(_corner_buttons)
-	if not levels.is_empty():
-		_corner_buttons.add_child(_corner_button("选择章节", _show_level_select))
-	_corner_buttons.add_child(_corner_button("退出游戏", _show_quit_confirm))
-	_corner_buttons.visible = _menu_list.visible
-	_menu_list.visibility_changed.connect(func() -> void:
-		_corner_buttons.visible = _menu_list.visible)
-
-func _corner_button(text: String, handler: Callable) -> Button:
-	var button := MeTheme.confirm_button(text, MeTheme.BRAND_RED, handler)
-	button.custom_minimum_size = Vector2(104.0, 34.0)
-	button.add_theme_font_size_override("font_size", 14)
-	# Focus kept after a click would take the arrows and Enter from the column.
-	button.focus_mode = Control.FOCUS_NONE
-	return button
 
 func _build_settings_menu() -> void:
 	_settings_menu = MeSettingsMenu.new()
@@ -828,8 +799,13 @@ func _show_main_entries() -> void:
 	if ProgressStore.has_save():
 		items.append("继续游戏")
 		_menu_actions.append(_continue_save)
-	items.append_array(["新游戏", "角色展台", "参数设置", "版权信息"])
-	_menu_actions.append_array([_on_start_pressed, _open_showcase, _show_settings, _show_credits])
+	items.append("新游戏")
+	_menu_actions.append(_on_start_pressed)
+	if not levels.is_empty():
+		items.append("选择章节")
+		_menu_actions.append(_show_level_select)
+	items.append_array(["角色展台", "参数设置", "版权信息", "退出游戏"])
+	_menu_actions.append_array([_open_showcase, _show_settings, _show_credits, _show_quit_confirm])
 	_menu_list.set_items(items)
 
 func _on_chosen(index: int) -> void:
@@ -941,7 +917,6 @@ func play_run_look() -> void:
 	for label in _metadata_labels:
 		out.tween_property(label, "modulate:a", 0.0, 0.3)
 	out.tween_property(_footer, "modulate:a", 0.0, 0.3)
-	out.tween_property(_corner_buttons, "modulate:a", 0.0, 0.3)
 	if _plate != null:
 		out.tween_property(_plate.prompt, "modulate:a", 0.0, 0.2)
 	# Camera swings to her LEFT (azimuth 90 -> 0) while she breaks into a

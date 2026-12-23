@@ -2,9 +2,9 @@ class_name Story
 extends RefCounted
 
 ## The chapters in the order they are played. The main menu's own list also holds
-## debug levels and can be rearranged; what follows what is decided here only.
+## debug levels and can be rearranged; what follows what is decided here only. The
+## tutorial is not one of them: it has no end to go on from.
 const CHAPTERS: Array[String] = [
-	"res://scenes/local_debug_levels/mirrors_edge/sp00_tutorial.tscn",
 	"res://scenes/local_debug_levels/mirrors_edge/sp01a_edge.tscn",
 	"res://scenes/local_debug_levels/mirrors_edge/sp01b_escape.tscn",
 	"res://scenes/local_debug_levels/mirrors_edge/sp02_stormdrain.tscn",

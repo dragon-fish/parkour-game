@@ -73,3 +73,26 @@ func test_something_else_touching_the_end_does_nothing() -> void:
 	body.global_position = Vector3.ZERO
 	await step(4)
 	assert_eq(_requested.size(), 0, "a body that is not the player ended the level")
+
+## Chapters follow one another in the playthrough only.
+func test_a_chapter_goes_on_to_the_next_in_the_playthrough_and_to_the_menu_otherwise() -> void:
+	if not ResourceLoader.exists(Story.CHAPTERS[1]):
+		pending("the chapters are not on this machine")
+		return
+	var level := Node3D.new()
+	level.scene_file_path = Story.CHAPTERS[0]
+	get_tree().root.add_child(level)
+	_nodes.append(level)
+	get_tree().current_scene = level
+	var real_path := ProgressStore.path
+	ProgressStore.path = "user://level_end_test_%d.cfg" % OS.get_process_id()
+	for playthrough: bool in [false, true]:
+		_requested.clear()
+		ProgressStore.recording = playthrough
+		PauseUi.complete_level()
+		assert_eq(_requested, [Story.CHAPTERS[1] if playthrough else PauseUi.FRONT_DOOR_SCENE])
+		await step(1)
+	ProgressStore.recording = false
+	DirAccess.remove_absolute(ProgressStore.path)
+	ProgressStore.path = real_path
+	get_tree().current_scene = null

@@ -89,8 +89,8 @@ static func save_at(scene: String, checkpoint: String) -> void:
 	save_progress(progress)
 
 ## Called by whatever starts a level for the player, before it loads. `saved` is the
-## playthrough the save belongs to; a chapter picked from the list is a visit, and
-## neither it nor the chapters it leads on to touch the save.
+## playthrough the save belongs to; a chapter picked from the list is a visit: it
+## leaves the save alone and leads on to nothing (PauseUi.complete_level()).
 static func begin_level(scene: String, checkpoint: String = "", saved: bool = true) -> void:
 	recording = saved and Story.has(scene)
 	resume_checkpoint = checkpoint
