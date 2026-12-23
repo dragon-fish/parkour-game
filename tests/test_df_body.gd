@@ -416,3 +416,69 @@ func test_a_duct_of_one_mesh_is_crouched_along_against_its_wall_without_falling_
 		w.step(60)
 		assert_eq(c.moves.current_name, MoveNames.CROUCH)
 		assert_almost_eq(c.body.shape_height, w.config.body.crouch_height, 1e-3)
+
+## A sloped skirt meeting a vertical wall. Its top is covered by the wall.
+func _bevel(y: float) -> StaticBody3D:
+	var block := w.box(Vector3(0, y + 1.4, -2.15), Vector3(4, 2.48, 0.2))
+	var bevel := ConvexPolygonShape3D.new()
+	var points := PackedVector3Array()
+	for x in [-2.0, 2.0]:
+		for p in [Vector2(0, -2), Vector2(0.16, -2.05), Vector2(0.16, -2.2), Vector2(0, -2.2)]:
+			points.append(Vector3(x, y + p.x, p.y) - block.position)
+	bevel.points = points
+	var shape := CollisionShape3D.new()
+	shape.shape = bevel
+	block.add_child(shape)
+	return block
+
+func test_pushing_against_a_bevel_keeps_the_floor_under_the_sole() -> void:
+	for shape in SHAPES:
+		_world(shape)
+		var wall := _bevel(0.0)
+		w.place(Vector3(0, 0, -1.55), PI / 2.0)
+		w.input.set_move(1.0, 0.0)
+		for frame in 60:
+			w.step(1)
+			var body := w.character.body
+			if not body.on_floor or body.floor_hit.body == wall:
+				fail_test("%s lost the flat floor at %s" % [shape, _feet()])
+				return
+		assert_almost_eq(_feet().y, w.character.body.floor_gap, 0.001, shape)
+
+func test_backing_away_from_a_bevel_steps_down_without_a_grab() -> void:
+	for shape in SHAPES:
+		_world(shape)
+		_bevel(0.0)
+		w.place(Vector3(0, 0.135, -1.646))
+		w.input.set_move(0, -1)
+		for frame in 15:
+			w.step(1)
+			if w.character.moves.current_name != MoveNames.WALKING:
+				fail_test("%s entered %s" % [shape, w.character.moves.current_name])
+				return
+		assert_gt(_feet().z, -1.3)
+
+func test_a_bevel_above_a_drop_cannot_support_the_body() -> void:
+	for shape in SHAPES:
+		_world(shape)
+		_bevel(3.0)
+		var body := w.character.body
+		body.position = Vector3(0.0, 3.0 + body.shape_height * 0.5 + 0.16, -1.646)
+		var start := body.position
+		assert_false(body.probe_floor(true), shape)
+		assert_eq(body.position, start, shape)
+
+func test_a_floor_probe_cannot_slide_onto_a_platform_beyond_the_footprint() -> void:
+	for shape in SHAPES:
+		_world(shape)
+		# The foot of a 60 degree incline over a drop, with a shelf
+		# 25 cm below the feet but 5 cm beyond the back of the sole.
+		var angle := deg_to_rad(60.0)
+		var ramp_center := Vector3(0, 3, -2) + Basis(Vector3.RIGHT, angle) * Vector3(0, -0.25, -1)
+		w.box(ramp_center, Vector3(4, 0.5, 2), angle)
+		w.box(Vector3(0, 2.5, -0.66), Vector3(4, 0.5, 1))
+		var body := w.character.body
+		body.position = Vector3(0, 3.0 + body.shape_height * 0.5 + body.floor_gap, -1.61)
+		var start := body.position
+		assert_false(body.probe_floor(true), shape)
+		assert_eq(body.position, start, shape)
