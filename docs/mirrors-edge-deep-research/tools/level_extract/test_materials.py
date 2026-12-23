@@ -161,5 +161,26 @@ class LayersTests(unittest.TestCase):
         self.assertGreater(float(np.clip(materials.within_white(bright), 0.0, 1.0).std()), 0.1)
 
 
+@mock.patch.object(materials.Evaluator, 'props', _props)
+@mock.patch.object(materials.Evaluator, 'inputs', _inputs)
+class PaintedFacesTests(unittest.TestCase):
+    """A door whose picture is on one UV set and whose paint goes by another."""
+
+    def baker(self, paint_set):
+        reader = graph({}, 0,
+                       ('MaterialExpressionMultiply', {}, {'A': 3, 'B': 5}),
+                       ('MaterialExpressionTextureSample', {'Texture': ('obj', 7)}, {'Coordinates': 4}),
+                       ('MaterialExpressionTextureCoordinate', {'CoordinateIndex': 1}, {}),
+                       ('MaterialExpressionTextureCoordinate', {'CoordinateIndex': paint_set}, {}))
+        reader.nodes[1][2]['DiffuseColor'] = 2
+        baker = materials.MaterialBaker.__new__(materials.MaterialBaker)
+        baker._collect_params = lambda mr, idx, params, baker=None: (reader, 1)
+        return baker
+
+    def test_only_paint_on_another_set_than_the_picture_is_told_apart(self):
+        self.assertEqual(self.baker(0).value_set(None, 1), 0)
+        self.assertIsNone(self.baker(1).value_set(None, 1))
+
+
 if __name__ == '__main__':
     unittest.main()

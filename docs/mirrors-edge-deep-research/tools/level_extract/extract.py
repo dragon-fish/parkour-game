@@ -7,6 +7,7 @@ Writes _local/me-reference/level-extract/<id>/{manifest,meshes}.json. Both are
 regenerable and never committed. The Godot side (tools/me_level/) builds the
 mesh library, geometry scene and shell from them.
 """
+import base64
 import json
 import math
 import os
@@ -14,6 +15,8 @@ import sys
 
 sys.stdout.reconfigure(encoding='utf-8')
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+import numpy as np
 
 from common import (UU, ExtractError, actor_scale, godot_basis, import_root_package, outer_class, pivot_offset,
                     point, ref_export, ref_import)
@@ -91,6 +94,9 @@ class MeshTable:
         self.packages = packages
         self.baker = baker
         self.bakes = {}
+        # Material name -> (reader, export, UV set) of those painted face by
+        # face: MaterialBaker.value_set.
+        self.painted = {}
         self.report = report
         self.records = {}
         # Meshes sharing a name with a different one already in `records`.
@@ -183,6 +189,9 @@ class MeshTable:
         name = material_path(rr, ri)
         if name not in self.bakes:
             self.bakes[name] = self.baker.bake(rr, ri)
+            painted = self.baker.value_set(rr, ri)
+            if painted is not None:
+                self.painted[name] = (rr, ri, painted)
         return name
 
     def resolve(self, mr, reference):
@@ -999,6 +1008,7 @@ def main(config_path):
             node['mesh'] = node.pop('_mesh_record')['name']
             used.add(node['mesh'])
     mesh_out = {n: r for n, r in records.items() if n in used}
+    _split_painted_faces(placements, mesh_out, meshes)
     _override_uv_sets(placements, mesh_out, meshes.bakes, report)
     report['meshes'] = len(mesh_out)
     report['meshes_without_normals'] = sorted(n for n, r in mesh_out.items() if r['normals'] is None)
@@ -1077,12 +1087,61 @@ def main(config_path):
         json.dump({'systems': {n: s for n, s in templates.systems.items() if n in used_systems},
                    'textures': templates.textures_of(used_systems)}, fh, ensure_ascii=False, separators=(',', ':'))
     used_materials = {s['material'] for r in mesh_out.values() for s in r['surfaces']}
-    used_materials |= {o['material'] for p in placements for o in p.get('materials', []) if o}
+    used_materials |= {o[k] for p in placements for o in p.get('materials', []) if o
+                       for k in ('material', 'face_material') if k in o}
     used_materials |= {f['material'] for f in bsp if f.get('material')}
     with open(os.path.join(out_dir, 'materials.json'), 'w', encoding='utf-8') as fh:
         json.dump({n: b for n, b in meshes.bakes.items() if b and n in used_materials}, fh, separators=(',', ':'))
     print(json.dumps(report, ensure_ascii=False, indent=1))
     print('-> %s' % out_dir)
+
+
+def _split_painted_faces(placements, mesh_out, meshes):
+    """Divides a surface drawn by a material that paints by the place in a UV set
+    its textures are not on (MaterialBaker.value_set) into the two colours it
+    paints, each with a bake of its own.
+
+    The second surface keeps the slot and carries `face`: an override of the
+    slot draws it with `face_material`. Any other override draws both alike.
+    """
+    split = {}
+    for placement in placements:
+        record = mesh_out.get(placement['mesh'])
+        for slot, override in enumerate(placement.get('materials') or []) if record else []:
+            if override and override['material'] in meshes.painted:
+                split.setdefault((placement['mesh'], slot), []).append(override)
+    for (mesh, slot), overrides in sorted(split.items()):
+        record = mesh_out[mesh]
+        reader, idx, uv_set = meshes.painted[overrides[0]['material']]
+        if uv_set >= len(record['uvs']):
+            continue
+        uvs = np.frombuffer(base64.b64decode(record['uvs'][uv_set]), '<f4').reshape(-1, 2)
+        vertices = np.frombuffer(base64.b64decode(record['vertices']), '<f4').reshape(-1, 3)
+        for surface in [s for s in record['surfaces'] if s['slot'] == slot]:
+            faces = np.frombuffer(base64.b64decode(surface['indices']), '<u2').reshape(-1, 3)
+            corners = vertices[faces]
+            area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+            places = uvs[faces].mean(axis=1)
+            colours = meshes.baker.face_colours(reader, idx, places)
+            first = int(area.argmax())
+            apart = np.abs(colours - colours[first]).max(axis=1)
+            second = int((area * (apart > 0.05)).argmax())
+            if apart[second] <= 0.05:
+                continue
+            # Two sides of one door have the same area: the brighter is the plain one.
+            if colours[second].sum() > colours[first].sum():
+                first, second = second, first
+            is_face = np.abs(colours - colours[second]).sum(1) < np.abs(colours - colours[first]).sum(1)
+            for override in overrides:
+                name = override['material']
+                override['face_material'] = name + '#face'
+                painted = meshes.painted[name][:2]
+                meshes.bakes[name] = meshes.baker.bake(*painted, at=tuple(map(float, places[first])))
+                meshes.bakes[name + '#face'] = meshes.baker.bake(*painted, at=tuple(map(float, places[second])))
+            other = dict(surface, face=True)
+            for part, which in ((surface, ~is_face), (other, is_face)):
+                part['indices'] = base64.b64encode(faces[which].astype('<u2').tobytes()).decode('ascii')
+            record['surfaces'].insert(record['surfaces'].index(surface) + 1, other)
 
 
 def _override_uv_sets(placements, mesh_out, bakes, report):

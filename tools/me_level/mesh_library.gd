@@ -156,6 +156,7 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 	# lightmapped placement its lightmapped materials: {material, blend, unlit,
 	# nondirectional}.
 	var drawn: Array[Dictionary] = []
+	var painted_sides := PackedInt32Array()
 	for element in record["surfaces"].size():
 		var surface: Dictionary = record["surfaces"][element]
 		var indices := _indices(surface["indices"])
@@ -192,6 +193,8 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 		_add_surface(mesh, positions, normals, uvs, uv2, tangents, indices, material, material_name)
 		slots.append(surface["slot"])
 		drawn.append(described)
+		if surface.get("face", false):
+			painted_sides.append(slots.size() - 1)
 		if surface.get("two_sided", false) and surface["blend"] != "additive":
 			# DO NOT draw two-sided surfaces with CULL_DISABLED. A placement with a
 			# mirroring transform (negative scale) gets FRONT_FACING inverted,
@@ -217,6 +220,8 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 		convex.points = points
 		simple.append(convex)
 	mesh.set_meta("surface_slots", slots)
+	if not painted_sides.is_empty():
+		mesh.set_meta("face_surfaces", painted_sides)
 	mesh.set_meta("surface_materials", drawn)
 	mesh.set_meta("simple_shapes", simple)
 	# Whether a pawn's box takes the hulls rather than the triangles: with it
@@ -328,6 +333,20 @@ func takes_paint(material_name: String) -> bool:
 
 ## The material a placement's override names, or null when it cannot be
 ## drawn textured (no bake, or additive): the mesh's own material stays.
+## The placement's own material for a surface of `mesh`, {} where the mesh's stands.
+static func override_of(placement: Dictionary, mesh: Mesh, surface: int) -> Dictionary:
+	var overrides: Array = placement.get("materials", [])
+	var slots: PackedInt32Array = mesh.get_meta("surface_slots", PackedInt32Array())
+	if surface >= slots.size() or slots[surface] >= overrides.size() or not overrides[slots[surface]] is Dictionary:
+		return {}
+	var entry: Dictionary = overrides[slots[surface]]
+	# The side a material paints differently is a surface of its own: see the
+	# extractor's _split_painted_faces.
+	if entry.has("face_material") and surface in mesh.get_meta("face_surfaces", PackedInt32Array()):
+		entry = entry.merged({material = entry["face_material"]}, true)
+	return entry
+
+
 func override_material(entry: Dictionary) -> Material:
 	var name: String = entry.get("material", "")
 	if not _bakes.has(name) or entry.get("blend", "opaque") == "additive":
@@ -357,6 +376,11 @@ const MIN_UV_SPAN := 0.05
 ## LAST set a mesh has draws it in the lightmap's atlas UVs -- stretched and
 ## offset, which is how the doors and the forklift looked. Set 0 is where the
 ## cooked meshes keep the picture.
+##
+## Unless that last set is a layout of its own and not the lightmap's: the engine
+## repeats a mesh's last set for every one it lacks, and the office doors' glass
+## asks for set 3 of three. Its last is the law firm's sign laid over both panes;
+## on set 0 a corner of it was smeared across them.
 func _uv_set(record: Dictionary, surface: Dictionary) -> int:
 	var bake: Variant = _bakes.get(surface["material"] if surface["material"] != null else "")
 	var wanted: int = int(bake["uv_set"]) if bake is Dictionary else 0
@@ -366,7 +390,9 @@ func _uv_set(record: Dictionary, surface: Dictionary) -> int:
 	if surface.has("override_uv_set"):
 		wanted = int(surface["override_uv_set"])
 	var sets: Array = record.get("uvs", [])
-	if wanted < sets.size() and _uv_span(sets[wanted]) >= MIN_UV_SPAN:
+	if wanted >= sets.size() and sets.size() - 1 != int(record.get("lightmap_uv_set", 0)):
+		wanted = sets.size() - 1
+	if wanted >= 0 and wanted < sets.size() and _uv_span(sets[wanted]) >= MIN_UV_SPAN:
 		return wanted
 	return 0
 

@@ -66,6 +66,10 @@ const CLOTH_MIN_MASS_KG := 0.05
 const VISIBLE_RANGE_PER_METRE := 40.0
 const VISIBLE_RANGE_MIN := 30.0
 const VISIBLE_RANGE_MAX := 3000.0
+## Both sides of a level's surfaces cast. Rooms are built one-sided, seen from
+## inside: from the sun a ceiling is its culled back, and light fell through it
+## onto the floor wherever the outer building was hidden for being out of sight.
+const LEVEL_SHADOW := GeometryInstance3D.SHADOW_CASTING_SETTING_DOUBLE_SIDED
 ## Placements at least this many metres across go into the level's occluder.
 const OCCLUDER_MIN_EXTENT := 40.0
 const RUNNER_VISION_SCRIPT := preload("res://scripts/level/runner_vision_target.gd")
@@ -145,6 +149,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 		# Hidden in the original: collision without a picture. Kept as a node so
 		# the editor can still show it.
 		instance.visible = not placement["hidden"]
+		instance.cast_shadow = LEVEL_SHADOW
 		if placement.get("shadow_only", false):
 			# The original's bake occluder: keeps the sun out, never seen. Visible
 			# whatever its HiddenGame, which would stop the shadow too.
@@ -368,12 +373,10 @@ func _runner_vision_target(placement: Dictionary, mesh: ArrayMesh, baked: bool) 
 func _painted_surfaces(placement: Dictionary, mesh: ArrayMesh) -> PackedInt32Array:
 	var out := PackedInt32Array()
 	var drawn: Array = mesh.get_meta("surface_materials", [])
-	var slots: PackedInt32Array = mesh.get_meta("surface_slots", PackedInt32Array())
-	var overrides: Array = placement.get("materials", [])
 	for surface in drawn.size():
-		var entry: Dictionary = drawn[surface]
-		if surface < slots.size() and slots[surface] < overrides.size() and overrides[slots[surface]] is Dictionary:
-			entry = overrides[slots[surface]]
+		var entry := MeLibrary.override_of(placement, mesh, surface)
+		if entry.is_empty():
+			entry = drawn[surface]
 		if library != null and library.takes_paint(str(entry.get("material", ""))):
 			out.append(surface)
 	return PackedInt32Array() if out.size() == drawn.size() else out
@@ -908,15 +911,13 @@ static func _sheet_area(arrays: Array, placement: Transform3D) -> float:
 ## position among the elements: S_RooftopStructure_06 lists slots 0, 3, 1, 2,
 ## and indexing by position put the side band's blue on the roof deck.
 func _apply_overrides(instance: MeshInstance3D, placement: Dictionary) -> void:
-	var overrides: Array = placement.get("materials", [])
-	if overrides.is_empty() or library == null:
+	if placement.get("materials", []).is_empty() or library == null:
 		return
-	var slots: PackedInt32Array = instance.mesh.get_meta("surface_slots", PackedInt32Array())
-	for surface in slots.size():
-		var slot: int = slots[surface]
-		if slot >= overrides.size() or not overrides[slot] is Dictionary:
+	for surface in instance.get_surface_override_material_count():
+		var entry := MeLibrary.override_of(placement, instance.mesh, surface)
+		if entry.is_empty():
 			continue
-		var material: Material = library.override_material(overrides[slot])
+		var material: Material = library.override_material(entry)
 		if material != null:
 			instance.set_surface_override_material(surface, material)
 
@@ -1054,6 +1055,7 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 			mesh.surface_set_material(i, material if material != null else _bsp_flat_material())
 			mesh.surface_set_name(i, order[i])
 		var instance := MeshInstance3D.new()
+		instance.cast_shadow = LEVEL_SHADOW
 		instance.name = "Mesh"
 		instance.mesh = mesh
 		body.add_child(instance)
@@ -1091,6 +1093,7 @@ func _bsp_lightmapped(group: Dictionary) -> MeshInstance3D:
 		tool.generate_tangents()
 		mesh = tool.commit(mesh)
 	var instance := MeshInstance3D.new()
+	instance.cast_shadow = LEVEL_SHADOW
 	instance.mesh = mesh
 	instance.layers = Common.BAKED_LAYER
 	# What modern lighting draws instead: the element's plain materials, as the

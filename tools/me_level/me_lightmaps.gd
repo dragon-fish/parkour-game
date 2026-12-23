@@ -16,6 +16,7 @@ extends RefCounted
 # sub-resources, the atlases and the samples as texture files beside it.
 # Nothing is assembled when the level runs.
 
+const MeLibrary := preload("res://tools/me_level/mesh_library.gd")
 const Common := preload("res://tools/me_level/me_level_common.gd")
 
 ## Texels a row of the samples texture holds.
@@ -130,10 +131,8 @@ static func samples_image(raw: PackedByteArray) -> Image:
 ## sign) stays as it is. Whether any surface now draws from the bake.
 func apply(instance: MeshInstance3D, placement: Dictionary) -> bool:
 	var lightmap: Dictionary = placement["lightmap"]
-	var overrides: Array = placement.get("materials", [])
 	var mesh: ArrayMesh = instance.mesh
 	var drawn: Array = mesh.get_meta("surface_materials", [])
-	var slots: PackedInt32Array = mesh.get_meta("surface_slots", PackedInt32Array())
 	var textures := textures_of(lightmap)
 	if textures.is_empty():
 		return false
@@ -141,10 +140,9 @@ func apply(instance: MeshInstance3D, placement: Dictionary) -> bool:
 	var lit := false
 	for surface in drawn.size():
 		var entry: Dictionary = drawn[surface]
-		var slot: int = slots[surface] if surface < slots.size() else -1
-		if slot >= 0 and slot < overrides.size() and overrides[slot] is Dictionary \
-				and library.override_material(overrides[slot]) != null:
-			entry = overrides[slot]
+		var override := MeLibrary.override_of(placement, mesh, surface)
+		if not override.is_empty() and library.override_material(override) != null:
+			entry = override
 		var material: Material = library.lightmap_material(entry, textures, lightmap["kind"] == "vertex")
 		if material == null:
 			counts.unlit_surfaces += 1

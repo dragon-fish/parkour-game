@@ -162,11 +162,16 @@ class MaterialBaker:
         report['materials'] = self.stats
         self._pixels = {}
         self._sampled = {}
+        # (u, v) a coordinate read as a value stands at, instead of the baked
+        # tile's gradient: see face_colours.
+        self._at = None
         self._cache_dir = os.path.join(packages.cache_dir, 'bakes')
         os.makedirs(self._cache_dir, exist_ok=True)
 
-    def _cache_path(self, mr, idx):
+    def _cache_path(self, mr, idx, at=None):
         key = '%s:%s:%s:%d' % (_SOURCE_HASH, mr.label, mr.pkg.full_name(idx), self.max_px)
+        if at is not None:
+            key += ':%.3f,%.3f' % at
         return os.path.join(self._cache_dir, hashlib.sha1(key.encode('utf-8')).hexdigest() + '.json')
 
     # -------------------------------------------------------------- lookup
@@ -280,16 +285,61 @@ class MaterialBaker:
 
     # ---------------------------------------------------------------- bake
 
-    def bake(self, mr, idx):
-        """{'width', 'height', 'png' (base64 RGBA PNG), 'uv_set', 'tiling'} or None."""
-        path = self._cache_path(mr, idx)
+    def value_set(self, mr, idx):
+        """The UV set a material reads as a VALUE while none of its textures is
+        sampled on it, or None.
+
+        The one-way door paints red where set 0 is past (550, 150) of 1024, and
+        draws its picture on set 1. On the picture's set that corner lands across
+        the leaf; on set 0 it is one side of the door, the side it opens from.
+        One image cannot hold both sets: the extractor bakes each side."""
+        reader, root = self._collect_params(mr, idx, {})
+        if not reader:
+            return None
+        ev = Evaluator(self, reader, {})
+        link = ev.inputs(root).get('DiffuseColor')
+        values, sampled, seen = set(), set(), set()
+        todo = [(link['expr'], False)] if link and link['expr'] > 0 else []
+        while todo:
+            at = todo.pop()
+            if at in seen:
+                continue
+            seen.add(at)
+            expr, sampling = at
+            if reader.pkg.class_of(reader.pkg.exports[expr - 1]) == 'MaterialExpressionTextureCoordinate':
+                (sampled if sampling else values).add(ev.props(expr).get('CoordinateIndex', 0))
+            todo.extend((l['expr'], sampling or name == 'Coordinates')
+                        for name, l in ev.inputs(expr).items() if l and l['expr'] > 0)
+        return next(iter(values)) if len(values) == 1 and sampled and not values & sampled else None
+
+    def face_colours(self, mr, idx, points):
+        """Nx3: the diffuse where the coordinate read as a value stands at each of
+        `points` (Nx2), every texture as its average."""
+        params = {}
+        reader, root = self._collect_params(mr, idx, params)
+        ev = Evaluator(self, reader, params, ('none', 1.0, 1.0))
+        self._at = np.asarray(points, dtype=float)[None]
+        try:
+            colour = ev.value(ev.inputs(root).get('DiffuseColor'), np.full(3, 0.5))
+        finally:
+            self._at = None
+        return np.broadcast_to(colour[..., :3], (1, len(points), 3))[0]
+
+    def bake(self, mr, idx, at=None):
+        """{'width', 'height', 'png' (base64 RGBA PNG), 'uv_set', 'tiling'} or None.
+        `at` is the (u, v) of the face it is for, of a material with a value_set."""
+        path = self._cache_path(mr, idx, at)
         try:
             with open(path, encoding='utf-8') as fh:
                 self.stats['cached'] += 1
                 return json.load(fh)['bake']
         except (OSError, ValueError, KeyError):
             pass
-        baked = self._bake(mr, idx)
+        self._at = None if at is None else np.array(at)
+        try:
+            baked = self._bake(mr, idx)
+        finally:
+            self._at = None
         # Written whole and moved into place: chapters extract in parallel and
         # two of them reaching the same shared material is the common case.
         temporary = '%s.%d' % (path, os.getpid())
@@ -438,7 +488,7 @@ class MaterialBaker:
         channel first, and baked in it their concrete was a blank white."""
         seen = {}
         for c in dict.fromkeys(c for _, c in coords):
-            if c[0] == 'computed' or not c[1] or not c[2]:
+            if not c[1] or not c[2]:
                 continue
             ev = Evaluator(self, mr, params, c, alone=True)
             try:
@@ -454,6 +504,10 @@ class MaterialBaker:
         uv_set = max(by_set, key=by_set.get)
         layers = {c: s for c, s in seen.items() if c[0] == uv_set}
         strongest = max(layers, key=layers.get)
+        # The rooftops' tiles are on a coordinate worked out in the graph, the
+        # dirt over them on a plain one: skipped here, the tiles were gone.
+        if uv_set == 'computed':
+            return strongest
         return min((c for c, s in layers.items() if s >= FAINT_LAYER * layers[strongest]
                     and all(abs(strongest[k] / c[k]) <= MOST_REPEATS for k in (1, 2))),
                    key=lambda c: abs(c[1] * c[2]))
@@ -753,6 +807,8 @@ class Evaluator:
             # tile in proportion to their tilings, and repeats with it.
             shape = self.shape or COORDINATE_GRID
             tiling = (props.get('UTiling', 1.0), props.get('VTiling', 1.0))
+            if self.baker._at is not None:
+                return self.baker._at * np.array(tiling)
             base = self.coordinate_filter[1:] if self.coordinate_filter else (1.0, 1.0)
             u = np.linspace(0.0, 1.0, shape[1], endpoint=False) * (tiling[0] / (base[0] or 1.0))
             v = np.linspace(0.0, 1.0, shape[0], endpoint=False) * (tiling[1] / (base[1] or 1.0))
