@@ -111,11 +111,19 @@ func _offer_from_deck(from: DfMove) -> bool:
 
 func _accepts(p_path: DfLinePath, point: Vector3, _tangent: Vector3, _offset: float) -> bool:
 	var c = character
+	if not _is_up_to(p_path):
+		return false
 	if c.grounded:
 		return c.input.move.y > 0.0 and c.forward.dot(p_path.front) < -0.35 \
 			and (c.footing - point).dot(p_path.front) > 0.0
 	# In the air it takes no push either, only no pull away.
 	return c.input.move.y >= 0.0 and _passes(p_path, point)
+
+## [ME:CONFIRMED TdLadderVolume] whether the middle of the body is as high as where
+## `p_path` begins. DO NOT ask the hands instead: a pipe that ends over the head is
+## then caught by a jump from under it, and the way round to it is never needed.
+func _is_up_to(p_path: DfLinePath) -> bool:
+	return character.footing.y + character.standing_height * 0.5 >= p_path.at(0.0).position.y - p_path.drop
 
 ## Whether a body in the air goes by the front of `p_path` at `point`, side on or
 ## facing it, as ME's IntoClimb takes it. DO NOT ask for a facing into the wall:
@@ -145,7 +153,7 @@ func covers(edge: Vector3) -> bool:
 		if candidate.ready_at > character.telemetry.tick:
 			continue
 		# One that starts over the hands' reach cannot be caught from here.
-		if candidate.at(0.0).position.y > _contact().y + candidate.reach:
+		if candidate.at(0.0).position.y > _contact().y + candidate.reach or not _is_up_to(candidate):
 			continue
 		var on_line := candidate.at(candidate.nearest(edge)).position
 		if on_line.distance_squared_to(edge) <= candidate.reach ** 2 \

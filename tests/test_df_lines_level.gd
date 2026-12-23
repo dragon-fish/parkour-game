@@ -65,3 +65,12 @@ func test_a_cable_brings_its_own_corridor() -> void:
 	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], DfLevelLines.CABLE_CORRIDOR)
 	line.set_meta(DfLevelLines.CORRIDOR_META, Vector3(1.8, 4.8, 1.7))
 	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], Vector3(1.8, 4.8, 1.7))
+
+func test_a_line_stamped_after_it_was_read_is_read_again() -> void:
+	var line := _interest_line(InterestLine.Kind.LADDER, [Vector3(0, 0, 0), Vector3(0, 6, 0)], Vector3(0, 0, 1))
+	add_child_autofree(line)
+	var cache := {}
+	var first := DfLevelLines.read(get_tree(), cache)
+	assert_same(DfLevelLines.read(get_tree(), cache)[0], first[0], "a line nothing changed lost its record")
+	line.set_meta(DfLevelLines.DROP_META, 0.4)
+	assert_eq(DfLevelLines.read(get_tree(), cache)[0]["drop"], 0.4)

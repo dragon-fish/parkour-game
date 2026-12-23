@@ -6,8 +6,8 @@ extends RefCounted
 #
 # THE RECORD is dfgk's InterestLine, kept as a Dictionary with dfgk's own field
 # names (the shape DfLevelData documents): kind, points, and optionally front,
-# reach, spacing, wallDistance, narrowSpace, and followsFloor and corridor, which
-# are this project's own (see below). World metres. Ladders run bottom
+# reach, spacing, wallDistance, narrowSpace, and followsFloor, corridor and drop,
+# which are this project's own (see below). World metres. Ladders run bottom
 # to top and cables run in travel order. Walking lines (balance, ledge) are at
 # sole height, hanging lines (swing, zipline) at hand height. `front` is
 # horizontal and points out from a wall. A swing accepts both sides of its bar.
@@ -42,6 +42,9 @@ var length := 0.0
 ## side of it, below it and above it. Zero: by `reach` from the hands. See
 ## DfLevelLines.CABLE_CORRIDOR.
 var corridor := Vector3.ZERO
+## How far under this ladder's foot the middle of a body may be and still catch
+## it, metres; no limit but `reach` for one that says nothing.
+var drop := INF
 ## The telemetry tick before which the line takes no one: armed when a line
 ## move lets go of it.
 var ready_at := 0
@@ -82,6 +85,7 @@ func _init(record: Dictionary) -> void:
 	front = flat(vec(record["front"]) if record.has("front") else Vector3(0.0, 0.0, 1.0))
 	reach = line_reach(record)
 	corridor = record.get("corridor", Vector3.ZERO)
+	drop = float(record.get("drop", INF))
 	var points: Array = record.get("points", [])
 	if points.size() < 2 or front.length_squared() == 0.0 or not (reach > 0.0):
 		_invalid("Invalid %s interest line" % kind)

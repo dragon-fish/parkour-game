@@ -609,7 +609,7 @@ static func origins(shell: Node) -> Dictionary:
 	while not todo.is_empty():
 		var node: Node = todo.pop_back()
 		var found := {}
-		for meta in [Common.PACKAGE_META, Common.ACTOR_META, Common.MATINEE_META, DfLevelLines.CORRIDOR_META]:
+		for meta in [Common.PACKAGE_META, Common.ACTOR_META, Common.MATINEE_META, DfLevelLines.CORRIDOR_META, DfLevelLines.DROP_META]:
 			if node.has_meta(meta):
 				found[String(meta)] = node.get_meta(meta)
 		if not found.is_empty():
@@ -706,8 +706,22 @@ func _interest_lines(annotations: Array, placements: Array) -> Node3D:
 		_stamp(line, a)
 		if a["kind"] == "zipline":
 			line.set_meta(DfLevelLines.CORRIDOR_META, corridor_of(a, points))
+		elif a["kind"] == "ladder":
+			line.set_meta(DfLevelLines.DROP_META, drop_of(a, points))
 		group.add_child(line)
 	return group
+
+
+## How far the original's volume begins under the foot of a ladder: see
+## DfLevelLines.DROP_META. Zero for one that begins higher, which the line does not.
+static func drop_of(a: Dictionary, points: Array[Vector3]) -> float:
+	var foot := minf(points[0].y, points[-1].y)
+	var volume := Common.transform_of(a)
+	var out := 0.0
+	for hull: Dictionary in a.get("hull", []):
+		for v: Array in hull["vertices"]:
+			out = maxf(out, foot - (volume * Common.v3(v)).y)
+	return out
 
 
 ## How far the original's volume goes to either side of the line, below and above

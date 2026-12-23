@@ -137,6 +137,9 @@ func _begin() -> void:
 	# whatever stands beside this node.
 	var level: Node = _arena if _arena != null else get_parent()
 	_stamp_shells(level)
+	# A line's own reach is among what was stamped (DfLevelLines), and the
+	# player has read the lines by now.
+	get_tree().call_group(PlayerContract.GROUP, "refresh_level_lines")
 	_index(level)
 	# Only now can an actor be found by name: the shells have their origins,
 	# and the bodies are known for is_body_present().

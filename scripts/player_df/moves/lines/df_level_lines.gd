@@ -12,6 +12,9 @@ const CABLE_CORRIDOR := Vector3(1.3, 2.9, 1.1)
 const LADDER_LAYER := 1 << 23
 ## Set by the ME importer: ShellBuilder.corridor_of().
 const CORRIDOR_META := &"line_corridor"
+## How far under a ladder's or a pipe's own foot the original's volume begins,
+## metres: ShellBuilder.drop_of(). None without one.
+const DROP_META := &"line_drop"
 
 # The interest lines a PKG level supplies, as dfgk InterestLine records for
 # DfLines. Kept apart from DfLines so the mod itself (and the parity harness,
@@ -58,7 +61,8 @@ static func read(tree: SceneTree, cache: Dictionary = {}) -> Array:
 		var parent := node.get_parent()
 		if parent != null and parent.has_meta(DfLevelData.META_LINE):
 			continue
-		if not cache.has(node):
+		# A streamed level stamps its lines after the player first reads them.
+		if not cache.has(node) or cache[node].get("volume") != _volume_of(node):
 			var record := from_interest_line(node)
 			if record.is_empty():
 				continue
@@ -82,12 +86,13 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 		points.append(line.global_transform * local)
 	if kind == "ladder":
 		points.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y < b.y)
-	var record := {kind = kind, points = points}
+	var record := {kind = kind, points = points, volume = _volume_of(line)}
 	if kind == "zipline":
 		record["corridor"] = line.get_meta(CORRIDOR_META, CABLE_CORRIDOR)
 	if kind == "ladder":
 		record["front"] = line.front()
 		record["pipe"] = line.pipe
+		record["drop"] = line.get_meta(DROP_META, 0.0)
 		record["modelOut"] = line.model_out
 	elif kind == "ledge":
 		record["front"] = -line.front()
@@ -96,3 +101,6 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 	if kind == "ledge" or kind == "balance":
 		record["followsFloor"] = true
 	return record
+
+static func _volume_of(line: Node) -> Array:
+	return [line.get_meta(CORRIDOR_META, null), line.get_meta(DROP_META, null)]

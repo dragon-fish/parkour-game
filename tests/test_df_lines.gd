@@ -744,3 +744,18 @@ func test_walking_out_over_a_ladder_from_its_deck_climbs_down_it() -> void:
 	w.input.set_move(0, -1)
 	_until(MoveNames.WALKING)
 	assert_almost_eq(c.footing.y, 0.0, 0.01)
+
+func test_a_pipe_that_ends_over_the_head_is_not_caught_by_a_jump_from_under_it() -> void:
+	for case: Array in [[2.8, 0.0, false], [2.8, 1.5, true], [0.3, 0.0, true]]:
+		_fresh()
+		var c := w.character
+		_install([{kind = "ladder", points = [Vector3(0, case[0], -4), Vector3(0, 9, -4)], pipe = true, drop = case[1]}])
+		w.place(Vector3(0, 0, -3.5))
+		w.input.set_move(0, 0)
+		w.input.press_jump()
+		var caught := false
+		for i in 60:
+			w.step(1)
+			w.input.release_jump()
+			caught = caught or c.moves.current_name == MoveNames.LADDER
+		assert_eq(caught, case[2], "a pipe from %.1f, its volume %.1f lower" % [case[0], case[1]])
