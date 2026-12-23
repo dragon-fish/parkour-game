@@ -157,6 +157,31 @@ func test_world_lamps_follow_the_mode_and_character_lamps_do_not() -> void:
 	assert_eq(character.light_cull_mask, 1 << 3)
 
 
+func test_an_absent_lamp_lights_the_walls_it_was_baked_into_in_modern_only() -> void:
+	var presence := PackagePresence.new()
+	add_child_autofree(presence)
+	var lights := Node3D.new()
+	lights.set_script(LightsScript)
+	var lamp := OmniLight3D.new()
+	lamp.set_meta(Common.PACKAGE_META, "storm_std_lgts_pt1")
+	lights.add_child(lamp)
+	add_child_autofree(lights)
+	await wait_process_frames(3)
+	lights.set_present(lamp, false)
+	assert_false(lamp.visible)
+	lights.use_lighting("modern")
+	presence.present = {"storm_std-stde_art": true}
+	presence.changed.emit([] as Array[String], [] as Array[String])
+	await wait_process_frames(2)
+	assert_false(lamp.visible, "another stretch's walls brought the lamp in")
+	presence.present = {"storm_std_art_pt2": true}
+	presence.changed.emit([] as Array[String], [] as Array[String])
+	await wait_process_frames(2)
+	assert_true(lamp.visible, "walls whose bake holds the lamp stand in the dark")
+	lights.use_lighting("classic")
+	assert_false(lamp.visible, "an absent lamp lights what moves in classic")
+
+
 func test_the_shadow_light_stays_dark_but_in_classic() -> void:
 	for mode in ["modern", "hybrid"]:
 		var light := ShadowLight.new()

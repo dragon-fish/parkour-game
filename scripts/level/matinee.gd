@@ -18,7 +18,9 @@ extends Node3D
 ## per channel (pos_, rot_, scl_) times, values, arrive, leave, modes}.
 ## Positions are metres; rotations the original's (roll, pitch, yaw) in
 ## degrees, turned into a basis after sampling; scales the original's absolute
-## DrawScale3D, applied to each target's Mesh as a ratio to the first key.
+## DrawScale3D, applied to each target's Mesh over the scale it was built at.
+## DO NOT take the first key for that scale: the airliners' first is 0.0015,
+## and one drawn at 683 times its size roofs the sky over for SDFGI.
 ## `local`: keys are in each target's own frame (UE3 IMF_RelativeToInitial),
 ## else in world axes. `absolute` (UE3 IMF_World): a key is where the target
 ## IS -- a world position, a world rotation -- and where it started has no say;
@@ -86,8 +88,6 @@ var _pending_wait: float = 0.0
 var _captured := false
 ## Per track, per target: the transform the keys are relative to.
 var _starts: Array = []
-## Per track, per target: the Mesh child's basis at capture (scale tracks).
-var _mesh_starts: Array = []
 ## Every target's transform, and its Mesh's, as the level loaded.
 var _homes: Dictionary = {}
 var _mesh_homes: Dictionary = {}
@@ -323,10 +323,8 @@ static func _hangs_off_a_mover(target: Node3D) -> bool:
 func _capture() -> void:
 	_captured = true
 	_starts.clear()
-	_mesh_starts.clear()
 	for track: Dictionary in tracks:
 		var starts: Array[Transform3D] = []
-		var meshes: Array[Basis] = []
 		for path: NodePath in track["targets"]:
 			var target := get_node_or_null(path) as Node3D
 			# ABSOLUTE keys are places, and what rides them keeps the place it
@@ -345,10 +343,7 @@ func _capture() -> void:
 				starts.append(_homes[path])
 			else:
 				starts.append(target.global_transform if target != null else Transform3D())
-			var mesh := target.get_node_or_null("Mesh") as Node3D if target != null else null
-			meshes.append(mesh.transform.basis if mesh != null else Basis())
 		_starts.append(starts)
-		_mesh_starts.append(meshes)
 
 
 func _physics_process(delta: float) -> void:
@@ -418,13 +413,10 @@ func _apply() -> void:
 			offset = from_first.origin
 			turn = from_first.basis
 		var scaled: bool = not (track["scl_times"] as PackedFloat32Array).is_empty()
-		var stretch := Vector3.ONE
+		var scale_now := Vector3.ONE
 		if scaled:
-			var first: Vector3 = (track["scl_values"] as PackedVector3Array)[0]
-			var now := sample(track["scl_times"], track["scl_values"], track["scl_arrive"],
+			scale_now = sample(track["scl_times"], track["scl_values"], track["scl_arrive"],
 				track["scl_leave"], track["scl_modes"], _time)
-			stretch = Vector3(now.x / maxf(first.x, 0.0001), now.y / maxf(first.y, 0.0001),
-				now.z / maxf(first.z, 0.0001))
 		var targets: Array = track["targets"]
 		for j in targets.size():
 			var target := get_node_or_null(targets[j]) as Node3D
@@ -457,7 +449,9 @@ func _apply() -> void:
 			if scaled:
 				var mesh := target.get_node_or_null("Mesh") as Node3D
 				if mesh != null:
-					mesh.transform.basis = (_mesh_starts[i][j] as Basis) * Basis.from_scale(stretch)
+					var built: Basis = (_mesh_homes[targets[j]] as Transform3D).basis
+					var placed: Vector3 = (_homes[targets[j]] as Transform3D).basis.get_scale() * built.get_scale()
+					mesh.transform.basis = built * Basis.from_scale(scale_now / placed)
 
 
 ## Where one sample of ABSOLUTE keys puts `from`: at the key, keeping its own

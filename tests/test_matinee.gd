@@ -65,6 +65,41 @@ func test_a_target_carried_off_between_two_plays_is_played_where_it_now_stands()
 	await step(1)
 
 
+func test_scale_keys_are_the_scale_itself_however_often_it_is_played() -> void:
+	# The airliners grow from next to nothing to the size they were placed at;
+	# the crane cables start from a placed scale that is not one.
+	for placed: float in [1.0, 32.5]:
+		var rig := _rig()
+		var mesh := Node3D.new()
+		mesh.name = "Mesh"
+		rig.target.add_child(mesh)
+		rig.target.scale = Vector3(1.0, placed, 1.0)
+		rig.matinee.free()
+		var track := {targets = [NodePath("../Target")], local = false}
+		for channel: String in ["pos", "rot", "scl"]:
+			track[channel + "_times"] = PackedFloat32Array()
+			track[channel + "_modes"] = PackedByteArray()
+			for part: String in ["_values", "_arrive", "_leave"]:
+				track[channel + part] = PackedVector3Array()
+		track.scl_times = PackedFloat32Array([0.0, 0.1])
+		track.scl_values = PackedVector3Array([Vector3.ONE * 0.01, Vector3(1.0, 2.0, 1.0)])
+		track.scl_arrive = PackedVector3Array([Vector3.ZERO, Vector3.ZERO])
+		track.scl_leave = track.scl_arrive
+		track.scl_modes = PackedByteArray([1, 1])
+		var matinee := Matinee.new()
+		matinee.length = 0.1
+		matinee.tracks = [track]
+		rig.root.add_child(matinee)
+		await step(1)
+		for play in 2:
+			matinee.play()
+			await step(12)
+			assert_almost_eq(mesh.global_basis.get_scale(), Vector3(1.0, 2.0, 1.0), Vector3.ONE * 0.001,
+				"placed at %s, play %d" % [placed, play])
+		rig.root.queue_free()
+		await step(1)
+
+
 func test_a_replay_from_the_end_still_starts_from_the_start() -> void:
 	var rig := _rig()
 	await step(1)

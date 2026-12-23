@@ -1067,9 +1067,10 @@ def main(config_path):
         look = environment.collect(packages.reader(name))
         if look and look.get('sun_direction'):
             break
-    # The sun the lightmaps were baked from, wherever its _Lgts package is;
-    # its direction replaces the haze's approximation of it.
-    for name in packages.names:
+    # The sun the lightmaps were baked from, wherever its _Lgts package is; the
+    # Convoy keeps its in the persistent package. Its direction replaces the
+    # haze's approximation of it.
+    for name in packages.names + ([packages.persistent] if packages.persistent else []):
         sun = environment.baked_sun(packages.reader(name))
         if sun:
             look = look or {'package': None, 'post_process': {}, 'haze': {}}

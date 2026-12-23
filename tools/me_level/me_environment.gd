@@ -239,6 +239,32 @@ func _ready() -> void:
 	# Deferred: it stands beside this level's sections and joins its group in
 	# its own _ready().
 	_follow_streaming.call_deferred()
+	# Deferred: the sections are instanced by a sibling's _ready().
+	_open_one_way_sheets.call_deferred(arena)
+
+
+## The original's bake occluders (geometry_builder.gd, shadow_only) are
+## one-sided sheets, and one that faces away from the sun throws no shadow: the
+## sun comes in through its back, as it does in the bake. SDFGI reads a sheet as
+## solid from both sides, so it had the sun shut out of rooms it stands in.
+## Factory's training hall, with a sheet 512 m wide 139 m over its open windows,
+## bounced a sixteenth of the light the bake has there. Such a sheet stays out
+## of SDFGI. DO NOT take the ones that face the sun out with it: they throw
+## their shadow, and SDFGI would light the room behind them by a sun that never
+## gets in.
+func _open_one_way_sheets(level: Node) -> void:
+	for node in level.find_children("*", "MeshInstance3D", true, false):
+		var sheet := node as MeshInstance3D
+		if sheet.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY or sheet.mesh == null \
+				or not sheet.get_parent().has_meta(Common.PACKAGE_META):
+			continue
+		var faces := sheet.mesh.get_faces()
+		var facing := Vector3.ZERO
+		for i in range(0, faces.size(), 3):
+			facing += Plane(faces[i], faces[i + 1], faces[i + 2]).normal
+		# A normal goes by the inverse transpose: the sheets are stretched.
+		if (sheet.global_basis.inverse().transposed() * facing).dot(sun_direction) < 0.0:
+			sheet.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 
 
 ## SDFGI reads the static world only where a cascade moves into it. A package
