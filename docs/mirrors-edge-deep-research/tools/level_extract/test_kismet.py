@@ -1,5 +1,7 @@
 """Regression checks for the Kismet export; no game assets required."""
 import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import kismet
 
@@ -34,6 +36,21 @@ class TeleportTests(unittest.TestCase):
         graph = self.graph('Aborted')
         kismet.settle_teleports(graph, self.matinees(False))
         self.assertEqual(graph['nodes']['p#2']['destinations'][0]['position'], [10.0, 0.0, 0.0])
+
+
+class ToggleTrackTests(unittest.TestCase):
+    def test_a_key_carries_its_group_and_an_unwritten_action_is_off(self):
+        classes = {1: 'InterpData', 2: 'InterpGroup', 3: 'InterpTrackToggle', 4: 'InterpTrackMove'}
+        props = {1: {'InterpGroups': [2]}, 2: {'GroupName': 'Explo', 'InterpTracks': [4, 3]},
+                 3: {'ToggleTrack': [{'Time': 0.5, 'ToggleAction': 'ETTA_On'}, {'Time': 2.0}], 'bFireEventsWhenBackwards': False}}
+        package = SimpleNamespace(exports=[1, 2, 3, 4], class_of=lambda export: classes[export])
+        reader = SimpleNamespace(pkg=package)
+        with patch.object(kismet, '_props', side_effect=lambda _mr, i: props[i]), \
+                patch.object(kismet, '_struct_array', side_effect=lambda _mr, v: v or []), \
+                patch.object(kismet, '_int_array', side_effect=lambda _mr, v: v or []):
+            toggles = kismet._toggles(reader, {'VariableLinks': [{'LinkedVariables': [1]}]})
+        self.assertEqual([(t['group'], t['time'], t['action'], t['backwards']) for t in toggles],
+                         [('Explo', 0.5, 'on', False), ('Explo', 2.0, 'off', False)])
 
 
 class CutsceneTests(unittest.TestCase):

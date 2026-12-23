@@ -1240,7 +1240,7 @@ func _advance_interp(id: String, delta: float) -> void:
 ## cutscene crosses all of them -- and a door kicked open before the line that
 ## calls for it is a different level.
 func _interp_events(id: String, node: Dictionary, before: float, after: float, direction: int, starting: bool) -> void:
-	var keys: Array = (node.get("events_at", []) as Array).duplicate()
+	var keys: Array = node.get("events_at", []) + node.get("toggles_at", [])
 	keys.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return a["time"] < b["time"] if direction > 0 else a["time"] > b["time"])
 	for key: Dictionary in keys:
@@ -1254,11 +1254,23 @@ func _interp_events(id: String, node: Dictionary, before: float, after: float, d
 			crossed = time > before and time <= after
 		else:
 			crossed = time < before and time >= after
-		if crossed:
+		if crossed and key.has("group"):
+			_toggle_group(node, key)
+		elif crossed:
 			var outs: Array = node["outs"]
 			for i in outs.size():
 				if str(outs[i]["name"]).to_lower() == str(key["name"]).to_lower():
 					_fire(id, i)
+
+
+## A toggle track's key: the actors on the link its group is named after are
+## switched as a SeqAct_Toggle would switch them.
+func _toggle_group(node: Dictionary, key: Dictionary) -> void:
+	for link: String in node.get("vars", {}):
+		if link.to_lower() != str(key["group"]).to_lower():
+			continue
+		for actor: String in _targets(node, link):
+			_set_actor(actor, "on", int(key["action"] == "on" or (key["action"] == "toggle" and not _actor_on(actor))))
 
 
 func _seek_matinee(id: String, at: float) -> void:
@@ -1355,6 +1367,9 @@ func _restore_actor(actor: String) -> void:
 ## Starts or stops an Emitter actor, whose particles are its children; null puts
 ## them back as the level started them. False for a node that is no emitter.
 ## DO NOT hide it instead: what is already in the air stays there in the original.
+## One that plays once is started over each time it is turned on: it has gone out
+## by itself since, and `emitting` alone would not replay one still at it. Put
+## back, all of it is cleared, or a respawn walks into the last life's fire.
 func _set_emitting(node: Node, on: Variant) -> bool:
 	var found := false
 	for child in node.get_children():
@@ -1364,6 +1379,8 @@ func _set_emitting(node: Node, on: Variant) -> bool:
 		found = true
 		if not particles.has_meta(STARTS_EMITTING):
 			particles.set_meta(STARTS_EMITTING, particles.emitting)
+		if on == null or (on and particles.one_shot):
+			particles.restart()
 		particles.emitting = particles.get_meta(STARTS_EMITTING) if on == null else on
 	return found
 

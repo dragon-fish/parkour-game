@@ -6,6 +6,7 @@ extends GutTest
 # No original data: the numbers are VentSmoke_01_Big's LOD 0 as it reads.
 
 const MeParticles := preload("res://tools/me_level/me_particles.gd")
+const ParticleGraph := preload("res://tools/me_level/me_particle_graph.gd")
 const LIBRARY := "user://test_me_particles"
 
 
@@ -147,7 +148,7 @@ func test_each_lod_is_drawn_over_its_own_distance_band() -> void:
 	var root := builder.build([
 		{"name": "Emitter_5", "package": "Edge_Pt1.me1", "template": "PS_FX_LevelFX_Smoke_VentSmoke_01_Big",
 				"position": [1.0, 2.0, 3.0], "basis": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "auto_activate": true},
-		{"name": "Emitter_9", "package": "Edge_Pt1.me1", "template": "PS_FX_LevelFX_Sparks_SmallSparksDirected_01",
+		{"name": "Emitter_9", "package": "Edge_Pt1.me1", "template": "PS_FX_Explosion_Heli_MainExplosion_01",
 				"position": [0.0, 0.0, 0.0], "basis": [[1, 0, 0], [0, 1, 0], [0, 0, 1]], "auto_activate": true},
 	])
 	assert_not_null(root)
@@ -169,7 +170,7 @@ func test_each_lod_is_drawn_over_its_own_distance_band() -> void:
 	assert_false(near.local_coords)
 	assert_true(near.visibility_aabb.has_point(Vector3.ZERO) and near.visibility_aabb.get_center().is_zero_approx(),
 			"the LOD band is measured to the box's centre, so the box must be centred on the emitter")
-	assert_eq(builder.counts.get("not built: PS_FX_LevelFX_Sparks_SmallSparksDirected_01"), 1)
+	assert_eq(builder.counts.get("not built: PS_FX_Explosion_Heli_MainExplosion_01"), 1)
 
 
 func test_a_sprite_undoes_the_levels_exposure() -> void:
@@ -217,3 +218,106 @@ func test_a_term_without_a_texture_is_not_a_sample_of_the_other_terms_texture() 
 	var sprite := MeParticles.sprite_material(params.material, params, null)
 	assert_false(sprite.get_shader_parameter("emissive_textured"))
 	assert_true(sprite.get_shader_parameter("opacity_textured"))
+
+
+static func _burst_lod(required: Dictionary, bursts: Array, life: float, rate := 0.0) -> Dictionary:
+	return {
+		"level": 0, "enabled": true, "material": _material(),
+		"required": {"props": required},
+		"spawn": {"props": {"Rate": _constant([rate]), "BurstList": bursts}},
+		"modules": [_module("Lifetime", {"Lifetime": _constant([life])})],
+	}
+
+
+func test_an_emitter_with_loops_plays_them_once_and_ends() -> void:
+	var lod := _burst_lod({"EmitterLoops": 2, "EmitterDuration": 1.0, "EmitterDelay": 0.5},
+			[{"Count": 3, "Time": 0.25}], 2.0)
+	var params := MeParticles.describe(lod, 0.0)
+	assert_true(params.one_shot)
+	assert_eq(params.amount, 6)
+	assert_eq(params.births.map(func(b: Array) -> float: return b[0]), [0.75, 0.75, 0.75, 2.25, 2.25, 2.25],
+			"each loop waits the delay again")
+	assert_almost_eq(float(params.cycle), 4.25, 0.001, "to the end of the last particle's life")
+
+
+func test_a_changing_spawn_rate_is_counted_out_over_the_emitters_time() -> void:
+	var lod := _burst_lod({"EmitterLoops": 1, "EmitterDuration": 2.0}, [], 1.0)
+	lod["spawn_curve"] = [[0.0, 0.0], [2.0, 20.0]]
+	var births: Array = MeParticles.describe(lod, 0.0).births
+	assert_between(births.size(), 19, 20)
+	assert_lt(births.filter(func(b: Array) -> bool: return b[0] < 1.0).size(), 6, "a quarter of them in the first half")
+
+
+func test_a_repeating_burst_is_over_before_its_slot_comes_round_again() -> void:
+	var lod := _burst_lod({"EmitterDuration": 2.0}, [{"Count": 4, "Time": 0.5}], 3.0)
+	var params := MeParticles.describe(lod, 0.0)
+	assert_false(params.one_shot)
+	var count: int = params.amount
+	for i in count:
+		var starts := float(params.cycle) * i / count
+		assert_gte(float(params.births[i][0]), 0.0, "a slot cannot give birth before it starts")
+		assert_lte(float(params.births[i][0]) + 3.0, float(params.cycle) + 0.001)
+		var into_loop := fposmod(starts + float(params.births[i][0]), 2.0)
+		assert_almost_eq(into_loop, fposmod(float(params.births[0][0]), 2.0), 0.001, "all of a burst at one moment")
+
+
+func test_a_particle_born_on_anothers_course_starts_where_that_one_is() -> void:
+	var spawner := _burst_lod({"EmitterLoops": 1, "EmitterDuration": 1.0}, [{"Count": 1, "Time": 0.5}], 2.0)
+	spawner["modules"].append(_module("Velocity", {"StartVelocity": _constant([10.0, 0.0, 0.0], "DistributionVectorConstant")}))
+	var source := MeParticles.source_of(spawner, false)
+	assert_eq(source.kind, 1)
+	assert_almost_eq(float(source.seconds), 2.5, 0.001)
+	assert_almost_eq((source.path[0] as Vector3).x, 0.0, 0.01)
+	assert_almost_eq((source.path[-1] as Vector3).x, 20.0, 0.5)
+	assert_true(MeParticles.source_of(spawner, true).is_empty(), "a repeating rider would need a repeating course")
+	spawner["enabled"] = false
+	assert_eq(MeParticles.source_of(spawner, false).kind, 0, "an emitter that is off has no particle to start on")
+
+
+func test_a_graph_becomes_a_shader_that_reads_its_nodes_in_order() -> void:
+	var graph := {
+		"nodes": [
+			{"op": "TextureSample", "in": {}, "texture": "T_Noise"},
+			{"op": "VertexColor", "in": {}},
+			{"op": "Multiply", "in": {"A": [0, "RGB"], "B": [1, null]}},
+		],
+		"emissive": [2, null], "opacity": [0, "A"]}
+	var written := ParticleGraph.new({"name": "M_Fire", "blend": "additive", "graph": graph})
+	assert_eq(written.problem, "")
+	assert_eq(written.textures.keys(), ["T_Noise"])
+	assert_string_contains(written.code, "blend_add")
+	var shader := Shader.new()
+	shader.code = written.code
+	assert_gt(shader.get_shader_uniform_list().size(), 0, "the shader does not compile")
+	graph["nodes"][0]["op"] = "Fresnel"
+	assert_ne(ParticleGraph.new({"name": "M", "blend": "additive", "graph": graph}).problem, "")
+
+
+func test_a_volume_that_shocks_gets_arcs_only_where_the_original_shows_nothing() -> void:
+	var hull := [{"vertices": [[0, 0, 0], [10, 3, 0.1]], "triangles": []}]
+	var basis := [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+	var fence := func(name: String, z: float, damage: String) -> Dictionary:
+		return {kind = "pain", name = name, package = "P.me1", position = [0.0, 0.0, z], basis = basis, hull = hull, damage_type = damage}
+	var manifest := {
+		"annotations": [fence.call("Bare", 0.0, "TdDmgType_ElectricShock"), fence.call("Sparking", 50.0, "TdDmgType_ElectricShock"),
+				fence.call("Wire", 100.0, "TdDmgType_BarbedWire")],
+		"emitters": [{template = "PS_FX_LevelFX_Sparks_ElectricFence_03_Spot@P", position = [5.0, 1.0, 50.0]}]}
+	MeParticles.mark_dangers(manifest)
+	var arcs: Array = manifest["emitters"].filter(func(e: Dictionary) -> bool: return e["template"] == MeParticles.ARCS)
+	assert_eq(arcs.map(func(e: Dictionary) -> String: return e["name"]), ["Bare"])
+	assert_almost_eq(float(arcs[0]["position"][0]), 5.0, 0.001)
+
+
+func test_a_volume_that_burns_gets_flames_switched_with_it_and_the_fireball_before_a_jet() -> void:
+	var basis := [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]]
+	var volume := func(name: String, size: Array) -> Dictionary:
+		return {kind = "pain", name = name, package = "P.me1", position = [0.0, 0.0, 0.0], basis = basis,
+				hull = [{"vertices": [[0, 0, 0], size], "triangles": []}], damage_type = "TdDmgType_Melee", starts_off = true}
+	var manifest := {
+		"annotations": [volume.call("Corridor", [4, 4, 50]), volume.call("Pipe", [2, 2, 2])],
+		"emitters": [{template = MeParticles.JETS + "01@P", position = [1.0, 1.0, 1.0]},
+				{template = MeParticles.FIREBALLS + "01@P", position = [1.0, 1.0, 40.0]}]}
+	MeParticles.mark_dangers(manifest)
+	var flames: Array = manifest["emitters"].filter(func(e: Dictionary) -> bool: return e["template"] == MeParticles.FLAMES)
+	assert_eq(flames.map(func(e: Dictionary) -> Array: return [e["name"], e["fire"], e["auto_activate"]]),
+			[["Corridor", MeParticles.FIREBALLS + "01@P", false], ["Pipe", MeParticles.JETS + "01@P", false]])

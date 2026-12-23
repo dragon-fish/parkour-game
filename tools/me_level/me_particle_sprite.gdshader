@@ -15,6 +15,8 @@ render_mode unshaded, blend_mix, depth_draw_never, cull_disabled, shadows_disabl
 // [ME:INFERRED] the vertex's Size is the particle's times the component's
 // scale, not doubled on the way.
 
+#include "res://tools/me_level/me_particle_billboard.gdshaderinc"
+
 uniform sampler2D sheet : source_color, filter_linear_mipmap, repeat_disable;
 // The sheet's grid, columns by rows, and whether the frame between two sub
 // images is a blend of both (PSUVIM_Linear_Blend) or the earlier alone.
@@ -55,17 +57,7 @@ varying vec2 uv_b;
 varying float sub_blend;
 
 void vertex() {
-	// As BaseMaterial3D's BILLBOARD_PARTICLES: face the camera, turn by the
-	// particle's rotation, keep the particle's scale (its size).
-	mat4 mat_world = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]),
-			normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);
-	mat_world = mat_world * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0),
-			vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0),
-			vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));
-	MODELVIEW_MATRIX = VIEW_MATRIX * mat_world;
-	MODELVIEW_MATRIX = MODELVIEW_MATRIX * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0),
-			vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0),
-			vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));
+	MODELVIEW_MATRIX = VIEW_MATRIX * billboard(MODEL_MATRIX, INV_VIEW_MATRIX, INSTANCE_CUSTOM.x);
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
 
 	float total = sub_images.x * sub_images.y;

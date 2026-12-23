@@ -53,10 +53,18 @@ SPATIAL_FIELDS = {
     'Acceleration': ('Acceleration',),
     'AccelerationOverLifetime': ('AccelOverLife',),
     'Location': ('StartLocation',),
+    'LocationPrimitiveCylinder': ('StartLocation',),
+    'LocationPrimitiveSphere': ('StartLocation',),
 }
 LENGTH_FIELDS = {
     'Size': ('StartSize',),
     'Velocity': ('StartVelocityRadial',),
+    'LocationPrimitiveCylinder': ('StartRadius', 'StartHeight'),
+    'LocationPrimitiveSphere': ('StartRadius',),
+}
+# Factors per axis of the original's space: reordered to Godot's axes, no unit.
+FACTOR_FIELDS = {
+    'VelocityOverLifetime': ('VelOverLife',),
 }
 # Arrays of four-byte elements say nothing of their element type; these are
 # object references, those are floats. Any other such array is carried as ints.
@@ -400,11 +408,14 @@ def convert(module_class, field, dist):
     direction in the emitter's space)."""
     spatial = field in SPATIAL_FIELDS.get(module_class, ())
     length = field in LENGTH_FIELDS.get(module_class, ())
-    if dist is None or not (spatial or length):
+    factor = field in FACTOR_FIELDS.get(module_class, ())
+    if dist is None or not (spatial or length or factor):
         return dist
     vector = dist['class'].startswith('DistributionVector')
 
     def conv(v):
+        if factor:
+            return [v[0], v[2], v[1]] if vector else list(v)
         if not vector:
             return [c / UU for c in v]
         return _godot_vector(v, length_only=not spatial)
@@ -510,7 +521,82 @@ def particle_material(packages, ref):
             out['supported'] = False
         else:
             out[key] = term
+    if out['unlit']:
+        # The whole graph, for what a product of factors does not cover.
+        graph = material_graph(packages, root_reader, props, textures)
+        if graph is not None:
+            out['graph'] = graph
     return out, textures
+
+
+GRAPH_SLOTS = (('EmissiveColor', 'emissive'), ('Opacity', 'opacity'), ('Distortion', 'distortion'))
+# The node kinds the builder writes a shader for (me_particle_graph.gd), and
+# which of their properties it needs. A material with any other has no graph.
+GRAPH_OPS = {
+    'Multiply': (), 'Add': (), 'Subtract': (), 'Divide': (), 'Power': (), 'OneMinus': (), 'SquareRoot': (),
+    'Sine': ('Period',), 'Cosine': ('Period',), 'LinearInterpolate': (), 'AppendVector': (), 'If': (), 'Clamp': (),
+    'Constant': ('R',), 'Constant2Vector': ('R', 'G'), 'Constant3Vector': ('R', 'G', 'B'),
+    'Constant4Vector': ('R', 'G', 'B', 'A'), 'ScalarParameter': ('DefaultValue',), 'VectorParameter': ('DefaultValue',),
+    'ConstantClamp': ('Min', 'Max'), 'ComponentMask': ('R', 'G', 'B', 'A'), 'Desaturation': ('LuminanceFactors',),
+    'TextureCoordinate': ('UTiling', 'VTiling', 'CoordinateIndex'), 'Panner': ('SpeedX', 'SpeedY'),
+    'Rotator': ('CenterX', 'CenterY', 'Speed'), 'Time': (), 'VertexColor': (), 'MeshEmitterVertexColor': (),
+    'TextureSample': (), 'TextureSampleParameter2D': (), 'ParticleSubUV': (), 'SceneTexture': ('ScreenAlign',),
+    'ScreenPosition': ('ScreenAlign',), 'PixelDepth': (), 'SceneDepth': (), 'DepthBiasedAlpha': ('BiasScale',),
+}
+
+
+def material_graph(packages, reader, props, textures):
+    """{'nodes': [{'op', its properties, 'in': {input: [node, mask or None]}}],
+    'emissive' | 'opacity' | 'distortion': [node, mask or None]}, every node
+    after the ones it reads; None when a node is of a kind the builder cannot
+    write."""
+    nodes, placed, found = [], {}, []
+
+    def link_of(link):
+        expr = link.get('Expression') if isinstance(link, dict) else None
+        if not isinstance(expr, Ref):
+            return None
+        return [place(expr.reader, expr.index), _mask(link)]
+
+    def place(r, index):
+        r, index = resolve(packages, r, index)
+        if (id(r), index) in placed:
+            return placed[id(r), index]
+        op = r.pkg.class_of(r.pkg.exports[index - 1])[len('MaterialExpression'):]
+        if op not in GRAPH_OPS:
+            raise LookupError(op)
+        values = object_props(packages, r, index)
+        node = {'op': op, 'in': {}}
+        for key in GRAPH_OPS[op]:
+            if values.get(key) is not None:
+                node[key] = _plain(values[key])
+        if op in ('TextureSample', 'TextureSampleParameter2D', 'ParticleSubUV'):
+            texture = values.get('Texture')
+            if _reference_name(texture) is None:
+                raise LookupError('%s without a texture' % op)
+            node['texture'] = _reference_name(texture)
+            found.append(texture)
+        for key, value in values.items():
+            wire = link_of(value)
+            if wire is not None:
+                node['in'][key] = wire
+        nodes.append(node)
+        placed[id(r), index] = len(nodes) - 1
+        return len(nodes) - 1
+
+    out = {'nodes': nodes}
+    try:
+        for slot, key in GRAPH_SLOTS:
+            link = props.get(slot)
+            wire = link_of(link)
+            if wire is not None:
+                out[key] = wire
+            elif isinstance(link, dict) and link.get('UseConstant'):
+                raise LookupError('%s is a constant' % slot)
+    except LookupError:
+        return None
+    textures.extend(found)
+    return out
 
 
 def _mask(link):
@@ -607,6 +693,9 @@ class Templates:
             for emitter in self.systems[name]['emitters']:
                 for lod in emitter['lods']:
                     material = lod.get('material') or {}
+                    for node in (material.get('graph') or {}).get('nodes', []):
+                        if 'texture' in node:
+                            wanted.add(node['texture'])
                     for term in (material.get('emissive'), material.get('opacity')):
                         for factor in (term or {}).get('factors', []):
                             if factor['kind'] == 'texture':
@@ -675,6 +764,7 @@ class Templates:
             fluid_ref = object_props(self.packages, *resolve(self.packages, type_data.reader, type_data.index)) \
                 .get('PhysXParSys')
             out['type_data']['fluid'] = physx_fluid(self.packages, fluid_ref)
+        out['spawn_curve'] = _spawn_curve(self.packages, props.get('SpawnModule'))
         out['modules'] = [module(self.packages, m) for m in props.get('Modules') or [] if m is not None]
         # module() names the material; the reference itself is wanted here.
         required = props.get('RequiredModule')
@@ -686,6 +776,20 @@ class Templates:
             self.textures.update(texture_bakes(self.baker, [r for r in refs if _reference_name(r) not in self.textures]))
         out['material'] = material
         return out
+
+
+def _spawn_curve(packages, ref):
+    """[[emitter time in seconds, particles a second], ...] of a Spawn module
+    whose Rate is a curve, or None. Its InVal is the emitter's TIME, not a
+    share of a particle's life: the corridor's fireball peaks at 1.5, which
+    the samples over [0, 1] of distribution() never reach."""
+    if not isinstance(ref, Ref):
+        return None
+    rate = object_props(packages, *resolve(packages, ref.reader, ref.index)).get('Rate')
+    dist = _distribution_field(packages, rate)
+    if dist is None or dist['kind'] != 'curve' or not dist['points']:
+        return None
+    return [[p['in'], p['out'][0]] for p in dist['points']]
 
 
 def physx_fluid(packages, ref):

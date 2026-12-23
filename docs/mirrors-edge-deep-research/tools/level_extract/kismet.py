@@ -83,6 +83,31 @@ def _actor_id(mr, index):
     return '%s.%s' % (package_key(mr.label), export['name'])
 
 
+def _toggles(mr, props):
+    """[{group, time, action, forwards, backwards}] of a matinee's toggle
+    tracks: what a group's actors are switched to and when. The group's actors
+    are the ones on the variable link of its name."""
+    out = []
+    for link in _struct_array(mr, props.get('VariableLinks')):
+        for var in _int_array(mr, link.get('LinkedVariables')):
+            if var <= 0 or mr.pkg.class_of(mr.pkg.exports[var - 1]) != 'InterpData':
+                continue
+            for group in _int_array(mr, _props(mr, var).get('InterpGroups')):
+                gp = _props(mr, group)
+                for track in _int_array(mr, gp.get('InterpTracks')):
+                    if track <= 0 or mr.pkg.class_of(mr.pkg.exports[track - 1]) != 'InterpTrackToggle':
+                        continue
+                    tp = _props(mr, track)
+                    for key in _struct_array(mr, tp.get('ToggleTrack')):
+                        out.append({'group': str(gp.get('GroupName') or 'InterpGroup'),
+                                    'time': round(float(key.get('Time', 0.0)), 4),
+                                    # ETTA_Off is the enum's first value, so it is not written.
+                                    'action': str(key.get('ToggleAction') or 'ETTA_Off')[len('ETTA_'):].lower(),
+                                    'forwards': bool(tp.get('bFireEventsWhenForwards', True)),
+                                    'backwards': bool(tp.get('bFireEventsWhenBackwards', True))})
+    return out
+
+
 def _interp(mr, props):
     """A matinee's length, what its event tracks fire and when, and whether
     it ANIMATES a skeleton (an InterpTrackAnimControl)."""
@@ -251,6 +276,9 @@ def read_package(packages, mr, actors, variables, mesh_of=None):
                         actors[aid]['base'] = _actor_id(mr, base)
         if cls == 'SeqAct_Interp':
             node['length'], node['events_at'], animated = _interp(mr, props)
+            toggles = _toggles(mr, props)
+            if toggles:
+                node['toggles_at'] = toggles
             if animated:
                 node['_animated'] = True
             # The name matinee.collect() gives the same action.

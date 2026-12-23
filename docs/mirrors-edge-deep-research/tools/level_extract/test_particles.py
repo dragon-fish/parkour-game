@@ -152,6 +152,41 @@ class MaterialTests(unittest.TestCase):
             self.assertIsNone(P._term(None, reader, 1, None, []))
 
 
+class GraphTests(unittest.TestCase):
+    def setUp(self):
+        self.reader = fake_reader([
+            ('Multiply_0', 'MaterialExpressionMultiply', 0),         # 1
+            ('TextureSample_0', 'MaterialExpressionTextureSample', 0),  # 2
+            ('Panner_0', 'MaterialExpressionPanner', 0),             # 3
+            ('T_Noise', 'Texture2D', 0),                             # 4
+            ('Fresnel_0', 'MaterialExpressionFresnel', 0),           # 5
+        ])
+
+    def link(self, i, *channels):
+        return {'Expression': P.Ref(self.reader, i), **{'Mask' + c: True for c in channels}}
+
+    def graph(self, table, props):
+        textures = []
+        a, b = patched(table)
+        with a, b:
+            return P.material_graph(None, self.reader, props, textures), textures
+
+    def test_a_node_read_twice_is_written_once_and_after_what_it_reads(self):
+        table = {1: {'A': self.link(2, 'G'), 'B': self.link(2, 'R')},
+                 2: {'Texture': P.Ref(self.reader, 4), 'Coordinates': self.link(3)}, 3: {'SpeedX': 0.1}}
+        graph, textures = self.graph(table, {'EmissiveColor': self.link(1), 'Opacity': self.link(2, 'A')})
+        self.assertEqual([n['op'] for n in graph['nodes']], ['Panner', 'TextureSample', 'Multiply'])
+        self.assertEqual(graph['nodes'][2]['in'], {'A': [1, 'G'], 'B': [1, 'R']})
+        self.assertEqual((graph['emissive'], graph['opacity']), ([2, None], [1, 'A']))
+        self.assertEqual([t.index for t in textures], [4])
+
+    def test_a_node_the_builder_cannot_write_leaves_the_material_without_a_graph(self):
+        graph, textures = self.graph({1: {'A': self.link(2), 'B': self.link(5)}, 2: {'Texture': P.Ref(self.reader, 4)}, 5: {}},
+                                     {'EmissiveColor': self.link(1)})
+        self.assertIsNone(graph)
+        self.assertEqual(textures, [])
+
+
 class EmitterTests(unittest.TestCase):
     def collect(self, groups):
         exports = [('PersistentLevel', 'Level', 0)]
@@ -193,6 +228,12 @@ class EmitterTests(unittest.TestCase):
     def test_without_physx_the_physx_only_group_goes(self):
         self.assertFalse(P.physx_relevant({'bPhysXMutatable': True, 'Group': 'PhysXOnly'}, enhanced=False))
         self.assertTrue(P.physx_relevant({'bPhysXMutatable': True, 'Group': 'PhysXRemove'}, enhanced=False))
+
+
+class FactorTests(unittest.TestCase):
+    def test_a_factor_over_life_changes_axes_and_keeps_its_size(self):
+        dist = {'class': 'DistributionVectorConstant', 'kind': 'constant', 'value': [0.5, 0.0, 50.0]}
+        self.assertEqual(P.convert('VelocityOverLifetime', 'VelOverLife', dist)['value'], [0.5, 50.0, 0.0])
 
 
 class FluidTests(unittest.TestCase):

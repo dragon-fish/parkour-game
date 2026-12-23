@@ -583,6 +583,45 @@ func test_an_emitter_is_switched_on_by_the_graph_and_off_again_by_a_respawn() ->
 	assert_false(steam.emitting)
 
 
+func test_an_emitter_that_plays_once_plays_again_each_time_it_is_turned_on() -> void:
+	var made := await _runner({})
+	var runner: KismetRunner = made["runner"]
+	var holder := Node3D.new()
+	var blast := GPUParticles3D.new()
+	blast.one_shot = true
+	blast.emitting = false
+	holder.add_child(blast)
+	add_child_autofree(holder)
+	runner._actors["p.Emitter_1"] = [holder]
+	runner._set_actor("p.Emitter_1", "on", 1)
+	assert_true(blast.emitting)
+	# Gone out by itself, as the node does at the end of its one cycle.
+	blast.emitting = false
+	runner._set_actor("p.Emitter_1", "on", 1)
+	assert_true(blast.emitting, "a second blast never came")
+
+
+func test_a_toggle_track_switches_its_groups_actors_at_its_keys() -> void:
+	var made := await _runner({
+		"start": _n("SeqEvent_LevelLoaded", [["Out", [["blast", 0]]]]),
+		"blast": _n("SeqAct_Interp", [["Completed", []]], {length = 1.0, vars = {"Explo": ["flames"]}, toggles_at = [
+			{group = "explo", time = 0.0, action = "on", forwards = true, backwards = true},
+			{group = "explo", time = 0.5, action = "off", forwards = true, backwards = true}]}),
+	}, {"flames": {cls = "SeqVar_Object", actor = "p.Emitter_1"}})
+	var runner: KismetRunner = made["runner"]
+	var holder := Node3D.new()
+	var flames := GPUParticles3D.new()
+	flames.emitting = false
+	holder.add_child(flames)
+	add_child_autofree(holder)
+	runner._actors["p.Emitter_1"] = [holder]
+	await wait_physics_frames(10)
+	assert_true(runner._actor_on("p.Emitter_1"), "the key at 0 fires with the start")
+	await wait_physics_frames(50)
+	assert_false(runner._actor_on("p.Emitter_1"), "the key half way through never came")
+	assert_false(flames.emitting)
+
+
 func test_a_fight_there_is_nobody_to_have_is_won() -> void:
 	var made := await _runner({
 		"start": _n("SeqEvent_LevelLoaded", [["Out", [["begins", 0]]]]),
