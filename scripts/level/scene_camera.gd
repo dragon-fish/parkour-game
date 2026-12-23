@@ -31,6 +31,35 @@ func pose(_plays: Array, time: float) -> void:
 	_camera.fov = _at("fov_", time).x if not (film["fov_times"] as PackedFloat32Array).is_empty() else FOV_DEG
 
 
+## What the level stops drawing with distance, and from how far: everything, while
+## this camera has the view. The distances are set for eyes inside the level, and a
+## camera half a kilometre off saw the towers lose their pieces one by one.
+var _ranges: Dictionary[GeometryInstance3D, float] = {}
+
+
+func _take_the_view() -> void:
+	super()
+	if _viewer == null or not _ranges.is_empty():
+		return
+	var level := get_parent()
+	while level.get_parent() != null and level.get("player") == null:
+		level = level.get_parent()
+	for node: Node in level.find_children("*", "GeometryInstance3D", true, false):
+		var drawn := node as GeometryInstance3D
+		# One with a beginning is a level of detail: they take turns by distance.
+		if drawn.visibility_range_end > 0.0 and drawn.visibility_range_begin <= 0.0:
+			_ranges[drawn] = drawn.visibility_range_end
+			drawn.visibility_range_end = 0.0
+
+
+func _hand_back() -> void:
+	super()
+	for drawn: GeometryInstance3D in _ranges:
+		if is_instance_valid(drawn):
+			drawn.visibility_range_end = _ranges[drawn]
+	_ranges.clear()
+
+
 ## Not somewhere to stand.
 func view_transform() -> Variant:
 	return null

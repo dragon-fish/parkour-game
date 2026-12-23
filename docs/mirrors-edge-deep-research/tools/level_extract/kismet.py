@@ -358,7 +358,7 @@ def mark_cutscenes(graph):
     skipped with the jump key, and SeqAct_Interp.bIsSkippable is what allows
     it -- 44 sequences across the game, and skipping one is this same thing,
     the sequence taken to its end. To those are added the animated ones that
-    take the player's input away going in or teleport the player from one of
+    take the player's input away or walk the player in going in, or teleport the player from one of
     their own outputs: four the original does not let the player skip (the
     Factory's pursuit, the Scraper's helicopter) and that are still nothing
     but a wait here. Never one that loops: two of the 44 do, and played
@@ -381,7 +381,8 @@ def mark_cutscenes(graph):
         if node['cls'] != 'SeqAct_Interp' or props.get('bLooping'):
             continue
         if props.get('bIsSkippable') or animated and (
-                any(nodes[up]['cls'] == 'SeqAct_TdDisablePlayerInput' for up in fed_by.get(nid, []))
+                any(nodes[up]['cls'] in ('SeqAct_TdDisablePlayerInput', 'SeqAct_TdIntoCutscene')
+                    for up in fed_by.get(nid, []))
                 or any(moves_the_player(target) for out in node['outs'] for target, _ in out['to'])):
             node['cutscene'] = True
             # The teleport that puts the player INTO the cutscene: onto the

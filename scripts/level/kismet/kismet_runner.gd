@@ -1069,10 +1069,16 @@ func _run_interp(id: String, node: Dictionary, input: int, state: Dictionary) ->
 			state["direction"] = -1
 			_drive_matinee(id, "reverse")
 		2:
+			# DO NOT show it at its place again after stopping it, nor at all when
+			# it was over already. Showing one poses its bodies, and a first-person
+			# body takes the view: the Shard's jump for the helicopter starts one
+			# scene and stops the last, which was over, and the last had the view
+			# for the whole of the next.
+			if _playing.has(id):
+				_seek_matinee(id, at)
 			state["direction"] = 0
 			_playing.erase(id)
 			_drive_matinee(id, "stop")
-			_seek_matinee(id, at)
 			return
 		3:
 			state["direction"] = 0

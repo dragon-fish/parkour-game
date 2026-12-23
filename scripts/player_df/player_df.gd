@@ -777,6 +777,10 @@ func _open_the_door_ahead(delta: float) -> void:
 func _trace_kick(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
 	var ray := PhysicsRayQueryParameters3D.create(from, to)
 	ray.exclude = [get_rid()]
+	# Only what stops the body, and what is there to be kicked. A lamp's housing
+	# keeps the sun off and stops nobody; asked of every layer, it took the kick
+	# meant for the door behind it.
+	ray.collision_mask = collision_mask | KickTarget.LAYER
 	var hit := space.intersect_ray(ray)
 	if hit.is_empty() or BargeMove.is_interactable(hit.collider):
 		return hit
