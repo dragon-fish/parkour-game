@@ -608,7 +608,13 @@ class Evaluator:
         # name, every light card whose colour is one such parameter kept the
         # root's black default instead of the instance's colour.
         name = props.get('ParameterName', 'None')
-        if self.cube is not None and self._is_cube_sample(idx, cls, props):
+        if self._is_cube_sample(idx, cls, props):
+            # DO NOT let it into `coords`: its coordinate is a reflection vector,
+            # and chosen as the one the image is baked in, every real texture of
+            # the facade is reduced to its average and the tower comes out flat.
+            if self.cube is None:
+                self.unsupported['cube map'] += 1
+                return np.full(4, 0.5)
             return np.full(4, self.cube)
         if cls in ('MaterialExpressionTextureSample', 'MaterialExpressionTextureSampleParameter2D'):
             reader, ref = mr, (props.get('Texture') or (None, 0))[1]
