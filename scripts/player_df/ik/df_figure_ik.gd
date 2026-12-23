@@ -97,7 +97,6 @@ var _ledge: Variant = null
 var _shimmy_travel := 0.0
 ## A ledge corner being rounded: {ledge, next, progress}, or null.
 var _corner: Variant = null
-var _corner_time := 0.0
 ## The shoulders as the clip has them this frame, before the chest's turn.
 var _shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 
@@ -160,9 +159,8 @@ func read_move(move: StringName, move_pose: DfMovePose, grounded: bool, seconds:
 	_ledge = move_pose.ledge if (move == &"Grab" and move_pose.variant == "hang") or move == &"GrabTransfer" else null
 	hanging = (move == &"Swing" or move == &"Zipline") and move_pose.anchor != null
 	var cornering := move == &"Grab" and move_pose.variant == "corner" and move_pose.ledge != null and move_pose.turn_ledge != null
-	_corner_time = _corner_time + seconds if cornering else 0.0
 	_corner = {ledge = move_pose.ledge, next = move_pose.turn_ledge,
-		progress = minf(_corner_time / maxf(move_pose.duration, 1e-3), 1.0)} if cornering else null
+		progress = move_pose.corner_progress} if cornering else null
 	_shimmy_travel = float(move_pose.side) if _ledge != null or _corner != null else 0.0
 	var planting := (move == &"Grab" and move_pose.variant == "mantle") \
 		or (move == &"Ladder" and move_pose.variant == "exit") \
@@ -201,7 +199,7 @@ func begin_pose() -> void:
 	arm_rig.restore()
 	# The clip sets the grip spacing. Narrowing it to the model's shoulder
 	# width lets the trailing hand catch up to the planted one.
-	if _ledge != null or _corner != null or (hands != null and hands.weight > 1e-3):
+	if _ledge != null or (hands != null and hands.weight > 1e-3):
 		for side in 2:
 			var source := figure.worn._source[arm_rig.legs[side].thigh]
 			_shoulders[side] = figure._sampled.world_position(source)
@@ -451,7 +449,8 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	if on_screen != null and on_screen.name in SHIMMY_CLIPS and on_screen.seconds > 0.0:
 		cycle = fposmod((on_screen.time - on_screen.from) / on_screen.seconds, 1.0)
 	if _corner != null:
-		hands.update_corner(_corner.ledge, _corner.next, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress)
+		var reach := minf(arm_rig.length(0), arm_rig.length(1))
+		hands.update_corner(_corner.ledge, _corner.next, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress, reach)
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
 	if line_owns_arms:

@@ -95,6 +95,7 @@ func pose() -> DfMovePose:
 		# was going. DO NOT report the turn's sign: an inside corner turns the
 		# other way and would play the opposite hand over hand.
 		out = DfMovePose.of("corner", _corner_side, grab.corner_duration)
+		out.corner_progress = _corner_progress()
 		out.turn_ledge = {lip = _corner_edge + _corner_normal * DfLedgeQuery.ANCHOR_MARGIN, face_normal = _corner_normal}
 	else:
 		out = DfMovePose.of("hang", _shimmy, 0.0)

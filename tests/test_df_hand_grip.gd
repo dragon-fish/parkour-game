@@ -58,3 +58,43 @@ func test_shimmy_reaches_past_the_leading_shoulder_while_the_other_hand_holds() 
 		grip.update(ledge, shoulders, 1.0, 1.0 / 60.0, direction, 0.98)
 		assert_true(grip.targets[1 - lead].is_equal_approx(support))
 		assert_gt((grip.targets[lead] - start).dot(travel.normalized()), travel.length())
+
+# The two lips meet at the origin. Both directions finish travelling along -Z.
+func test_corner_lead_makes_room_before_the_support_follows() -> void:
+	for direction: float in [-1.0, 1.0]:
+		var grip := DfHandGrip.new(func(from: Vector3, to: Vector3) -> Vector3:
+			if from.x != to.x:
+				return Vector3(0, from.y, from.z)
+			return _ray(from, to))
+		var side := Vector3.RIGHT * direction
+		var old := {lip = -side * 0.55, face_normal = Vector3.BACK}
+		var next := {lip = Vector3.FORWARD * 0.65, face_normal = side}
+		var shoulders: Array[Vector3] = [old.lip + Vector3.LEFT * 0.2, old.lip + Vector3.RIGHT * 0.2]
+		grip.update(old, shoulders, 1.0, 1.0 / 60.0)
+		var lead := 1 if direction > 0.0 else 0
+		var wrist_height := grip.targets[lead].y
+		var first := 0.0
+		var opened := false
+		var both := false
+		var final := 0.0
+		for frame in 61:
+			grip.update_corner(old, next, 1.0, 1.0 / 60.0, direction, frame / 60.0, 0.62)
+			var a := grip.targets[lead]
+			var b := grip.targets[1 - lead]
+			if minf(a.y, b.y) > wrist_height + 0.001:
+				fail_test("Both hands lifted at once")
+				return
+			if a.z < 0.0 and is_equal_approx(a.y, wrist_height) and b.z > 0.0:
+				if first == 0.0:
+					first = a.z
+				elif a.z < first - 0.01:
+					opened = true
+			if b.z < 0.0:
+				if not opened or a.z >= b.z:
+					fail_test("Trailing hand crossed the lead or arrived before it made room")
+					return
+				if not both:
+					final = a.z
+				both = true
+		assert_true(both)
+		assert_lt(grip.targets[lead].z, final)
