@@ -1,7 +1,10 @@
 """Regression checks for reading a material that covers nothing; no game assets
 required. The expression graph is a stand-in for a package's exports."""
+import collections
 import unittest
 from unittest import mock
+
+import numpy as np
 
 import materials
 
@@ -96,6 +99,43 @@ class DrawsNothingTests(unittest.TestCase):
         for blend in ('BLEND_Opaque', 'BLEND_Additive', 'BLEND_Modulate'):
             reader = graph({'BlendMode': blend}, 2, ('MaterialExpressionConstant', {}, {}))
             self.assertFalse(self.draws_nothing(reader), blend)
+
+
+class FakeBaker:
+    """Texture `ref` is a flat image of the value given for it; 9 is a cube."""
+
+    def __init__(self, stored):
+        self.stored = stored
+        self.stats = collections.Counter()
+
+    def sampled(self, _mr, ref):
+        return np.full((8, 8, 4), materials.to_linear(np.array(self.stored[ref])))
+
+    def cube_colour(self, _mr, _ref):
+        return np.array([0.1, 0.2, 0.3, 1.0])
+
+
+@mock.patch.object(materials.Evaluator, 'props', _props)
+@mock.patch.object(materials.Evaluator, 'inputs', _inputs)
+@mock.patch.object(materials.Evaluator, 'coordinate', lambda self, link: (1, 1.0, 1.0) if link else (0, 1.0, 1.0))
+@mock.patch.object(materials.Evaluator, '_is_cube_sample', lambda self, idx, cls, props: 'Cube' in cls)
+class EvaluationTests(unittest.TestCase):
+    def test_a_cube_map_does_not_choose_the_coordinates_the_image_is_baked_in(self):
+        # A facade is a picture plus a reflection. The reflection vector as the
+        # baking coordinate reduced the picture to its average colour.
+        reader = graph({}, 2,
+                       ('MaterialExpressionAdd', {}, {'A': 3, 'B': 4}),
+                       ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 9)}, {'Coordinates': 5}),
+                       ('MaterialExpressionTextureSample', {'Texture': ('obj', 7)}, {'Coordinates': 5}),
+                       ('MaterialExpressionReflectionVector', {}, {}))
+        evaluator = materials.Evaluator(FakeBaker({7: 0.0}), reader, {})
+        value = evaluator.node(2)
+        self.assertEqual(len(evaluator.coords), 1, 'the picture alone is on a coordinate')
+        np.testing.assert_allclose(value[0, 0, :3], [0.1, 0.2, 0.3], atol=1e-6)
+
+    def test_a_colour_written_and_read_back_is_itself(self):
+        c = np.linspace(0.0, 1.0, 33)
+        np.testing.assert_allclose(materials.to_srgb(materials.to_linear(c)), c, atol=1e-6)
 
 
 if __name__ == '__main__':

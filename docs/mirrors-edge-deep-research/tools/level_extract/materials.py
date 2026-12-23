@@ -123,6 +123,19 @@ def _baker_tint(baker):
 _SOURCE_HASH = hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:12]
 
 
+def to_linear(c):
+    c = np.clip(c, 0.0, None)
+    return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def to_srgb(c):
+    c = np.clip(c, 0.0, 1.0)
+    return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1.0 / 2.4) - 0.055)
+
+
+CUBE_FACES = ('FacePosX', 'FaceNegX', 'FacePosY', 'FaceNegY', 'FacePosZ', 'FaceNegZ')
+
+
 class MaterialBaker:
     def __init__(self, packages, max_px, report):
         self.packages = packages
@@ -130,6 +143,7 @@ class MaterialBaker:
         self.stats = collections.Counter()
         report['materials'] = self.stats
         self._pixels = {}
+        self._sampled = {}
         self._cache_dir = os.path.join(packages.cache_dir, 'bakes')
         os.makedirs(self._cache_dir, exist_ok=True)
 
@@ -166,6 +180,42 @@ class MaterialBaker:
             self._pixels[key] = self._decode(tr, ti)
             self.stats['texture_ok' if self._pixels[key] is not None else 'texture_unusable'] += 1
         return self._pixels[key]
+
+    def sampled(self, mr, ref):
+        """A texture as the material graph reads it: colour linear, alpha as
+        stored. The constants and factors of a graph are linear, and so is
+        every product and power in it. DO NOT evaluate on the stored values:
+        a blue catwalk came out (0.04, 0.25, 0.94) where its BakerColor says
+        (0.24, 0.52, 0.96), and evaluated linear it is (0.22, 0.51, 0.94).
+        A colour is encoded again only where an image is written (to_srgb)."""
+        tr, ti = self.resolve(mr, ref)
+        if not tr:
+            return None
+        key = (tr.label, ti)
+        if key not in self._sampled:
+            pixels = self.texture(mr, ref)
+            props = tr.props(ti)[0] or {}
+            if pixels is not None and props.get('SRGB', True) is not False \
+                    and 'Normalmap' not in str(props.get('CompressionSettings')):
+                pixels = np.concatenate([to_linear(pixels[..., :3]), pixels[..., 3:]], -1)
+            self._sampled[key] = pixels
+        return self._sampled[key]
+
+    def cube_colour(self, mr, ref):
+        """The average colour, linear, of what a cube map reflects, or None.
+        Whether it is stored encoded is the cube's own flag, not its faces'."""
+        tr, ti = self.resolve(mr, ref)
+        if not tr or tr.pkg.class_of(tr.pkg.exports[ti - 1]) != 'TextureCube':
+            return None
+        props = tr.props(ti)[0] or {}
+        means = []
+        for face in CUBE_FACES:
+            link = props.get(face)
+            pixels = self.texture(tr, link[1]) if isinstance(link, tuple) and link[0] == 'obj' else None
+            if pixels is not None:
+                colour = pixels[..., :3] if props.get('SRGB', True) is False else to_linear(pixels[..., :3])
+                means.append(colour.mean(axis=(0, 1)))
+        return np.append(np.mean(means, axis=0), 1.0) if means else None
 
     def _decode(self, tr, ti, follow=True):
         props, native = tr.props(ti)
@@ -281,7 +331,7 @@ class MaterialBaker:
         color = np.broadcast_to(color, shape + (3,)) if color.ndim == 1 else resize(color, shape)
         alpha = alpha[..., :1]
         alpha = np.broadcast_to(alpha, shape + (1,)) if alpha.ndim == 1 else resize(alpha, shape)
-        rgba = np.clip(np.concatenate([color, alpha], -1), 0.0, 1.0)
+        rgba = np.concatenate([to_srgb(color), np.clip(alpha, 0.0, 1.0)], -1)
         coord = chosen
         if coord[0] == 'computed':
             self.stats['computed_coordinates'] += 1
@@ -333,8 +383,8 @@ class MaterialBaker:
                 # cube sample included, and the white of a cube at 1 turned
                 # every lit window white. [ME:INFERRED] the towers' cubes
                 # reflect a dark city; the cube's own texture is not read.
-                out['diffuse_png'] = png_base64(np.concatenate([np.clip(diffuse, 0.0, 1.0), rgba[..., 3:]], -1))
-                rgba = np.concatenate([albedo, rgba[..., 3:]], -1)
+                out['diffuse_png'] = png_base64(np.concatenate([to_srgb(diffuse), rgba[..., 3:]], -1))
+                rgba = np.concatenate([to_srgb(albedo), rgba[..., 3:]], -1)
                 out['png'] = png_base64(rgba)
                 # The share every pixel has is a sheen over the whole surface,
                 # what rises above it is a mirror in part of it. One would cost
@@ -404,7 +454,7 @@ class MaterialBaker:
             return None
         v = v[..., :3] if v.shape[-1] >= 3 else np.repeat(v[..., :1], 3, -1)
         v = np.broadcast_to(v, shape + (3,)) if v.ndim == 1 else resize(v, shape)
-        v = np.clip(v, 0.0, 1.0)
+        v = to_srgb(v)
         return v if float(v.max()) >= EMISSION_MIN else None
 
     def _normal(self, ev, ins, shape):
@@ -450,9 +500,10 @@ class MaterialBaker:
         surface (a stormdrain floor, a pipe) and becomes a clearcoat only --
         drawn metallic, the airlock floor was a mirror showing the sky indoors.
         A surface whose diffuse comes from the cube almost everywhere is using
-        it as ambient light, not as a mirror: no mirror there."""
+        it as ambient light, not as a mirror: no mirror there, and the colour
+        is the one the cube really has. The Shard's towers are nothing else."""
         colours = {}
-        for cube in (0.0, 1.0):
+        for cube in (0.0, 1.0, None):
             ev = Evaluator(self, mr, params, coordinate)
             ev.cube = cube
             ins = ev.inputs(root)
@@ -470,10 +521,12 @@ class MaterialBaker:
         mirror_sky = colours[('DiffuseColor', 1.0)] - diffuse
         sheen_sky = colours[('EmissiveColor', 1.0)] - colours[('EmissiveColor', 0.0)]
         albedo = np.clip(diffuse + mirror_sky, 0.0, 1.0)
+        actual = np.clip(colours[('DiffuseColor', None)], 0.0, 1.0)
         brightness = np.maximum(albedo.mean(-1), 1e-3)
         mirror = np.clip(np.abs(mirror_sky).mean(-1) / brightness, 0.0, 1.0)
         if mirror.mean() > MIRROR_AMBIENT_SHARE:
             mirror = np.zeros_like(mirror)
+            albedo = diffuse = actual
         sheen = float(np.clip(np.abs(sheen_sky).mean(-1) / brightness, 0.0, 1.0).mean())
         if mirror.max() < 0.05 and sheen < 0.01:
             return None
@@ -536,7 +589,7 @@ class Evaluator:
         self.shape = None
         self.coords = []
         self.unsupported = collections.Counter()
-        # A cube map sample's value, or None to count it unsupported (0.5).
+        # A cube map sample's value, or None for the cube's own average colour.
         self.cube = None
 
     def inputs(self, idx):
@@ -612,17 +665,23 @@ class Evaluator:
             # DO NOT let it into `coords`: its coordinate is a reflection vector,
             # and chosen as the one the image is baked in, every real texture of
             # the facade is reduced to its average and the tower comes out flat.
-            if self.cube is None:
+            if self.cube is not None:
+                return np.full(4, self.cube)
+            reader, ref = mr, (props.get('Texture') or (None, 0))[1]
+            if isinstance(self.params.get(name), tuple):
+                reader, ref = self.params[name]
+            colour = self.baker.cube_colour(reader, ref) if ref else None
+            if colour is None:
                 self.unsupported['cube map'] += 1
                 return np.full(4, 0.5)
-            return np.full(4, self.cube)
+            return colour
         if cls in ('MaterialExpressionTextureSample', 'MaterialExpressionTextureSampleParameter2D'):
             reader, ref = mr, (props.get('Texture') or (None, 0))[1]
             if isinstance(self.params.get(name), tuple):
                 reader, ref = self.params[name]
             link = ins.get('Coordinates')
             self.coords.append((bool(link and link['expr'] > 0), self.coordinate(link)))
-            pixels = self.baker.texture(reader, ref)
+            pixels = self.baker.sampled(reader, ref)
             if pixels is None:
                 return np.full(4, 0.5)
             if self.coordinate_filter is not None and self.coords[-1][1] != self.coordinate_filter:

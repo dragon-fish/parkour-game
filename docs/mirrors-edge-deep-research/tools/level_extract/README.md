@@ -181,6 +181,15 @@ neighbouring sections and `_Bac` is the skyline.
 from `Engine.u`'s `Default__BlockingVolume`; the extractor refuses a volume whose
 archetype is outside its package and does not set both.
 
+**A material goes by its path**, `VH_Sedan_01.M_Outside`, never by its name: every
+vehicle has an `M_Outside`, and up to 29 names a chapter stand for materials that
+look different. Names are compared without case wherever the original looks one
+up (`common.name_key`).
+
+**The graph is evaluated in linear light.** Colour textures are decoded first,
+normal maps and whatever stores `SRGB=False` are not, and an image is encoded
+again only as it is written. A cube map reads as its own average colour.
+
 **Textures are baked, not copied.** The original packs data into channels and
 tints with parameters: the skyscrapers' `_D` texture is R and G detail plus a
 B glass mask, averaged and multiplied by a `DiffuseColor` parameter, and drawn
