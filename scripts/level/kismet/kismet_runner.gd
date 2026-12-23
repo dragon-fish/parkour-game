@@ -70,6 +70,10 @@ const THE_PLAYER := &"the player"
 const PLAYER_VARIABLES := ["SeqVar_Player", "SeqVar_TdLocalPawn"]
 ## Outputs of a Used event that say the press did NOT happen.
 const NOT_PRESSED := ["Unused", "Aborted"]
+## What only a gun can bring about, taken as done when its package arrives: nobody
+## here has one. The Shard's server hall opens its far doors on four clusters shot
+## to pieces, and without this the chapter ends in that room.
+const DONE_WITHOUT_A_GUN := ["servers_destroyed"]
 const LEVEL_START := ["SeqEvent_LevelLoaded", "SeqEvent_LevelStartup", "SeqEvent_LevelBeginning"]
 ## [ME:CONFIRMED] no jump, no crouch and walking pace in a lift car; the
 ## original says so with SeqAct_TdInElevator on the car's button.
@@ -397,7 +401,7 @@ func _start_level(label: String) -> void:
 	for id: String in _nodes:
 		var cls: String = _nodes[id]["cls"]
 		# LevelReset is the original's own word for a respawn.
-		if (cls in LEVEL_START or (cls == "SeqEvent_LevelReset" and _starts > 1)) and _is_loaded(_nodes[id]["package"]):
+		if (_starts_with_its_package(_nodes[id]) or (cls == "SeqEvent_LevelReset" and _starts > 1)) and _is_loaded(_nodes[id]["package"]):
 			_fire_event(id, ["Loaded and Visible", "Out"])
 	var actor: String = checkpoint_actors.get(label, "")
 	for id: String in _events_of.get(actor, []):
@@ -413,9 +417,15 @@ func _on_packages_changed(loaded: Array[String], unloaded: Array[String]) -> voi
 		_forget_package(key)
 	for key in loaded:
 		for id: String in _nodes:
-			if _nodes[id]["package"] == key and _nodes[id]["cls"] in LEVEL_START:
+			if _nodes[id]["package"] == key and _starts_with_its_package(_nodes[id]):
 				_fire_event(id, ["Loaded and Visible", "Out"])
 	_drain()
+
+
+func _starts_with_its_package(node: Dictionary) -> bool:
+	if node["cls"] in LEVEL_START:
+		return true
+	return node["cls"] == "SeqEvent_RemoteEvent" and str(_prop(node, "EventName", "")) in DONE_WITHOUT_A_GUN
 
 
 func _forget_package(key: String) -> void:
@@ -788,12 +798,12 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			# The chapter's end, REACHED rather than walked out of the graph:
 			# the original puts an outro between the last touch and this node
 			# -- a delay, a matinee, a cutscene -- and ending on the touch
-			# would cut the outro off. NextLevelName is not followed; one
-			# chapter is all this project loads.
+			# would cut the outro off. What comes next is Story's to say, not
+			# NextLevelName's.
 			_tell("%s: the chapter is over" % id)
 			var done := get_tree().root.get_node_or_null("PauseUi")
 			if done != null:
-				done.go_to_main_menu()
+				done.complete_level()
 			_fire(id, 0)
 		"SeqAct_TdPlayerFail":
 			# The original's "you did not make it": under a train, off the

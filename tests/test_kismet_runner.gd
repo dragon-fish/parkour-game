@@ -557,6 +557,17 @@ func test_a_fight_nobody_turns_up_to_is_over_as_it_begins() -> void:
 	assert_eq(_reached(runner, "aborted"), 0)
 
 
+func test_a_way_that_opens_on_gunfire_is_open_from_the_start() -> void:
+	var made := await _runner({
+		"shot": _n("SeqEvent_RemoteEvent", [["Out", [["open", 0]]]], {props = {EventName = "servers_destroyed"}}),
+		"open": _probe("open"),
+		"other": _n("SeqEvent_RemoteEvent", [["Out", [["not_yet", 0]]]], {props = {EventName = "something_else"}}),
+		"not_yet": _probe("not_yet"),
+	})
+	assert_eq(_reached(made["runner"], "open"), 1)
+	assert_eq(_reached(made["runner"], "not_yet"), 0)
+
+
 func test_a_cutscene_is_played_through_in_a_frame_and_its_keys_fire_in_order() -> void:
 	var made := await _runner({
 		"e": _n("SeqEvent_LevelBeginning", [["Out", [["cs", 0]]]]),
