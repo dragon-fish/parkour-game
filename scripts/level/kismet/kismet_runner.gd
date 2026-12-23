@@ -797,6 +797,10 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			# swings shut for good, and ends by reaching the checkpoint outside
 			# it; played through in a frame, the body is still inside.
 			var reached := _checkpoint_named(node)
+			if reached != null and not _carried and node.get("touched_only", false) \
+					and reached.has_meta(Checkpoint.SHAPED_META):
+				_fire(id, 0)
+				return
 			var walker: Node = _player()
 			if reached != null and walker != null and walker.has_method("touch_checkpoint"):
 				_tell("%s reaches checkpoint %s%s" % [id, reached.name, " and the cutscene leaves the player there" if _carried else ""])

@@ -1363,6 +1363,10 @@ func _checkpoints(manifest: Dictionary, movers: NodePath = NodePath(), sequences
 		var restores := _checkpoint_restores(c, manifest, movers, sequences)
 		if not restores.is_empty():
 			checkpoint.set("restores", restores)
+		var triggers: Array = manifest.get("checkpoint_triggers", {}).get(Common.actor_id(str(c["package"]), str(c["name"])), [])
+		if _shape_as_triggers(checkpoint, triggers):
+			group.add_child(checkpoint)
+			continue
 		var box := BoxShape3D.new()
 		box.size = Vector3.ONE * CHAPTER_CHECKPOINT_BOX_M
 		var collision := CollisionShape3D.new()
@@ -1371,6 +1375,58 @@ func _checkpoints(manifest: Dictionary, movers: NodePath = NodePath(), sequences
 		checkpoint.add_child(collision)
 		group.add_child(checkpoint)
 	return group
+
+
+## {TdCheckpoint actor: [trigger, ...]}: the triggers whose touch alone reaches it
+## (kismet.py, mark_checkpoint_triggers).
+static func checkpoint_triggers(kismet: Dictionary) -> Dictionary:
+	var out := {}
+	for node: Dictionary in kismet.get("nodes", {}).values():
+		for linked: String in node.get("vars", {}).get("Checkpoint", []) if node.has("touched_by") else []:
+			var to: Array = out.get_or_add(str(kismet["vars"].get(linked, {}).get("actor", "")), [])
+			for actor: String in node["touched_by"]:
+				var trigger: Dictionary = kismet["actors"][actor]["trigger"]
+				if not trigger in to:
+					to.append(trigger)
+	return out
+
+
+## Shapes a checkpoint as its triggers, where they stand; the node itself stays
+## where a respawn puts the body. Each is felt TOUCH_REACH over its top, as the
+## runner's own zones are. False, and nothing added, when none has a shape.
+func _shape_as_triggers(checkpoint: Area3D, triggers: Array) -> bool:
+	var names := Common.NameAllocator.new()
+	var reach: float = KISMET_RUNNER_SCRIPT.TOUCH_REACH
+	for trigger: Dictionary in triggers:
+		var zone := _matinee_trigger(trigger, false)
+		if zone == null:
+			continue
+		for collision: CollisionShape3D in zone.get_children():
+			var at := checkpoint.transform.affine_inverse() * zone.transform * collision.transform
+			if collision.shape is CylinderShape3D:
+				(collision.shape as CylinderShape3D).height += reach
+				at = at.translated(Vector3.UP * reach * 0.5)
+			else:
+				# Points about the shape's own middle, for the handles to be at it.
+				var points := (collision.shape as ConvexPolygonShape3D).points
+				var middle := Vector3.ZERO
+				for point in points:
+					middle += point / points.size()
+				var raised := PackedVector3Array()
+				for point in points:
+					raised.append(point - middle)
+					raised.append(point - middle + Vector3.UP * reach)
+				(collision.shape as ConvexPolygonShape3D).points = raised
+				at = at * Transform3D(Basis.IDENTITY, middle)
+			zone.remove_child(collision)
+			collision.name = names.take("CollisionShape3D")
+			collision.transform = at
+			checkpoint.add_child(collision)
+		zone.free()
+	if checkpoint.get_child_count() == 0:
+		return false
+	checkpoint.set_meta(Checkpoint.SHAPED_META, true)
+	return true
 
 
 ## What a respawn onto this checkpoint has to put the level into, as node paths

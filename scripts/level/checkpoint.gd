@@ -27,6 +27,9 @@ extends Area3D
 
 ## Side of the box a level's importer gives a checkpoint that has no shape of its own.
 const STAND_IN_M := 4.0
+## On a checkpoint shaped like the original's own trigger, which its Kismet has in a
+## place of its own: KismetRunner leaves reaching it to the shape, which can be moved.
+const SHAPED_META := &"me_trigger_shape"
 
 ## Announced as 「检查点 <display_name> 已保存」 when this becomes the active
 ## respawn. Leave empty for a silent checkpoint -- no line is shown at all.

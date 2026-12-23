@@ -475,6 +475,9 @@ def mark_useful(graph, built_actors, built_matinees, handled_elsewhere=frozenset
         return [n for n in out if n in nodes]
 
     def has_effect(node, useful):
+        if node.get('touched_only'):
+            # The checkpoint in the shell has this trigger's shape.
+            return False
         if node['cls'] in EFFECTS:
             return True
         if node['cls'] == 'SeqAct_Interp':
@@ -537,10 +540,10 @@ UNCONDITIONAL = ('SeqAct_Delay', 'SeqAct_ActivateRemoteEvent', 'SeqEvent_RemoteE
 def mark_checkpoint_triggers(graph):
     """Lists on each SeqAct_TdCheckpoint the triggers whose touch alone reaches it.
 
-    A TdCheckpoint has no shape, so the shell hangs a stand-in box on each; one
-    listed here has the original's own trigger instead, and the level retires
-    the box. One reached only past a condition is not listed and keeps it: the
-    condition may be a fight or a cutscene this project has not got."""
+    A TdCheckpoint has no shape: the shell gives it that of the triggers listed
+    here, or a stand-in box. One reached only past a condition is not listed and
+    has the box: the condition may be a fight or a cutscene this project has not
+    got. `touched_only` marks an action nothing but those touches reaches."""
     nodes, actors = graph['nodes'], graph['actors']
     listeners = {}
     for nid, node in nodes.items():
@@ -563,6 +566,32 @@ def mark_checkpoint_triggers(graph):
             todo += [t[0] for out in nodes[at]['outs'] for t in out['to']]
             if nodes[at]['cls'] == 'SeqAct_ActivateRemoteEvent':
                 todo += listeners.get(str((nodes[at].get('props') or {}).get('EventName', '')).lower(), [])
+    leads_to = {}
+    for nid, node in nodes.items():
+        out = [t[0] for o in node['outs'] for t in o['to']] + [port for port in node.get('ports', []) if port]
+        if node['cls'] == 'SeqAct_ActivateRemoteEvent':
+            out += listeners.get(str((node.get('props') or {}).get('EventName', '')).lower(), [])
+        for target in out:
+            leads_to.setdefault(target, []).append(nid)
+        for o in node['outs']:
+            if o.get('from'):
+                for t in o['to']:
+                    leads_to.setdefault(t[0], []).append(o['from'])
+    for nid, node in nodes.items():
+        if not node.get('touched_by'):
+            continue
+        seen, todo, only = {nid}, [nid], True
+        while todo and only:
+            for before in leads_to.get(todo.pop(), []):
+                if before in seen or before not in nodes:
+                    continue
+                seen.add(before)
+                if nodes[before]['cls'] in UNCONDITIONAL:
+                    todo.append(before)
+                elif nodes[before].get('originator') not in node['touched_by']:
+                    only = False
+        if only:
+            node['touched_only'] = True
 
 
 def collect(packages, report, built_actors=frozenset(), built_matinees=frozenset(), handled_elsewhere=frozenset(),
@@ -612,7 +641,7 @@ def collect(packages, report, built_actors=frozenset(), built_matinees=frozenset
         nodes[node_id].update(patch)
     report['kismet']['overridden'] = sorted((overrides or {}).keys())
     graph = {'persistent': package_key(packages.persistent), 'nodes': nodes, 'vars': variables, 'actors': actors}
-    kept, originating = mark_useful(graph, built_actors, built_matinees, handled_elsewhere)
     mark_checkpoint_triggers(graph)
+    kept, originating = mark_useful(graph, built_actors, built_matinees, handled_elsewhere)
     report['kismet']['event_zones'] = {'useful': kept, 'of': originating}
     return graph

@@ -83,14 +83,23 @@ class CutsceneTests(unittest.TestCase):
 
 
 class CheckpointTriggerTests(unittest.TestCase):
-    def reached(self, middle):
+    def point(self, middle, *also):
         def node(cls, to, **more):
             return dict({'cls': cls, 'outs': [{'name': 'Touched', 'to': [[t, 0] for t in to]}]}, **more)
         graph = {'actors': {'p.Trigger': {'trigger': {}}}, 'vars': {}, 'nodes': {
             'touch': node('SeqEvent_Touch', ['middle'], originator='p.Trigger'),
             'middle': node(middle, ['point']), 'point': node('SeqAct_TdCheckpoint', [])}}
+        for i, cls in enumerate(also):
+            graph['nodes']['also%d' % i] = node(cls, ['point'])
         kismet.mark_checkpoint_triggers(graph)
-        return graph['nodes']['point'].get('touched_by', [])
+        return graph['nodes']['point']
+
+    def reached(self, middle):
+        return self.point(middle).get('touched_by', [])
+
+    def test_one_a_cutscene_reaches_as_well_is_left_to_the_graph_too(self):
+        self.assertTrue(self.point('SeqAct_Delay').get('touched_only'))
+        self.assertFalse(self.point('SeqAct_Delay', 'SeqAct_Interp').get('touched_only'))
 
     def test_a_touch_that_leads_straight_to_a_checkpoint_stands_in_for_its_box(self):
         self.assertEqual(self.reached('SeqAct_Delay'), ['p.Trigger'])

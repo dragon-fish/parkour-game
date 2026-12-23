@@ -187,6 +187,9 @@ func _build_split(config: Dictionary, manifest: Dictionary, paths: Dictionary, r
 	var base: String = (paths.shell as String).get_basename()
 	var sections: Array[PackedScene] = []
 	var shell_origins := {}
+	var kismet_path := Common.project_path(Common.EXTRACT_DIR).path_join(config["id"]).path_join("kismet.json")
+	var kismet: Dictionary = Common.read_json(kismet_path) if FileAccess.file_exists(kismet_path) else {}
+	manifest["checkpoint_triggers"] = ShellBuilder.checkpoint_triggers(kismet)
 	for entry: Dictionary in config["sections"]:
 		var section: String = entry["name"]
 		var started := Time.get_ticks_msec()
@@ -214,8 +217,6 @@ func _build_split(config: Dictionary, manifest: Dictionary, paths: Dictionary, r
 	var chapter := _section_of(manifest, "")
 	var chapter_geometry: Node3D = _geometry_builder().build(chapter, str(config["id"]).to_pascal_case() + "ChapterGeometry")
 	manifest["shell_origins"] = shell_origins
-	var kismet_path := Common.project_path(Common.EXTRACT_DIR).path_join(config["id"]).path_join("kismet.json")
-	var kismet: Dictionary = Common.read_json(kismet_path) if FileAccess.file_exists(kismet_path) else {}
 	var streaming := ShellBuilder.new().build_streaming(manifest, kismet, base + "_kismet.res")
 	if streaming != null:
 		chapter_geometry.add_child(streaming)
