@@ -676,3 +676,24 @@ func test_the_turn_key_looks_back_from_a_ladder_but_not_while_climbing() -> void
 	w.step(30)
 	assert_eq(c.moves.current_name, MoveNames.LADDER)
 	assert_lt(DfCharacter.wrap_angle(c.yaw), deg_to_rad(-150.0))
+
+## The original's cables are caught from anywhere under them, not from arm's length.
+func test_a_cable_with_a_corridor_is_caught_from_well_below_but_not_from_beside() -> void:
+	for case: Array in [[0.0, 0.0, true], [1.0, 0.0, true], [2.0, 0.0, false], [0.0, -26.0, false]]:
+		_fresh()
+		var c := w.character
+		_install([{kind = "zipline", points = [Vector3(0, 5.2, 10), Vector3(0, 4.2, -30)], corridor = Vector3(1.3, 4.0, 1.0)}])
+		w.place(Vector3(case[0], 0, case[1]))
+		w.input.set_move(0, 1)
+		w.input.press_jump()
+		w.step(1)
+		w.input.release_jump()
+		var caught := false
+		var fastest := 0.0
+		for i in 60:
+			w.step(1)
+			if c.moves.current_name == MoveNames.ZIPLINE:
+				caught = true
+				fastest = maxf(fastest, c.velocity.length())
+		assert_eq(caught, case[2], "from %.1f beside, at %.0f" % [case[0], case[1]])
+		assert_lt(fastest, 12.0, "yanked up to the cable")

@@ -22,6 +22,8 @@ var offset := 0.0
 ## Seconds the line takes no one after it lets go.
 var cooldown := 0.6
 var _entry := Vector3.ZERO
+## ATTACH_TIME, or longer where a line is caught from further off.
+var _attach_time := ATTACH_TIME
 
 func _init(p_character, p_paths: Array) -> void:
 	super(p_character)
@@ -50,6 +52,12 @@ func _contact_on(_path: DfLinePath, point: Vector3) -> Vector3:
 func _blocked(_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
 	return character.body.sweeper.raycast(from, from.lerp(to, 0.97)).hit
 
+## Whether a body with its contact at `at` is near enough to `sample`, the point
+## of the line nearest it, to be caught.
+func _within(p_path: DfLinePath, at: Vector3, sample: DfLinePath.Sample) -> bool:
+	return DfLinePath.planar_distance(at, sample.position) <= p_path.reach \
+		and at.distance_squared_to(_contact_on(p_path, sample.position)) <= p_path.reach ** 2
+
 ## Also out of a reach for a ledge that has not touched it yet, as ME's volumes
 ## take the body: the first of the two it meets is the one it holds. DO NOT leave
 ## the reach out: a bar with a lip anywhere over it is then flown past.
@@ -71,12 +79,11 @@ func offer(from: DfMove) -> bool:
 			continue
 		var along := candidate.nearest(at)
 		var sample := candidate.at(along)
-		if DfLinePath.planar_distance(at, sample.position) > candidate.reach:
+		if not _within(candidate, at, sample):
 			continue
 		var point := _contact_on(candidate, sample.position)
 		var distance := at.distance_squared_to(point)
-		if distance > candidate.reach ** 2 or distance >= best \
-				or not _accepts(candidate, point, sample.tangent, along):
+		if distance >= best or not _accepts(candidate, point, sample.tangent, along):
 			continue
 		if distance > 1e-6 and _blocked(candidate, at, point):
 			continue
@@ -92,6 +99,7 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	c.consume_down()
 	c.jumped = false
 	c.fall.reset(c.body.feet.y)
+	_attach_time = ATTACH_TIME
 	_attach()
 	c.velocity = Vector3.ZERO
 
@@ -103,10 +111,10 @@ func exit(_to: StringName) -> void:
 	path.ready_at = c.telemetry.tick + ceili(cooldown / c.tick_seconds)
 
 ## Moves the footing to `feet`, drawn in from where the body was caught over
-## ATTACH_TIME. False when the body could not get there.
+## its attach time. False when the body could not get there.
 func _place(feet: Vector3, dt: float) -> bool:
 	var c = character
-	var target := _entry.lerp(feet, minf(c.moves.time / ATTACH_TIME, 1.0))
+	var target := _entry.lerp(feet, minf(c.moves.time / _attach_time, 1.0))
 	var delta: Vector3 = target - c.footing
 	if c.body.move(delta).moved < 0.98:
 		return false

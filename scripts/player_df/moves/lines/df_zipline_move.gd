@@ -6,6 +6,15 @@ extends DfHandLineMove
 # It speeds up downhill and slows uphill, never below zip_speed; crouch lets
 # go, the end of the cable lets go, and a jump does nothing.
 
+## [ME:CONFIRMED TdMove_IntoZipLine] a body is flown up to its cable at its own
+## level speed and no slower than this, m/s. DO NOT give it a fixed time: from
+## three metres under, that is a yank.
+const RISE_SPEED := 4.0
+## [ME:CONFIRMED TdZiplineVolume] a cable takes no one this near its far end.
+const LANDING_STRIP := 5.0
+## Metres past either end of a cable a body may still catch it.
+const PAST_END := 1.0
+
 var _speed := 0.0
 
 func _init(p_character, p_paths: Array) -> void:
@@ -16,13 +25,33 @@ func _init(p_character, p_paths: Array) -> void:
 func _accepts_from(from: DfMove) -> bool:
 	return from.name == MoveNames.DODGE_JUMP or super(from)
 
+## A cable with a corridor is caught by where the body is under it, as the
+## original's: its volume is a tall narrow box along the cable, tested against
+## the body's middle, so that a jump anywhere under it takes hold. DO NOT widen a
+## reach round the hands instead: a sphere big enough below is as big sideways.
+func _within(p_path: DfLinePath, at: Vector3, sample: DfLinePath.Sample) -> bool:
+	if p_path.corridor == Vector3.ZERO:
+		return super(p_path, at, sample)
+	var c = character
+	var off := at - sample.position
+	if absf(off.dot(sample.tangent)) > PAST_END:
+		return false
+	off.y -= line_cfg.grip_height - c.standing_height * 0.5
+	var right := DfLinePath.right_of(sample.tangent)
+	var up := off.dot(right.cross(sample.tangent))
+	return absf(off.dot(right)) <= p_path.corridor.x and up >= -p_path.corridor.y and up <= p_path.corridor.z
+
 func _accepts(p_path: DfLinePath, point: Vector3, tangent: Vector3, p_offset: float) -> bool:
 	var c = character
-	return not c.grounded and c.footing.y < point.y and p_offset < p_path.length \
+	return not c.grounded and c.footing.y < point.y and p_offset < p_path.length - (0.0 if p_path.corridor == Vector3.ZERO else LANDING_STRIP) \
 		and c.forward.dot(DfLinePath.flat(tangent)) > 1e-6
 
 func _attach() -> void:
 	_speed = maxf(line_cfg.zip_speed, character.horizontal_speed)
+	if path.corridor != Vector3.ZERO:
+		var feet := path.at(offset).position
+		feet.y -= line_cfg.grip_height
+		_attach_time = maxf(ATTACH_TIME, feet.distance_to(_entry) / maxf(RISE_SPEED, character.horizontal_speed))
 
 func look_limits() -> DfLookLimits:
 	var tangent := path.at(offset).tangent
@@ -34,7 +63,9 @@ func pose() -> DfMovePose:
 	var sample := path.at(offset)
 	var out := DfMovePose.of()
 	out.facing = DfLinePath.yaw_of(sample.tangent)
-	out.anchor = sample.position
+	# Nothing in the hands until they are nearly there.
+	if character.moves.time >= _attach_time - ATTACH_TIME:
+		out.anchor = sample.position
 	out.bar = sample.tangent
 	return out
 

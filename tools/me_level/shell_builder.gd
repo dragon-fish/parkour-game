@@ -609,7 +609,7 @@ static func origins(shell: Node) -> Dictionary:
 	while not todo.is_empty():
 		var node: Node = todo.pop_back()
 		var found := {}
-		for meta in [Common.PACKAGE_META, Common.ACTOR_META, Common.MATINEE_META]:
+		for meta in [Common.PACKAGE_META, Common.ACTOR_META, Common.MATINEE_META, DfLevelLines.CORRIDOR_META]:
 			if node.has_meta(meta):
 				found[String(meta)] = node.get_meta(meta)
 		if not found.is_empty():
@@ -704,8 +704,25 @@ func _interest_lines(annotations: Array, placements: Array) -> Node3D:
 		# gave the Subway's tunnel swings a 5.75 m capsule, catchable from the
 		# far rail. InterestLine.KIND_REACH owns this number; see its note.
 		_stamp(line, a)
+		if a["kind"] == "zipline":
+			line.set_meta(DfLevelLines.CORRIDOR_META, corridor_of(a, points))
 		group.add_child(line)
 	return group
+
+
+## How far the original's volume goes to either side of the line, below and above
+## it: see DfLevelLines.CABLE_CORRIDOR, which stands in for one without a hull.
+static func corridor_of(a: Dictionary, points: Array[Vector3]) -> Vector3:
+	var along := (points[-1] - points[0]).normalized()
+	var right := Vector3(-along.z, 0.0, along.x).normalized()
+	var up := right.cross(along)
+	var volume := Common.transform_of(a)
+	var out := Vector3.ZERO
+	for hull: Dictionary in a.get("hull", []):
+		for v: Array in hull["vertices"]:
+			var off := volume * Common.v3(v) - points[0]
+			out = out.max(Vector3(absf(off.dot(right)), -off.dot(up), off.dot(up)))
+	return out if out.x > 0.1 and out.y > 0.1 else DfLevelLines.CABLE_CORRIDOR
 
 
 ## Yaw-only basis whose -Z is InterestLine.front(). The original's WallNormal

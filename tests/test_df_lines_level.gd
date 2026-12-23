@@ -58,3 +58,10 @@ func test_a_reread_keeps_the_records_and_skips_twins_and_lines_out_of_the_world(
 		assert_true(is_same(first[i], second[i]), "the same record on a reread")
 	level.process_mode = Node.PROCESS_MODE_DISABLED
 	assert_eq(DfLevelLines.read(get_tree(), cache).size(), 0)
+
+func test_a_cable_brings_its_own_corridor() -> void:
+	var line := _interest_line(InterestLine.Kind.ZIPLINE, [Vector3(0, 9, 0), Vector3(0, 6, -20)], Vector3(0, 0, -1))
+	add_child_autofree(line)
+	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], DfLevelLines.CABLE_CORRIDOR)
+	line.set_meta(DfLevelLines.CORRIDOR_META, Vector3(1.8, 4.8, 1.7))
+	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], Vector3(1.8, 4.8, 1.7))

@@ -1,6 +1,14 @@
 class_name DfLevelLines
 extends RefCounted
 
+## Metres to either side of a cable, below it and above it, that the middle of a
+## body may be in to catch it. [ME:DERIVED] the medians of the 21 cables' volumes;
+## a line stamped with CORRIDOR_META has its own (0.6 to 2.2, 1.6 to 4.8, 0.1 to
+## 2.1), which is how a level says a cable is to be jumped for from well below.
+const CABLE_CORRIDOR := Vector3(1.3, 2.9, 1.1)
+## Set by the ME importer: ShellBuilder.corridor_of().
+const CORRIDOR_META := &"line_corridor"
+
 # The interest lines a PKG level supplies, as dfgk InterestLine records for
 # DfLines. Kept apart from DfLines so the mod itself (and the parity harness,
 # which runs it outside any level) does not depend on the level scripts.
@@ -71,6 +79,8 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 	if kind == "ladder":
 		points.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y < b.y)
 	var record := {kind = kind, points = points}
+	if kind == "zipline":
+		record["corridor"] = line.get_meta(CORRIDOR_META, CABLE_CORRIDOR)
 	if kind == "ladder":
 		record["front"] = line.front()
 		record["pipe"] = line.pipe
