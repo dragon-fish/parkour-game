@@ -61,8 +61,9 @@ static func basis_of(columns: Array) -> Basis:
 	return Basis(v3(columns[0]), v3(columns[1]), v3(columns[2]))
 
 
+## An actor whose Location is left out of the package stands at the origin.
 static func transform_of(entry: Dictionary) -> Transform3D:
-	return Transform3D(basis_of(entry["basis"]), v3(entry["position"]))
+	return Transform3D(basis_of(entry["basis"]), v3(entry.get("position", [0.0, 0.0, 0.0])))
 
 
 ## Node name of a mover (an InterpActor placement), from its package and
