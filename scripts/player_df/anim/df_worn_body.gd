@@ -40,15 +40,12 @@ const HEAD_SCALES := {"beriul_body": 0.85}
 ## at a quicker cadence while it is worn (DfStrideWarp.legs). Its legs are
 ## shorter than the figure's; at the figure's full stride a crouch walk splits
 ## them.
-## HANG_*: where a hand let go in the hang turn rests, from its shoulder: down,
-## out to its side and forward, as shares of its arm's length. The palm at the
-## side of the waist, a little in front of the hip, the arm loose. Further out
-## the elbow wings out (hands on hips); straight down and back the hand goes
-## behind the body.
 static var STRIDE := 0.8
-static var HANG_DOWN := 0.72
-static var HANG_OUT := -0.05
-static var HANG_FORWARD := 0.22
+## Free wrist offset in arm lengths. A negative forward component keeps
+## the hand behind the raised knee when the body swings open.
+static var HANG_DOWN := 0.91
+static var HANG_OUT := 0.32
+static var HANG_FORWARD := -0.13
 
 ## The figure this body copies.
 var figure: Node3D

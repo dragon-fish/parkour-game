@@ -532,23 +532,22 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	var w := hands.weight
 	if w < 1e-3:
 		return
-	# A hand let go hangs below its shoulder, out to its side and back off the wall.
-	var across := _shoulders[0] - _shoulders[1]
-	across.y = 0.0
-	across = across.normalized()
-	var clip_hands: Array[Quaternion] = [pose.rotation[arm_rig.legs[0].foot], pose.rotation[arm_rig.legs[1].foot]]
+	# Follow the torso as it swings open, independent of the clip's shoulder twist.
+	var right := forward.cross(Vector3.UP)
 	for side in 2:
 		var arm := arm_rig.legs[side]
 		var target := pose.world_position(arm.foot).lerp(hands.targets[side], w)
 		var free := hands.freed(side)
 		if free > 0.0:
 			var length := arm_rig.length(side)
-			var out := across * (1.0 if side == 0 else -1.0)
+			var out := right * (-1.0 if side == 0 else 1.0)
 			var down := (Vector3.DOWN + out * H.HANG_OUT + forward * -H.HANG_BACK).normalized() * H.HANG_REACH
 			if f.worn._own_hang:
 				down = Vector3.DOWN * DfWornBody.HANG_DOWN + out * DfWornBody.HANG_OUT + forward * DfWornBody.HANG_FORWARD
 			var hang := pose.world_position(arm.thigh) + down * length
-			target = target.lerp(hang, free)
+			# The fingertips pass the thigh late in the release. Peak the
+			# outward arc there, then let the hand fall back to the side.
+			target = target.lerp(hang, free) + out * (length * 0.42 * sin(PI * free * free))
 		arm_rig.reach(side, target, forward, true)
 	if (_ledge if _ledge != null else hands.last_ledge) == null:
 		return
@@ -558,7 +557,19 @@ func _bend_arms(line_owns_arms: bool) -> void:
 		var free := hands.freed(side)
 		var now := (pose.world_position(arm.ball) - pose.world_position(arm.foot)).normalized()
 		arm_rig.turn_foot(side, Quaternion.IDENTITY.slerp(DfLegRig._arc(now, fingers), w * (1.0 - free)))
-		# A hand let go is carried by its forearm as the clip holds it there, not
-		# held to the world.
 		if free > 0.0:
-			arm_rig.turn_local(arm.foot, pose.rotation[arm.foot].slerp(clip_hands[side], free))
+			var inward := right * (1.0 if side == 0 else -1.0)
+			_relax_hand(side, inward, free)
+
+func _relax_hand(side: int, inward: Vector3, free: float) -> void:
+	var arm := arm_rig.legs[side]
+	var lower := pose.world_position(arm.foot) - pose.world_position(arm.calf)
+	var ahead := lower.normalized().lerp(Vector3.DOWN, 0.3).normalized()
+	var palm := (inward - ahead * inward.dot(ahead)).normalized()
+	# Finish the palm roll before the forearm swings through the half-turn
+	# where shortest-arc interpolation can reverse direction.
+	_flatten_palm(side, ahead, smoothstep(0.0, 0.66, free), palm)
+	for chain: PackedInt32Array in _fingers[side]:
+		for bone in chain:
+			pose.set_rotation(bone, pose.rotation[bone].slerp(pose.rest_rotation[bone], free))
+	arm_rig.curl(side, _fingers[side], ahead.cross(palm).normalized(), deg_to_rad(12.0) * free)
