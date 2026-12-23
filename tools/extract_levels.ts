@@ -8,12 +8,10 @@
  *   bun tools/extract_levels.ts --jobs 4         four at a time
  *
  * A chapter's extraction is one Python process that never touches another
- * chapter's output, so the only reason they ran one after another was that
- * nothing ran them otherwise: a full pass was half an hour of one core while
- * fifteen sat idle, and is three minutes now.
+ * chapter's output, so they can run side by side.
  *
- * SIX AT A TIME, not one per core. A chapter peaks around 1.2 GB and the Mall
- * half again that; eight at once ran a 32 GB machine out of memory mid-parse.
+ * TWO AT A TIME, not one per core. A large chapter holds about 6 GB; six at once
+ * ran a 32 GB machine out of memory, and six chapters failed in their materials.
  *
  * THE BUILD STAYS SERIAL. Every chapter writes the same mesh library, and two
  * builders in it would race over the same files.
@@ -26,7 +24,7 @@ import { spawn, spawnSync } from "node:child_process";
 const ROOT = join(import.meta.dir, "..");
 const LEVELS = join(ROOT, ".private/scenes/local_debug_levels/mirrors_edge/levels");
 const EXTRACT = join(ROOT, "docs/mirrors-edge-deep-research/tools/level_extract/extract.py");
-const DEFAULT_JOBS = 6;
+const DEFAULT_JOBS = 2;
 
 function findGodot(): string | null {
   const engine = join(ROOT, ".engine");
