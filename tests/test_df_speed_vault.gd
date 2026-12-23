@@ -255,6 +255,16 @@ func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 		t.box(Vector3(0, 4.4, FACE - 0.2), Vector3(6, 5, 0.4)), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
 
+## Pipes side by side, the look past the first coming down between two of them.
+func test_a_gap_between_pipes_too_narrow_for_the_body_does_not_stop_the_vault() -> void:
+	# Pressed against them, at a walk, at a run, and at a run too early.
+	for from: Array in [[FACE + 0.45, 1.2], [FACE + 4.0, 1.2], [LONG_RUN_Z, 1.2], [LONG_RUN_Z, 3.2]]:
+		var run := _run_at(func(t: DfWorld) -> void:
+			for z: float in [0.1, 0.35, 0.74]:
+				t.box(Vector3(0, 1.34, FACE - z), Vector3(6, 0.2, 0.16)), from[1], {table = "ME", start_z = from[0]})
+		assert_has(run.seen, MoveNames.SPEED_VAULT, "from %.1f, jumped at %.1f" % from)
+		assert_lt(run.end_z, FACE - 0.3)
+
 ## A roof's lip with a railing on it, set back further than the body can lean in.
 func test_a_railing_set_back_on_a_lip_is_vaulted_onto_the_roof_behind_it() -> void:
 	var run := _run_at(func(t: DfWorld) -> void:

@@ -86,7 +86,7 @@ class Limits:
 	## along for a wall.
 	var across_height := 0.0
 	## Not dfgk's: look from above too where the column met nothing. For a body
-	## rising through the air: the edge of a platform is thinner than the column's
+	## in the air: the edge of a platform, or a pipe, is thinner than the column's
 	## rays are apart, and is passed between two of them.
 	var slabs := false
 
@@ -197,12 +197,21 @@ static func _tell_over(rig: DfProbeRig, out: VaultHit, limits: Limits, far: Dict
 	out.over = far.over
 	out.far_point = far.point
 	out.over_distance = limits.over_probe_distance
-	if not out.over and limits.deep_over_distance > limits.over_probe_distance:
-		var deep := _far_side(rig, out.top, limits, limits.deep_over_distance)
-		if deep.over and (deep.point == null or out.top.y - deep.point.y >= limits.deep_over_drop):
-			out.over = true
-			out.far_point = deep.point
-			out.over_distance = limits.deep_over_distance
+	if not out.over:
+		look_deeper(rig, out, limits)
+
+## Makes `out` an over by the far side the body's speed carries it to, if there is
+## one low enough there. False, with `out` as it was, when there is not.
+static func look_deeper(rig: DfProbeRig, out: VaultHit, limits: Limits) -> bool:
+	if limits.deep_over_distance <= limits.over_probe_distance:
+		return false
+	var deep := _far_side(rig, out.top, limits, limits.deep_over_distance)
+	if not deep.over or (deep.point != null and out.top.y - deep.point.y < limits.deep_over_drop):
+		return false
+	out.over = true
+	out.far_point = deep.point
+	out.over_distance = limits.deep_over_distance
+	return true
 
 ## Not dfgk's: the fence standing just behind `hit`'s top, as the obstacle in its
 ## place; null for none in reach. For a top there is no room over: a railing set
@@ -241,10 +250,12 @@ static func fence_behind(rig: DfProbeRig, hit: VaultHit, limits: Limits) -> Vaul
 ## just under that top meets. Null for none.
 static func _slab_ahead(rig: DfProbeRig, limits: Limits) -> DfProbeRig.ProbeHit:
 	var from_height := limits.table_ceiling + DfProbeRig.SURFACE_ORIGIN_MARGIN
+	# As query() does: a rising body leaves what is within a step, a falling one not.
+	var lowest := rig.feet.y + (-limits.fall_drop if limits.fall_drop > 0.0 else rig.max_step_height)
 	var ahead := SLAB_STEP
 	while ahead <= limits.reach:
 		var from := rig.at(from_height, ahead)
-		var top := rig.ray(from, Vector3(from.x, rig.feet.y + rig.max_step_height, from.z)) if not rig.buried(from) else null
+		var top := rig.ray(from, Vector3(from.x, lowest, from.z)) if not rig.buried(from) else null
 		if top != null and rig.is_walkable(top.normal):
 			var face := rig.ray_ahead(top.point.y - SLAB_UNDER - rig.feet.y, limits.reach)
 			return face if face != null and not rig.is_walkable(face.normal) else null

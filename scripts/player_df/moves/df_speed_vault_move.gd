@@ -15,6 +15,8 @@ extends DfScriptedMove
 
 ## Metres between the heights tried for the let-go of an over with a drop past it.
 const LET_GO_STEP := 0.05
+## How far under the feet a top has to be to hold the body up, metres.
+const ON_TOP_WITHIN := 0.1
 
 ## What offer() decided, kept for enter(): {hit: DfVaultQuery.VaultHit,
 ## variant: Dictionary}, or null.
@@ -92,7 +94,7 @@ func _detect() -> String:
 	limits.deep_over_distance = vault.deep_over_distance(c.horizontal_speed)
 	limits.deep_over_drop = vault.deep_over_drop
 	limits.across_height = vault.pass_height * 0.5
-	limits.slabs = not c.grounded and c.velocity.y > 0.0
+	limits.slabs = not c.grounded
 	limits.fall_drop = -c.velocity.y * c.tick_seconds if falling else 0.0
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
@@ -113,6 +115,8 @@ func _detect() -> String:
 		var refusal := _met_in_the_air(hit, speed)
 		if refusal != "":
 			return refusal
+	if hit.over and not c.fits_standing_at(_landing_for(hit, _direction())):
+		_past_the_gap(hit, limits)
 	var variant := vault.pick_variant(hit.height, hit.over, c.velocity.y, speed)
 	if variant.is_empty():
 		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
@@ -129,8 +133,10 @@ func _detect() -> String:
 	# merely resting against a face would vault from a standstill, end where it
 	# began, fall, and vault again every few ticks.
 	var closing := speed > 0.01 and hit.distance / speed <= float(variant.max_distance_time)
-	var rising_contact: bool = c.velocity.y > 0.0 and touching(hit.face_point)
-	if not closing and not rising_contact:
+	# Falling against it, only for the rescue: that ends past the face or on top, and
+	# the face is what took the body's speed.
+	var contact: bool = touching(hit.face_point) and (c.velocity.y > 0.0 or falling)
+	if not closing and not contact:
 		return "%.2f m short" % (hit.distance - contact_reach())
 	_plan = {hit = hit, variant = variant}
 	return ""
@@ -150,9 +156,10 @@ func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 	# hurt is not one to rescue.
 	if c.fall.fall_height >= c.config.landing.hard_height:
 		return "falling too far to rescue"
-	if speed <= 0.01:
+	var against := touching(hit.face_point)
+	if speed <= 0.01 and not against:
 		return "falling with no speed toward it"
-	var t := maxf(hit.distance - c.body.shape_half_width, 0.0) / speed
+	var t := 0.0 if against else maxf(hit.distance - c.body.shape_half_width, 0.0) / speed
 	var feet_at_contact: float = c.footing.y + c.velocity.y * t - 0.5 * c.effective_gravity * t * t
 	var vault: DfSpeedVaultMoveConfig = cfg
 	if feet_at_contact >= hit.top.y - vault.edge_catch:
@@ -161,6 +168,24 @@ func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 	if floor_before != null and floor_before.y >= feet_at_contact and hit.top.y - floor_before.y <= c.body.max_step_height:
 		return "lands short of it, a step below the top"
 	return ""
+
+## Not dfgk's: what `hit` is when the floor found past its top is a gap too narrow
+## for the body, as between pipes lying side by side: carried on past the gap, else
+## put on top. Left as it was when neither has room. DO NOT refuse the vault for the
+## gap: whether the look past the top falls into one depends on the side it is
+## taken from.
+func _past_the_gap(hit: DfVaultQuery.VaultHit, limits: DfVaultQuery.Limits) -> void:
+	var c = character
+	var far: Variant = hit.far_point
+	var past := hit.over_distance
+	if DfVaultQuery.look_deeper(c.probes, hit, limits) and c.fits_standing_at(_landing_for(hit, _direction())):
+		return
+	hit.far_point = far
+	hit.over_distance = past
+	hit.over = false
+	var onto := _landing_for(hit, _direction())
+	# Held up by something there, or it is the air past a thin obstacle.
+	hit.over = not hit.standable or not c.fits_standing_at(onto) or c.fits_standing_at(onto + Vector3.DOWN * ON_TOP_WITHIN)
 
 ## The way the vault carries the body: the way it is going, else its facing.
 func _direction() -> Vector3:
