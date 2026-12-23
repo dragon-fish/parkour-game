@@ -49,7 +49,7 @@ const ANTIALIASING_LABELS := {
 const LIGHTING_LABELS := {"classic": "经典 ME 光照", "hybrid": "混合光照", "modern": "现代光照"}
 
 ## player_model row's labels, in SettingsStore.PLAYER_MODELS order.
-const PLAYER_MODEL_LABELS := {"me": "ME 原味", "df": "DF"}
+const PLAYER_MODEL_LABELS := {"me": "ME 原味", "df": "DF 特调"}
 
 ## Whether the player_model row is built. ON ONLY FROM THE MAIN MENU, which
 ## sets it before adding the page: a level runs one player from load to exit,
@@ -73,10 +73,10 @@ const _ROWS := [
 	{"key": "fov", "label": "视野 FOV", "desc": "调整摄像机基准视野角度。"},
 	{"key": "volume", "label": "总音量", "desc": "调整主音量大小。"},
 	{"key": "small_third_person_body", "label": "第三人称小体型", "desc": "第三人称下把角色模型缩小到 85%，人物与场景的比例会更舒服。只影响观感，不改变碰撞与动作，因此部分手部动作可能碰不到或穿过物体。"},
-	{"key": "ragdoll_first_person", "label": "第一人称布娃娃", "desc": "开启后，不论怎么死、死前是什么视角，都从角色头上看着身体摔下去；关闭则一律用第三人称。死亡期间随时可以按切换视角键换过来，这个设置会跟着改。只对 DF 动作模型生效。"},
+	{"key": "ragdoll_first_person", "label": "第一人称布娃娃", "desc": "开启后，不论怎么死、死前是什么视角，都从角色头上看着身体摔下去；关闭则一律用第三人称。死亡期间随时可以按切换视角键换过来，这个设置会跟着改。只对“DF 特调”动作模式生效。"},
 	{"key": "physics_props", "label": "物理模拟", "desc": "布料会随风飘动、被人推开，纸箱可以撞开。关闭后布料停在原本的形状，纸箱不再移动，能提高帧数。"},
 	{"key": "lighting", "label": "光照", "desc": "只对镜之边缘的关卡生效。经典 ME 光照使用原版烘焙的光照贴图，还原原作的画面，开销也小。混合光照保留烘焙的灯光与环境光，太阳换成实时的，场景投下实时阴影，开销略高于经典。现代光照改用实时的太阳与灯光，加上全局光照，一切物体都投下实时阴影，但更吃性能。"},
-	{"key": "player_model", "label": "动作模型", "desc": "进入关卡时使用的角色动作。ME 原味是对原版《镜之边缘》动作逻辑的移植；DF 是 dfish-game-kit 版的动作与手感。只能在主菜单里切换，从下一次进入关卡起生效。"},
+	{"key": "player_model", "label": "动作模式", "desc": "进入关卡时使用的角色动作。ME 原味是对原版《镜之边缘》动作逻辑的移植；DF 特调是 dfish-game-kit 版的动作与手感。只能在主菜单里切换，从下一次进入关卡起生效。"},
 	{"key": "replay_tutorial", "label": "新手教程", "desc": "回到开场画面重玩一次新手教程。这不会清除任何已保存的进度。"},
 ]
 
