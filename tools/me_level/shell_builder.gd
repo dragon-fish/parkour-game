@@ -530,7 +530,8 @@ func _matinee_trigger(t: Dictionary, use: bool) -> Area3D:
 	if t.has("hull"):
 		# Position only: the volume's rotation and (non-uniform) scale are
 		# baked into the hull points, which physics requires.
-		area.position = Common.v3(t["position"])
+		# An actor whose Location is left out stands at the origin.
+		area.position = Common.v3(t.get("position", [0.0, 0.0, 0.0]))
 		if _hull_shapes(area, t, area.transform) == 0:
 			area.free()
 			return null

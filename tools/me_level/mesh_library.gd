@@ -169,12 +169,14 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 		if surface["blend"] == "modulate":
 			# A modulate surface darkens what is behind it through its texture.
 			# Without the texture it is only a dark patch: collide, do not draw.
-			continue
-		if surface["blend"] == "additive":
+			if not _flows(surface):
+				continue
+		elif surface["blend"] == "additive":
 			# Light cones and glows drawn by their gradient texture. Without it
 			# they were flat translucent panes, dozens of them in the pillar
-			# hall, all glare: collide, do not draw.
-			continue
+			# hall, all glare: collide, do not draw. Running water is drawn.
+			if not _flows(surface):
+				continue
 		if surface.get("invisible", false):
 			# A material that covers no pixel (materials.py, draws_nothing):
 			# the tutorial's light-block boxes under the slide duct. Drawn with
@@ -184,7 +186,9 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 		var uvs := _uvs(record, _uv_set(record, surface), positions.size())
 		var material_name: String = surface["material"] if surface["material"] != null else ""
 		var material: Material
-		if _bakes.has(material_name) and surface["blend"] != "additive":
+		if _flows(surface):
+			material = _flow_material(surface)
+		elif _bakes.has(material_name) and surface["blend"] != "additive":
 			material = _textured_material(material_name, surface["blend"], surface["unlit"])
 		else:
 			material = _material(Common.material_family(material_name, name), surface["blend"], surface["unlit"])
@@ -195,7 +199,7 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 		drawn.append(described)
 		if surface.get("face", false):
 			painted_sides.append(slots.size() - 1)
-		if surface.get("two_sided", false) and surface["blend"] != "additive":
+		if surface.get("two_sided", false) and surface["blend"] != "additive" and not _flows(surface):
 			# DO NOT draw two-sided surfaces with CULL_DISABLED. A placement with a
 			# mirroring transform (negative scale) gets FRONT_FACING inverted,
 			# so the lit side renders black and the side facing into the wall
@@ -331,8 +335,6 @@ func takes_paint(material_name: String) -> bool:
 	return (_bakes.get(material_name, {}) as Dictionary).has("loi_color")
 
 
-## The material a placement's override names, or null when it cannot be
-## drawn textured (no bake, or additive): the mesh's own material stays.
 ## The placement's own material for a surface of `mesh`, {} where the mesh's stands.
 static func override_of(placement: Dictionary, mesh: Mesh, surface: int) -> Dictionary:
 	var overrides: Array = placement.get("materials", [])
@@ -347,11 +349,90 @@ static func override_of(placement: Dictionary, mesh: Mesh, surface: int) -> Dict
 	return entry
 
 
+## The material a placement's override names, or null when it has no bake: the
+## mesh's own stays. A blend that is not drawn hides the surface: DO NOT leave the
+## mesh's own there, nor draw a modulate one opaque -- the sprays over Stormdrain's
+## falls were grey panels across the shaft.
 func override_material(entry: Dictionary) -> Material:
 	var name: String = entry.get("material", "")
-	if not _bakes.has(name) or entry.get("blend", "opaque") == "additive":
+	if _flows(entry):
+		return _flow_material(entry)
+	if entry.get("blend", "opaque") in ["additive", "modulate"] or entry.get("invisible", false):
+		return _undrawn_material()
+	if not _bakes.has(name):
 		return null
 	return _textured_material(name, entry.get("blend", "opaque"), entry.get("unlit", false))
+
+
+## Whether a surface is drawn as running water: the original pans its texture, it
+## takes no light, and there is a picture of it.
+func _flows(entry: Dictionary) -> bool:
+	if not entry.has("flow") or not _bakes.has(entry.get("material", "")):
+		return false
+	# Dust in a light cone drifts slower than any water does, and cones stay undrawn.
+	if entry["blend"] == "additive":
+		return Vector2(entry["flow"][0], entry["flow"][1]).length() > 0.3
+	return (entry["blend"] == "modulate" or (entry["blend"] == "translucent" and entry.get("unlit", false)))
+
+
+## Wet concrete whose mirror the original breaks up with running normal maps. Still
+## here, so a mirror on it is one clean sheet of glare.
+const RUNNING_CHUTE := "M_WaterChute_01"
+
+const FLOW_SHADERS := {
+	"additive": preload("res://tools/me_level/me_flow_add.gdshader"),
+	"modulate": preload("res://tools/me_level/me_flow_mul.gdshader"),
+	"translucent": preload("res://tools/me_level/me_flow_mix.gdshader"),
+}
+
+func _flow_material(entry: Dictionary) -> Material:
+	var name: String = entry["material"]
+	var key := "%s_flow_%s" % [name.validate_filename(), entry["blend"]]
+	if _materials.has(key):
+		return _materials[key]
+	var textures := _bake_textures(name)
+	var material := ShaderMaterial.new()
+	material.shader = FLOW_SHADERS[entry["blend"]]
+	material.set_shader_parameter("albedo_texture", textures.get("albedo"))
+	material.set_shader_parameter("streaks", _streaks())
+	material.set_shader_parameter("uv1_scale", Vector2(_bakes[name]["tiling"][0], _bakes[name]["tiling"][1]))
+	material.set_shader_parameter("flow", Vector2(entry["flow"][0], entry["flow"][1]).limit_length(FASTEST_FLOW))
+	return _save_shared(material, key)
+
+
+## Past this, streaks alias into a flicker at 60 frames a second.
+const FASTEST_FLOW := 1.5
+
+func _streaks() -> Texture2D:
+	if _materials.has("flow_streaks"):
+		return _materials["flow_streaks"]
+	var path := Common.LIBRARY_DIR.path_join("materials").path_join("flow_streaks.res")
+	if not ResourceLoader.exists(path):
+		var noise := FastNoiseLite.new()
+		noise.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+		noise.frequency = 0.03
+		var image := noise.get_seamless_image(256, 256)
+		image.generate_mipmaps()
+		ResourceSaver.save(ImageTexture.create_from_image(image), path, ResourceSaver.FLAG_COMPRESS)
+	_materials["flow_streaks"] = load(path)
+	return _materials["flow_streaks"]
+
+
+func _undrawn_material() -> Material:
+	if _materials.has("undrawn"):
+		return _materials["undrawn"]
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.albedo_color = Color(0, 0, 0, 0)
+	return _save_shared(material, "undrawn")
+
+
+func _save_shared(material: Material, key: String) -> Material:
+	var path := Common.LIBRARY_DIR.path_join("materials").path_join(key + ".res")
+	ResourceSaver.save(material, path, ResourceSaver.FLAG_COMPRESS)
+	_materials[key] = load(path)
+	return _materials[key]
 
 
 func _bake_hash(surface: Dictionary) -> String:
@@ -430,6 +511,9 @@ func _textured_material(material_name: String, blend: String, unlit: bool) -> St
 	if _materials.has(key):
 		return _materials[key]
 	var bake: Dictionary = _bakes[material_name]
+	if material_name.ends_with(RUNNING_CHUTE):
+		bake = bake.duplicate()
+		bake.erase("metallic_png")
 	var hash := JSON.stringify([bake, blend, unlit, TEXTURE_ALBEDO, baker_tint_strength,
 			normal_scale, LIBRARY_FORMAT]).sha256_text()
 	var dir := Common.LIBRARY_DIR.path_join("materials").path_join("textured")

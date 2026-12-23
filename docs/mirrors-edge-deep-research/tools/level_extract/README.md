@@ -123,6 +123,10 @@ solid until textures exist. A translucent material whose Opacity is a constant
 0 (or a masked one whose mask is a constant under its clip) covers nothing:
 the surface carries `invisible` and collides without being drawn. The
 tutorial's `BlankBsp` boxes under the slide duct are the case that showed it.
+Additive and modulate surfaces are not drawn, with one exception: where the
+graph pans a texture (`flow.py`, carried as `flow`) the surface is running water
+and is drawn by `me_flow_*.gdshader`, the bake standing still and streaks
+running over it.
 
 **Two-sided means the material says so.** `TwoSided` is read from the root
 Material; masked and translucent are not two-sided by themselves, and drawing
@@ -288,7 +292,10 @@ The builder puts a `Streaming` node (`PackagePresence`) with the `Kismet`
 runner under it into the chapter GEOMETRY, which is rebuilt every time.
 A chapter with a graph builds no `Lift` and keeps every matinee: the first
 build after this needs `--rebuild-interactions`. `collision_overrides` remains
-for collision that is faithful but unwanted (potted bushes that stop a climb).
+for collision that is faithful but unwanted (potted bushes that stop a climb),
+by mesh or by `package.actor` for one placement. Its class `slide` makes only a
+mesh's uncontrolled-slide faces solid: Stormdrain's big chute has no hull, and
+the brush under it carries no slide flag.
 
 **A moving hazard is not its mesh.** The Mall's train has `collision: none` and
 kills nothing; what kills is a `DynamicTriggerVolume` hard-attached to the head,

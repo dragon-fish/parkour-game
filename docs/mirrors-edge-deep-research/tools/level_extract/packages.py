@@ -20,7 +20,8 @@ from mapdump import MapReader
 #   exclude_actors  list  []         placements never made, as package.name: a twin the
 #                                    original parks where our own mover has to arrive (the
 #                                    Mall's second lift car stands in its shaft's top stop)
-#   collision_overrides dict {}      {mesh name: "none" | "simple" | "per_poly"}: a dial over
+#   collision_overrides dict {}      {mesh name, or package.actor for one placement:
+#                                    "none" | "simple" | "per_poly" | "slide"}: a dial over
 #                                    the original's collision class -- potted
 #                                    bushes that stop a climb, a coarse hull that stands in
 #                                    a corridor the original never loads it next to

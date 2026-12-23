@@ -34,7 +34,7 @@ const SHADOW_LIGHT_RANGE_M := 25.0
 ## time meant the Mall's cable kept its per-poly collision -- a body hanging
 ## 0.9 m under it rode two metres before the cable it hung from threw it off.
 ## NOT LADDERS: freed, one is walked through from behind. See LADDER_MESH_MARKERS.
-const GRIP_MESH_MARKERS: Array[String] = ["SwingPole", "ZipLine", "S_Cable_01"]
+const GRIP_MESH_MARKERS: Array[String] = ["SwingPole", "SwingBar", "ZipLine", "S_Cable_01"]
 ## Ladders keep the collision the original gave them, on a layer of their own.
 const LADDER_MESH_MARKERS: Array[String] = ["LadderSystem", "SteelLadder"]
 ## Exceptions to the families above, matched whole. The 5.6 m S_ZipLineBase_01
@@ -101,7 +101,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 	var names := Common.NameAllocator.new()
 	var mover_nodes := {}
 	var library := {}
-	var counts := {none = 0, simple = 0, per_poly = 0, grip = 0, stretched = 0, slide = 0, sun_occluder = 0}
+	var counts := {none = 0, simple = 0, per_poly = 0, grip = 0, stretched = 0, slide = 0, slide_surface = 0, sun_occluder = 0}
 	_stretched_shapes.clear()
 	for placement: Dictionary in manifest["placements"]:
 		var mesh_name: String = placement["mesh"]
@@ -124,7 +124,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 			node = _rigid_body(rigid)
 			node.name = names.take(mesh_name)
 		else:
-			node = Node3D.new() if collision == "none" else StaticBody3D.new()
+			node = Node3D.new() if collision in ["none", "slide"] else StaticBody3D.new()
 			if node is StaticBody3D and _is_ladder(mesh_name):
 				(node as StaticBody3D).collision_layer = DfLevelLines.LADDER_LAYER
 			node.name = names.take(mesh_name)
@@ -221,17 +221,9 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 		elif collision == "per_poly":
 			if mesh.has_meta("per_poly_shape"):
 				_add_shape(node, _stretched(mesh.get_meta("per_poly_shape"), stretch), "Collision", offset)
-			if mesh.has_meta("slide_shape"):
-				# [ME:CONFIRMED] the chute's material carries PM_ConcreteWetSlide,
-				# whose property sets bEnableUncontrolledSlide: standing on it
-				# is the RumpSlide. Its own body, so the group names exactly
-				# those faces and not the wall the same mesh also is.
-				var chute := StaticBody3D.new()
-				chute.name = "SlideSurface"
-				chute.add_to_group(Probes.UNCONTROLLED_SLIDE_GROUP, true)
-				_add_shape(chute, _stretched(mesh.get_meta("slide_shape"), stretch), "Collision", offset)
-				node.add_child(chute)
-				counts.slide += 1
+		if collision in ["per_poly", "slide"] and mesh.has_meta("slide_shape"):
+			_add_slide_surface(node, _stretched(mesh.get_meta("slide_shape"), stretch), offset)
+			counts.slide_surface += 1
 		# What keeps the sun off a character (Common.SUN_OCCLUDER_LAYER): the
 		# colliding triangles of whatever casts a shadow, drawn or bake-only,
 		# hull or none. Not a hidden placement: designer collision with no
@@ -922,6 +914,18 @@ func _apply_overrides(instance: MeshInstance3D, placement: Dictionary) -> void:
 			instance.set_surface_override_material(surface, material)
 
 
+## [ME:CONFIRMED] a chute's material carries PM_ConcreteWetSlide, whose property
+## sets bEnableUncontrolledSlide: standing on it is the RumpSlide. Its own body, so
+## the group names exactly those faces and not the wall the same mesh also is.
+func _add_slide_surface(node: Node3D, shape: Shape3D, offset := Vector3.ZERO) -> StaticBody3D:
+	var chute := StaticBody3D.new()
+	chute.name = "SlideSurface"
+	chute.add_to_group(Probes.UNCONTROLLED_SLIDE_GROUP, true)
+	_add_shape(chute, shape, "Collision", offset)
+	node.add_child(chute)
+	return chute
+
+
 func _add_shape(node: Node3D, shape: Shape3D, name: String, offset := Vector3.ZERO) -> void:
 	var collision := CollisionShape3D.new()
 	collision.name = name
@@ -991,6 +995,7 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 	# (TRACE_Level): it keeps the sun off a character too.
 	body.collision_layer = 1 | Common.SUN_OCCLUDER_LAYER
 	var triangles := PackedVector3Array()
+	var slides := PackedVector3Array()
 	var tools := {}
 	var entries := {}
 	var order: Array[String] = []
@@ -1034,7 +1039,10 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 			if (points[i] - points[0]).cross(points[i + 1] - points[0]).dot(normal) > 0.0:
 				wound = [0, i + 1, i]
 			for k: int in wound:
-				triangles.append(points[k])
+				if face.get("uncontrolled_slide", false):
+					slides.append(points[k])
+				else:
+					triangles.append(points[k])
 				if tool != null:
 					tool.set_normal(normal)
 					if k < uvs.size():
@@ -1042,7 +1050,7 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 					if k < shadow_uvs.size():
 						tool.set_uv2(Vector2(shadow_uvs[k][0], shadow_uvs[k][1]))
 					tool.add_vertex(points[k])
-	if triangles.is_empty():
+	if triangles.is_empty() and slides.is_empty():
 		return body
 	var mesh: ArrayMesh = null
 	for material_name in order:
@@ -1065,9 +1073,14 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 		if lit_mesh != null:
 			lit_mesh.name = lit_names.take("Lightmapped")
 			body.add_child(lit_mesh)
-	var shape := ConcavePolygonShape3D.new()
-	shape.set_faces(triangles)
-	_add_shape(body, shape, "Collision")
+	if not triangles.is_empty():
+		var shape := ConcavePolygonShape3D.new()
+		shape.set_faces(triangles)
+		_add_shape(body, shape, "Collision")
+	if not slides.is_empty():
+		var slide := ConcavePolygonShape3D.new()
+		slide.set_faces(slides)
+		_add_slide_surface(body, slide).collision_layer = body.collision_layer
 	return body
 
 

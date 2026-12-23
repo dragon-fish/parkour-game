@@ -31,6 +31,7 @@ import static_mesh
 import matinee
 import particles
 import environment
+from flow import flow_of
 import kismet
 import lightmaps
 import streaming
@@ -264,11 +265,18 @@ class MeshTable:
                         names = self.report.setdefault('invisible_materials', [])
                         if rr.pkg.full_name(ri) not in names:
                             names.append(rr.pkg.full_name(ri))
+                    flow = self._flow(rr, ri) if rr and blend not in ('opaque', 'masked') else None
+                    if flow:
+                        self._materials[key]['flow'] = flow
                     break
                 idx = parent[1]
             else:
                 raise ExtractError('%s: material parent chain too deep' % mr.label)
         return self._materials[key]
+
+    def _flow(self, mr, idx):
+        reader, root = self.baker._collect_params(mr, idx, {})
+        return flow_of(reader, root, material_bake.expression_chain, material_bake._link) if reader else None
 
     @staticmethod
     def _object_name(reader, ref):
@@ -368,7 +376,10 @@ def collision_class(actor, component, record, switched_on=False):
     return 'per_poly'
 
 
-COLLISION_CLASSES = ('none', 'simple', 'per_poly')
+# 'slide' is ours, never the original's: only the faces of an uncontrolled slide
+# are solid. A chute drawn by a hull-less mesh lies over a brush that is steep and
+# carries no slide flag, so whoever steps on it falls to their death instead.
+COLLISION_CLASSES = ('none', 'simple', 'per_poly', 'slide')
 
 
 def override_collision(name, wanted, record):
@@ -380,6 +391,8 @@ def override_collision(name, wanted, record):
         raise ExtractError('collision_overrides: %s has no simple collision' % name)
     if wanted == 'per_poly' and record['collide_triangles'] == 0:
         raise ExtractError('collision_overrides: %s has no colliding triangles' % name)
+    if wanted == 'slide' and not any(s.get('uncontrolled_slide') for s in record['surfaces']):
+        raise ExtractError('collision_overrides: %s has no slide faces' % name)
     return wanted
 
 
@@ -566,13 +579,17 @@ def collect_placements(mr, meshes, config, report, atlases, keep=frozenset()):
             # A rigid body collides by its hulls, whatever its component asks for.
             collision = 'simple'
             rigid = rigid_body(meshes, mr, actor, component, record, basis)
-        if name in config['collision_overrides']:
-            collision = override_collision(name, config['collision_overrides'][name], record)
+        # A placement's own entry goes before its mesh's.
+        actor_key = '%s.%s' % (mr.label, e['name'])
+        override = next((k for k in (actor_key, name) if k in config['collision_overrides']), None)
+        if override is not None:
+            report.setdefault('collision_overrides_used', []).append(override)
+            collision = override_collision(override, config['collision_overrides'][override], record)
             report['counts']['collision_overridden'] = report['counts'].get('collision_overridden', 0) + 1
         # What it would be with its collision switched on, for the actors
         # Kismet switches: see switch_on_collision().
         if_on = 'none'
-        if collision == 'none' and not shadow_only and name not in config['collision_overrides']:
+        if collision == 'none' and not shadow_only and override is None:
             if_on = collision_class(actor, component, record, switched_on=True)
         report['collision'][collision] += 1
         # bHidden actors are designer-placed invisible collision (group
@@ -809,7 +826,7 @@ def main(config_path):
     out_dir = os.path.join(root, '_local', 'me-reference', 'level-extract', config['id'])
     packages = pk.PackageSet(root, config, os.path.join(root, '_local', 'me-reference', 'level-extract', '_cache'))
     report = {'packages': packages.names, 'unstreamed': packages.unstreamed, 'unmapped': {},
-              'collision': {'none': 0, 'simple': 0, 'per_poly': 0},
+              'collision': {'none': 0, 'simple': 0, 'per_poly': 0, 'slide': 0},
               'counts': {'empty_actor': 0, 'excluded_by_config': 0, 'excluded_fx': 0,
                          'excluded_by_anchor': 0, 'hidden': 0}}
     meshes = MeshTable(packages, report, material_bake.MaterialBaker(packages, int(config['texture_max_px']), report))
@@ -906,7 +923,7 @@ def main(config_path):
     report['counts']['riders_dropped'] = dropped
     report['counts']['riders'] = sum(1 for a in kept if a.get('base'))
 
-    unused = set(config['collision_overrides']) - {p['mesh'] for p in placements}
+    unused = set(config['collision_overrides']) - set(report.get('collision_overrides_used', []))
     if unused:
         raise ExtractError('collision_overrides name meshes placed nowhere: %s' % sorted(unused))
 
