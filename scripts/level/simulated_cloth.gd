@@ -1,10 +1,10 @@
 class_name SimulatedCloth
 extends SoftBody3D
-## What the original's PhysX cloth had that a SoftBody3D does not: wind, and a
-## blend of the simulation over the rest pose.
+## What the original's PhysX cloth had that a SoftBody3D does not: wind, a blend
+## of the simulation over the rest pose, and sleep while nobody is watching.
 ##
-## Both are per placement in the original, on the SkeletalMeshComponent, and
-## the level builder writes them here. Nothing runs for a cloth with neither.
+## Wind and blend are per placement in the original, on the
+## SkeletalMeshComponent, and the level builder writes them here.
 
 ## ClothWind turned into world space, uu / 100. UDK's declaration: the force on
 ## each vertex is "based on the dot product between the wind vector and the
@@ -22,6 +22,15 @@ extends SoftBody3D
 ## flap, at 10 they beat about the horizontal every second or so.
 @export var wind_scale := 10.0
 
+## A cloth this close to the camera simulates even behind it: a curtain shoved
+## aside in passing must have fallen back by the time the player turns round.
+const NEAR_M := 12.0
+## Past this a cloth sleeps in plain view, its movement too small to see.
+const FAR_M := 45.0
+## How long a cloth goes on once nobody is watching, so that one still swinging
+## hangs down before it stops instead of freezing in mid-air.
+const SETTLE_S := 4.0
+
 ## How far past its rest pose a cloth may reach and still count as in view.
 const SWING_M := 0.5
 
@@ -35,6 +44,9 @@ var _pushed := PackedInt32Array()
 ## Whether _drop_refused_points() has run: the body is only made after _ready().
 var _guard_asked := false
 var _rest := PackedVector3Array()
+## The same bounds as a box, for distance.
+var _bounds := AABB()
+var _unwatched_s := 0.0
 var _drawn: MeshInstance3D
 ## The rest pose's bounds, world space, grown by how far a cloth swings.
 var _corners := PackedVector3Array()
@@ -47,9 +59,6 @@ var _winding := 1.0
 
 func _ready() -> void:
 	SettingsStore.follow_physics_props(self)
-	if wind == Vector3.ZERO and blend_weight >= 1.0:
-		set_physics_process(false)
-		return
 	var arrays := mesh.surface_get_arrays(0)
 	_indices = arrays[Mesh.ARRAY_INDEX]
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
@@ -87,10 +96,21 @@ func _ready() -> void:
 	var bounds := mesh.get_aabb().grow(SWING_M)
 	for corner in 8:
 		_corners.append(frame * bounds.get_endpoint(corner))
+	_bounds = AABB(_corners[0], Vector3.ZERO)
+	for corner in _corners:
+		_bounds = _bounds.expand(corner)
 
 
-func _physics_process(_delta: float) -> void:
-	if not _in_view():
+func _physics_process(delta: float) -> void:
+	var distance := _camera_distance()
+	var seen := distance < FAR_M and _in_view()
+	_unwatched_s = 0.0 if seen or distance < NEAR_M else _unwatched_s + delta
+	var asleep := _unwatched_s >= SETTLE_S
+	# Asked of the server every tick, not remembered: a package that streams out
+	# and back makes a new body, and a new body is awake.
+	if asleep != is_asleep():
+		PhysicsServer3D.soft_body_set_state(get_physics_rid(), PhysicsServer3D.BODY_STATE_SLEEPING, asleep)
+	if asleep or (wind == Vector3.ZERO and _drawn == null):
 		return
 	var points := _rest.duplicate()
 	for i in _used:
@@ -105,8 +125,20 @@ func _physics_process(_delta: float) -> void:
 		for i in _pushed:
 			var n := normals[i]
 			apply_force(i, n * n.dot(acceleration) * point_mass)
-	if _drawn != null:
+	if _drawn != null and seen:
 		_draw(points, normals)
+
+
+func is_asleep() -> bool:
+	return PhysicsServer3D.soft_body_get_state(get_physics_rid(), PhysicsServer3D.BODY_STATE_SLEEPING)
+
+
+func _camera_distance() -> float:
+	var camera := get_viewport().get_camera_3d()
+	if camera == null:
+		return INF
+	var eye := camera.global_position
+	return eye.distance_to(eye.clamp(_bounds.position, _bounds.end))
 
 
 ## Takes the points the engine will refuse out of the wind's reach.
@@ -135,8 +167,8 @@ func simulate(on: bool) -> void:
 
 
 ## [ME:CONFIRMED] every cloth component in the game sets
-## bAutoFreezeClothWhenNotRendered. Here the wind and the blend stop, which are
-## what this script costs: a GDScript pass over every point, every tick.
+## bAutoFreezeClothWhenNotRendered. Here one near the camera is excepted, and
+## the rest are given SETTLE_S first.
 ##
 ## Tested against the camera's frustum on the CPU. DO NOT swap in a
 ## VisibleOnScreenNotifier3D: it reads the renderer's culling, which a headless
