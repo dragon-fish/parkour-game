@@ -32,6 +32,8 @@ var _used := PackedInt32Array()
 ## One visual vertex per simulated point. A soft body welds vertices sharing a
 ## position into one point, so pushing every copy would push a seam twice.
 var _pushed := PackedInt32Array()
+## Whether _drop_refused_points() has run: the body is only made after _ready().
+var _guard_asked := false
 var _rest := PackedVector3Array()
 var _drawn: MeshInstance3D
 ## The rest pose's bounds, world space, grown by how far a cloth swings.
@@ -94,6 +96,9 @@ func _physics_process(_delta: float) -> void:
 	for i in _used:
 		points[i] = get_point_transform(i)
 	var normals := _normals(points)
+	if not _guard_asked:
+		_guard_asked = true
+		_drop_refused_points()
 	if wind != Vector3.ZERO and not _pushed.is_empty():
 		var acceleration := wind * wind_scale
 		var point_mass := total_mass / _pushed.size()
@@ -102,6 +107,22 @@ func _physics_process(_delta: float) -> void:
 			apply_force(i, n * n.dot(acceleration) * point_mass)
 	if _drawn != null:
 		_draw(points, normals)
+
+
+## Takes the points the engine will refuse out of the wind's reach.
+##
+## Jolt welds vertices whose WORLD positions are equal, so far from the origin,
+## where floats are coarser, it welds pairs the builder saw as two. Every point
+## after such a pair is numbered one off from its vertex, and a free one near a
+## pin reads as pinned: 50 errors a tick from two curtains in the Boat, enough to
+## stall the game. The order the builder lays them in cannot foresee it, since it
+## depends on where the cloth hangs. A few points without wind do not show.
+func _drop_refused_points() -> void:
+	var free := PackedInt32Array()
+	for i in _pushed:
+		if not PhysicsServer3D.soft_body_is_point_pinned(get_physics_rid(), i):
+			free.append(i)
+	_pushed = free
 
 
 ## The physics_props setting. PROCESS_MODE_DISABLED takes a soft body out of

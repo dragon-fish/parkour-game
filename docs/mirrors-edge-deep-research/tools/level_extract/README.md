@@ -196,8 +196,8 @@ B glass mask, averaged and multiplied by a `DiffuseColor` parameter, and drawn
 as-is it is a yellow and blue stripe. `materials.py` evaluates the part of each
 material's expression graph that reaches `DiffuseColor` and `Opacity`/`OpacityMask`
 per pixel (texture samples with channel masks, arithmetic, lerp, parameters with
-MaterialInstance overrides, static switches at their defaults). Cube maps,
-pixel depth and fresnel become 0.5. An `ExpressionInput` is itself a tagged
+MaterialInstance overrides, static switches at their defaults). Pixel depth
+and fresnel become 0.5. An `ExpressionInput` is itself a tagged
 struct: `Expression` plus `MaskR/G/B/A`.
 
 **A map package's texture keeps only mips up to 64 px.** The rest are flagged
