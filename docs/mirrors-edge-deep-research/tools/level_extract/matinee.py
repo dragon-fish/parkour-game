@@ -289,6 +289,7 @@ def collect(packages, mr, report, keep_driving=frozenset(), keep_all=False, flig
             report['matinee_skipped'] = report.get('matinee_skipped', 0) + 1
             continue
         groups, length = [], None
+        filmed, films = None, {}
         variables, frames, exports = {}, {}, {}
         for link in _struct_array(mr, _props(mr, i).get('VariableLinks')):
             for var in _int_array(mr, link.get('LinkedVariables')):
@@ -309,6 +310,22 @@ def collect(packages, mr, report, keep_driving=frozenset(), keep_all=False, flig
                             track_class = pkg.class_of(pkg.exports[t - 1])
                             if track_class == 'InterpTrackMove':
                                 keys.update(_keys(mr, t))
+                                move = _move_track_props(mr, t)
+                                if move.get('RotMode') == 'IMR_LookAtGroup':
+                                    films.setdefault(name_key(gp.get('GroupName') or 'InterpGroup'), {})['look_at'] = \
+                                        name_key(move.get('LookAtGroupName') or '')
+                            elif track_class == 'InterpTrackDirector':
+                                # [ME:CONFIRMED] every director track in the game is one
+                                # cut at zero, so whose shot it is does not change.
+                                wide = {tag[0]: _value(mr, tag) for tag in mr.chain_of(t, widest=True)[0]}
+                                cuts = _struct_array(mr, wide.get('CutTrack'))
+                                filmed = name_key(cuts[0].get('TargetCamGroup') or '') if cuts else None
+                            elif track_class == 'InterpTrackFloatProp':
+                                wide = {tag[0]: _value(mr, tag) for tag in mr.chain_of(t, widest=True)[0]}
+                                if wide.get('PropertyName') == 'FOVAngle':
+                                    films.setdefault(name_key(gp.get('GroupName') or 'InterpGroup'), {})['fov'] = \
+                                        _channel([p | {k: (float(p.get(k, 0.0)), 0.0, 0.0) for k in ('OutVal', 'ArriveTangent', 'LeaveTangent')}
+                                                  for p in _curve_points(mr, wide.get('FloatTrack'))], list)
                             elif track_class == 'InterpTrackAnimControl':
                                 animated = (g, t)
                             elif track_class == 'InterpTrackVectorProp':
@@ -376,6 +393,13 @@ def collect(packages, mr, report, keep_driving=frozenset(), keep_all=False, flig
             entry['autostart'] = True
         if animates:
             entry['puppets'] = animates
+        shot = next((g for g in groups if name_key(g['group']) == filmed), None)
+        if shot is not None and 'CameraActor' in pkg.class_of(pkg.exports[exports[shot['actors'][0]] - 1]):
+            film = films.get(filmed, {})
+            target = next((g for g in groups if name_key(g['group']) == film.get('look_at')), None)
+            entry['camera'] = {'keys': shot['keys'], 'fov': film.get('fov') or [],
+                               'look_at': None if target is None else {'keys': target['keys'],
+                                                                       'from': frames.get(target['actors'][0])}}
         # Where a play begins. [ME:CONFIRMED Stormdrain Kismet] the sequence a
         # respawn plays is forced part-way in -- the girder twin to 3.1 s of
         # its 5 -- and without it the thing the point stands on is still at the

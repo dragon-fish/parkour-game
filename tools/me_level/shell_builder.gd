@@ -26,6 +26,7 @@ const TELEPORT_SCRIPT := preload("res://scripts/level/teleport_volume.gd")
 const GLASS_SCRIPT := preload("res://scripts/level/breakable_glass.gd")
 const LEVEL_END_SCRIPT := preload("res://scripts/level/level_end.gd")
 const PRESENCE_SCRIPT := preload("res://scripts/level/package_presence.gd")
+const SCENE_CAMERA_SCRIPT := preload("res://scripts/level/scene_camera.gd")
 const PUPPET_SCRIPT := preload("res://scripts/level/puppet.gd")
 const KISMET_RUNNER_SCRIPT := preload("res://scripts/level/kismet/kismet_runner.gd")
 const KISMET_GRAPH_SCRIPT := preload("res://scripts/level/kismet/kismet_graph.gd")
@@ -396,9 +397,14 @@ func _matinees(manifest: Dictionary, movers: NodePath, lifted: Dictionary,
 		for actor: String in (m.get("puppets", {}) as Dictionary):
 			if _puppet_paths.has(actor):
 				cast.append({path = _puppet_paths[actor], plays = m["puppets"][actor]})
+		var camera := scene_camera(m)
+		if camera != null:
+			cast.append({path = NodePath("SceneCamera"), plays = []})
 		if tracks.is_empty() and cast.is_empty():
 			continue
 		var node := Node3D.new()
+		if camera != null:
+			node.add_child(camera)
 		node.set_script(MATINEE_SCRIPT)
 		node.name = names.take(str(m["name"]).get_file().replace("#", "_"))
 		node.set("tracks", tracks)
@@ -472,6 +478,28 @@ func _matinees(manifest: Dictionary, movers: NodePath, lifted: Dictionary,
 
 
 const MATINEE_MODES := {constant = 0, linear = 1, curve = 2}
+
+
+## The camera a sequence is filmed with (matinee.py's `camera`), or null: all but one
+## of the game's cutscenes are seen from the player's own stand-in.
+static func scene_camera(m: Dictionary) -> Node3D:
+	if not m.has("camera"):
+		return null
+	var node := Node3D.new()
+	node.name = "SceneCamera"
+	node.set_script(SCENE_CAMERA_SCRIPT)
+	var shot: Dictionary = m["camera"]
+	var film := {}
+	_matinee_channel(film, "pos_", shot["keys"]["position"])
+	_matinee_channel(film, "rot_", shot["keys"]["euler"])
+	_matinee_channel(film, "fov_", shot["fov"])
+	if shot["look_at"] != null:
+		var target: Dictionary = shot["look_at"]
+		_matinee_channel(film, "at_", target["keys"]["position"])
+		film["at_from"] = Transform3D.IDENTITY if target["keys"].get("absolute", false) or target["from"] == null \
+				else Common.transform_of(target["from"])
+	node.set("film", film)
+	return node
 
 
 static func _matinee_channel(track: Dictionary, prefix: String, keys: Array) -> void:

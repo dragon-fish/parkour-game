@@ -43,6 +43,10 @@ var _viewer: Node = null
 ## can overlap -- a chapter's opening still running when the next is begun --
 ## and the one that ends first handed back a view the other was still using.
 static var _holding: Node = null
+## Another took the view while this one's sequence ran on. It stays given until that
+## sequence lets go: taken back on the next tick, the two of them swapped it every
+## frame for as long as they overlapped.
+var _gave_way: bool = false
 
 
 func _ready() -> void:
@@ -75,12 +79,22 @@ func pose(plays: Array, time: float) -> void:
 	if _player.current_animation != animation:
 		_player.play(animation)
 	_player.seek(into, true)
-	if first_person and _viewer == null:
+	if first_person and _viewer == null and not _gave_way:
 		_take_the_view()
 
 
 ## The sequence has let go: stopped, finished, or been reset.
 func rest() -> void:
+	_gave_way = false
+	_hand_back()
+
+
+func _give_way() -> void:
+	_hand_back()
+	_gave_way = true
+
+
+func _hand_back() -> void:
 	if _viewer == null:
 		return
 	var viewer := _viewer
@@ -152,14 +166,14 @@ func _notification(what: int) -> void:
 var _viewer_shown_before: bool = true
 
 
-func _take_the_view() -> void:
-	var viewer := _find_viewer()
+## The camera this body is seen from, made the first time. False when it has none.
+func _have_a_camera() -> bool:
 	var skeletons := find_children("*", "Skeleton3D", true, false)
-	if viewer == null or skeletons.is_empty():
-		return
+	if skeletons.is_empty():
+		return false
 	var skeleton := skeletons[0] as Skeleton3D
 	if skeleton.find_bone(CAMERA_BONE) < 0:
-		return
+		return false
 	if _camera == null:
 		var mount := BoneAttachment3D.new()
 		mount.bone_name = CAMERA_BONE
@@ -168,12 +182,19 @@ func _take_the_view() -> void:
 		_camera.transform = Transform3D(CAMERA_IN_BONE, Vector3.ZERO)
 		_camera.near = 0.05
 		mount.add_child(_camera)
+	return true
+
+
+func _take_the_view() -> void:
+	var viewer := _find_viewer()
+	if viewer == null or not _have_a_camera():
+		return
 	var own: Camera3D = viewer.get_camera() if viewer.has_method("get_camera") else null
 	if own != null:
 		_camera.fov = own.fov
 		_camera.cull_mask = own.cull_mask
 	if _holding != null and _holding != self and is_instance_valid(_holding):
-		_holding.call("rest")
+		_holding.call("_give_way")
 	_holding = self
 	_viewer = viewer
 	# The player's own body stands wherever the level last put it -- often in
