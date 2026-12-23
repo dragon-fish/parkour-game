@@ -251,11 +251,14 @@ func _follow_streaming() -> void:
 	if presence == null:
 		return
 	presence.connect(&"changed", func(_loaded: Array[String], _unloaded: Array[String]) -> void: _packages_changed = true)
-	presence.connect(&"settled", _rescan_light)
+	presence.connect(&"settled", _rescan_light.bind(presence))
 
 
-func _rescan_light() -> void:
-	if not _packages_changed:
+## DO NOT take the first `settled` at its word: one change's Finished may load the
+## next, and that has begun by the time this hears of the first. Read then, the
+## pillar hall was still arriving, and stayed lit through its missing ceiling.
+func _rescan_light(presence: Node) -> void:
+	if not _packages_changed or not presence.call(&"is_settled"):
 		return
 	_packages_changed = false
 	if _env == null or not _env.sdfgi_enabled:
