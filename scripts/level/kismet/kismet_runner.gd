@@ -541,6 +541,8 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 				if state.get("waiting", false) and input == 100 + int(state.get("serial", 0)):
 					state["waiting"] = false
 					_fire(id, 0)
+		"SeqAct_DelaySwitch":
+			_run_delay_switch(id, node, input, state)
 		"SeqAct_ActivateRemoteEvent":
 			var heard: Array = _listeners.get(str(_prop(node, "EventName", "")).to_lower(), [])
 			_tell("remote event '%s' -> %d listening" % [_prop(node, "EventName", ""), heard.size()])
@@ -807,6 +809,25 @@ func _compare(id: String, a: float, b: float) -> void:
 			"A>=B": holds = a >= b
 		if holds:
 			_fire(id, i)
+
+
+## Fires its links one after another, a Delay apart: a subway station's two
+## trains start this way. The wait comes before the first link too
+## [ME:INFERRED]: most in the game have one link and a delay of 2 to 3 s,
+## which would do nothing if that link fired at once. The delay is drawn once
+## per run, as SwitchDelay is one number on the original's node.
+func _run_delay_switch(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
+	if input < 100:
+		state["serial"] = state.get("serial", 0) + 1
+		state["next"] = 0
+		state["delay"] = _number(node, "Delay", 0.0)
+	elif input != 100 + int(state.get("serial", 0)):
+		return
+	else:
+		_fire(id, int(state["next"]))
+		state["next"] = int(state["next"]) + 1
+	if int(state["next"]) < int(_prop(node, "LinkCount", 1)):
+		_timers.append({at = _clock + float(state["delay"]), node = id, input = 100 + int(state["serial"])})
 
 
 ## [ME:INFERRED from UE3's SeqAct_Switch] fires output `index`, then moves the

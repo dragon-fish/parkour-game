@@ -136,6 +136,22 @@ func test_a_delay_waits_and_a_stopped_one_never_finishes() -> void:
 	assert_eq(_reached(rig.runner, "aborted"), 1)
 
 
+func test_a_delay_switch_starts_every_link_in_turn() -> void:
+	var rig := await _runner({
+		"go": _n("SeqEvent_RemoteEvent", [["Out", [["trains", 0]]]]),
+		"trains": _n("SeqAct_DelaySwitch", [["Link 1", [["first", 0]]], ["Link 2", [["second", 0]]], ["Aborted", [["aborted", 0]]]],
+				{props = {LinkCount = 2}, vars = {Delay = ["wait"]}}),
+		"first": _probe("first"), "second": _probe("second"), "aborted": _probe("aborted"),
+	}, {"wait": {cls = "SeqVar_Float", value = {FloatValue = 0.2}}})
+	_event(rig.runner, "go")
+	assert_eq(_reached(rig.runner, "first"), 0, "it waits before the first link too")
+	await step(16)
+	assert_eq([_reached(rig.runner, "first"), _reached(rig.runner, "second")], [1, 0])
+	await step(30)
+	assert_eq([_reached(rig.runner, "first"), _reached(rig.runner, "second")], [1, 1], "the second train never left")
+	assert_eq(_reached(rig.runner, "aborted"), 0)
+
+
 func test_a_remote_event_crosses_packages_whatever_its_case() -> void:
 	var rig := await _runner({
 		"go": _n("SeqEvent_RemoteEvent", [["Out", [["send", 0]]]]),
