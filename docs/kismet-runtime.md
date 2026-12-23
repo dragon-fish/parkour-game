@@ -98,7 +98,8 @@ Events: `Touch`/`TdTouch` (with `UnTouched`), `Used`/`TdUsed`, `TakeDamage`,
 use key and no gun: a press is standing in a `UseZone` for its dwell, a
 damaged actor is run into. What only a gun can bring about happens by itself:
 at once (`DONE_WITHOUT_A_GUN`), or a set time after the event that brings the
-target on screen (`SHOT_WITHOUT_A_GUN`, the Convoy's prison van).
+target on screen (`SHOT_WITHOUT_A_GUN`, the Convoy's prison van). A fight that
+holds the way out is won the same way (`WON_WITHOUT_A_FIGHT`, Celeste on the deck).
 
 A checkpoint's event has two outputs. Restoring one fires `Loaded` and
 `Activated`; reaching it in play fires `Activated` alone.

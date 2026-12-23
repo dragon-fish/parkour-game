@@ -57,6 +57,7 @@ const RIDING_REACH := 2.0
 const LATE_GATE_S := 4.0
 const USED := ["SeqEvent_Used", "SeqEvent_TdUsed"]
 const DAMAGED := ["SeqEvent_TakeDamage"]
+const STARTS_EMITTING := &"starts_emitting"
 ## Event classes whose MaxTriggerCount defaults to 0, unlimited, where every
 ## other event's is 1. [ME:CONFIRMED Stormdrain] none of its ninety
 ## SequenceActivated writes a count, while every other event meant to fire
@@ -81,6 +82,12 @@ const DONE_WITHOUT_A_GUN := ["servers_destroyed"]
 ## that has been skidding along the same path all the while.
 const SHOT_WITHOUT_A_GUN := {
 	"truckapp": {actor = "convoy_chase_spt.DynamicBlockingVolume_0", after = 2.5},
+}
+## A fight there is nobody to have, won: remote event that starts it -> the event
+## that reports on it, the output that says it was won, and how many seconds after.
+## The Boat's deck keeps both its ways out shut until Celeste has lost her gun.
+const WON_WITHOUT_A_FIGHT := {
+	"first_celeste_fight": {event = "SeqEvt_TdCelesteBossFight", output = "Disarmed", after = 2.0},
 }
 const LEVEL_START := ["SeqEvent_LevelLoaded", "SeqEvent_LevelStartup", "SeqEvent_LevelBeginning"]
 ## [ME:CONFIRMED] no jump, no crouch and walking pace in a lift car; the
@@ -460,11 +467,16 @@ func _starts_with_its_package(node: Dictionary) -> bool:
 	return node["cls"] == "SeqEvent_RemoteEvent" and str(_prop(node, "EventName", "")) in DONE_WITHOUT_A_GUN
 
 
+## What a remote event brings about that would take a gun or an enemy.
 func _shoot_for(event: String) -> void:
 	var shot: Dictionary = SHOT_WITHOUT_A_GUN.get(event, {})
 	for id: String in _events_of.get(shot.get("actor", ""), []):
 		if _nodes[id]["cls"] in DAMAGED:
-			_timers.append({at = _clock + float(shot["after"]), node = id, shot = true})
+			_timers.append({at = _clock + float(shot["after"]), node = id, shot = []})
+	var fight: Dictionary = WON_WITHOUT_A_FIGHT.get(event, {})
+	for id: String in _nodes if not fight.is_empty() else {}:
+		if _nodes[id]["cls"] == fight["event"]:
+			_timers.append({at = _clock + float(fight["after"]), node = id, shot = [fight["output"]]})
 
 
 func _forget_package(key: String) -> void:
@@ -582,7 +594,7 @@ func _physics_process(delta: float) -> void:
 			if timer.has("output"):
 				_fire(timer.node, timer.output, false)
 			elif timer.has("shot"):
-				_fire_event(timer.node, [])
+				_fire_event(timer.node, timer.shot)
 			else:
 				_queue.append([timer.node, timer.input])
 	for id: String in _playing.keys():
@@ -1316,7 +1328,9 @@ func _set_actor(actor: String, flag: String, value: int) -> void:
 			"collision":
 				_set_layers(node, value)
 			"on":
-				if node is Light3D or node is GPUParticles3D or node is CPUParticles3D:
+				if _set_emitting(node, bool(value)):
+					pass
+				elif node is Light3D or node is GPUParticles3D or node is CPUParticles3D:
 					(node as Node3D).visible = bool(value)
 				else:
 					_set_layers(node, COLLIDE_BLOCK if value else COLLIDE_NONE)
@@ -1328,7 +1342,24 @@ func _restore_actor(actor: String) -> void:
 		if not is_instance_valid(node):
 			continue
 		_set_shown(node, true, true)
+		_set_emitting(node, null)
 		_set_layers(node, COLLIDE_NONE if starts_off else COLLIDE_BLOCK)
+
+
+## Starts or stops an Emitter actor, whose particles are its children; null puts
+## them back as the level started them. False for a node that is no emitter.
+## DO NOT hide it instead: what is already in the air stays there in the original.
+func _set_emitting(node: Node, on: Variant) -> bool:
+	var found := false
+	for child in node.get_children():
+		var particles := child as GPUParticles3D
+		if particles == null:
+			continue
+		found = true
+		if not particles.has_meta(STARTS_EMITTING):
+			particles.set_meta(STARTS_EMITTING, particles.emitting)
+		particles.emitting = particles.get_meta(STARTS_EMITTING) if on == null else on
+	return found
 
 
 ## A placement's picture is its Mesh child, and one the original starts hidden

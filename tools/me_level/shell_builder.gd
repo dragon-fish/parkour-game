@@ -1184,10 +1184,20 @@ func _headlights(annotations: Array, borne: Dictionary) -> Node3D:
 	return group
 
 
-## PhysicsVolumes that hurt: Escape's electric fences. [ME:CONFIRMED] the
-## original drains DamagePerSec while the body touches the fence; here a touch
-## is a knock-down like the wire's, costing one second of it, so the fence
-## cannot be climbed.
+## Damage that throws the body off what hurt it. [ME:CONFIRMED decompile script
+## TdPawn.uc TakeDamage, UpdateSpecialDamage] blows stumble it and a shock flings
+## it back the way it came; the wire has its own stumble. Everything else (steam,
+## fire, a fall's) takes health and leaves the way of travel alone.
+const KNOCKING := ["TdDmgType_Melee", "TdDmgType_Shove", "TdDmgType_Taser",
+	"TdDmgType_ElectricShock", "TdDmgType_BarbedWire"]
+## A stretch under fire, and there is nobody here to fire. Left in with nothing to
+## apply, because the graph may name it.
+const GUNFIRE := ["TdDmgType_LowCaliber_Bullet", "TdDmgType_HighCaliber_Bullet",
+	"TdDmgType_ArmourPiercing_Bullet", "TdDmgType_Sniper_Bullet", "TdDmgType_Shotgun",
+	"TdDmgType_Bullet"]
+
+
+## PhysicsVolumes that hurt: DamagePerSec at the touch and every second inside.
 func _pain_volumes(annotations: Array) -> Node3D:
 	var group := _group("PainVolumes")
 	var names := Common.NameAllocator.new()
@@ -1198,12 +1208,14 @@ func _pain_volumes(annotations: Array) -> Node3D:
 		spec.effect = Status.Effect.STAGGER
 		spec.amount = float(a["damage_per_sec"])
 		spec.seconds = WIRE_STAGGER_S
+		spec.knocks = a["damage_type"] in KNOCKING
 		if a["damage_type"] == "TdDmgType_ElectricShock":
 			spec.tint = ELECTRIC_TINT
 		var volume := Area3D.new()
 		volume.set_script(MODIFIER_VOLUME_SCRIPT)
 		volume.name = names.take(a["name"])
-		volume.set("apply", [spec] as Array[StatusSpec])
+		if not a["damage_type"] in GUNFIRE:
+			volume.set("apply", [spec] as Array[StatusSpec])
 		if a.get("once", false):
 			# [ME:CONFIRMED Factory Kismet] switched off by its own touch: one
 			# hit per life, not a volume to stand in.

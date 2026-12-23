@@ -568,6 +568,34 @@ func test_a_way_that_opens_on_gunfire_is_open_from_the_start() -> void:
 	assert_eq(_reached(made["runner"], "not_yet"), 0)
 
 
+func test_an_emitter_is_switched_on_by_the_graph_and_off_again_by_a_respawn() -> void:
+	var made := await _runner({})
+	var runner: KismetRunner = made["runner"]
+	var holder := Node3D.new()
+	var steam := GPUParticles3D.new()
+	steam.emitting = false
+	holder.add_child(steam)
+	add_child_autofree(holder)
+	runner._actors["p.Emitter_0"] = [holder]
+	runner._set_actor("p.Emitter_0", "on", 1)
+	assert_true(steam.emitting)
+	runner._restore_actor("p.Emitter_0")
+	assert_false(steam.emitting)
+
+
+func test_a_fight_there_is_nobody_to_have_is_won() -> void:
+	var made := await _runner({
+		"start": _n("SeqEvent_LevelLoaded", [["Out", [["begins", 0]]]]),
+		"begins": _n("SeqAct_ActivateRemoteEvent", [["Out", []]], {props = {EventName = "First_Celeste_Fight"}}),
+		"fight": _n("SeqEvt_TdCelesteBossFight", [["Lost", [["lost", 0]]], ["Disarmed", [["won", 0]]]]),
+		"lost": _probe("lost"),
+		"won": _probe("won"),
+	})
+	await wait_physics_frames(200)
+	assert_eq(_reached(made["runner"], "won"), 1)
+	assert_eq(_reached(made["runner"], "lost"), 0)
+
+
 func test_what_has_to_be_shot_on_its_way_past_is_hit_once_it_has_come() -> void:
 	var made := await _runner({
 		"start": _n("SeqEvent_LevelLoaded", [["Out", [["comes", 0]]]]),

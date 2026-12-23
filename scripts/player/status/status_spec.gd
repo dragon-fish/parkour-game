@@ -37,6 +37,9 @@ extends Resource
 ## STAGGER only: the screen tint of the knock-down, alpha its strength.
 ## Transparent (the default) leaves the hard landing's own red.
 @export var tint: Color = Color(0.0, 0.0, 0.0, 0.0)
+## STAGGER only: whether it knocks the body back as well as hurting it. Read by the
+## df player.
+@export var knocks: bool = true
 ## How long this lasts. INF means "until something removes it".
 @export var seconds: float = INF:
 	set(value):

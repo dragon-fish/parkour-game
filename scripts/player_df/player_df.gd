@@ -437,7 +437,7 @@ func _take_hazard() -> void:
 	if spec == null or rules.dead or noclip or current_move_name() in [MoveNames.STUMBLE, MoveNames.FALL_UNCONTROLLED]:
 		return
 	_hurt_by(spec)
-	if rules.dead:
+	if rules.dead or not spec.knocks:
 		return
 	# Off the face of what hurt it. DO NOT take the view or the way of travel
 	# where there is a face: run at a slant into a fence, the body is then driven

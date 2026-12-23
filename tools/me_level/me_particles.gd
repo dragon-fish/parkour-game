@@ -34,7 +34,8 @@ const SPRITE_SHADER := preload("res://tools/me_level/me_particle_sprite.gdshader
 ## and counted but not built until each family has been judged against the
 ## original: one that happens to use only the modules below could still read
 ## nothing like itself (a flock of birds is a sprite emitter too).
-const BUILT_FAMILIES: Array[String] = ["PS_FX_LevelFX_Smoke_VentSmoke_", "PX_Smoke_VentSmoke_"]
+const BUILT_FAMILIES: Array[String] = ["PS_FX_LevelFX_Smoke_VentSmoke_", "PX_Smoke_VentSmoke_",
+		"PX_SteamSmoke_"]
 ## The modules a LOD may use. Any other enabled module and the LOD is not built.
 const MODULES: Array[String] = ["Lifetime", "Size", "Velocity", "Rotation", "SizeMultiplyLife",
 		"ColorOverLife", "AccelerationOverLifetime", "SubUV", "Location"]
