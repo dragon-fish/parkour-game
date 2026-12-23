@@ -244,6 +244,11 @@ def read_package(packages, mr, actors, variables, mesh_of=None):
                         trigger.pop('hull', None)
                         trigger.update(radius=KICK_REACH_M, height=KICK_HALF_HEIGHT_M)
                     actors[aid]['trigger'] = trigger
+                    # A volume on a train goes with it: the Factory ends on one.
+                    placed, _ = mr.props_inherited(originator)
+                    base = ref_export((placed or {}).get('Base'))
+                    if base:
+                        actors[aid]['base'] = _actor_id(mr, base)
         if cls == 'SeqAct_Interp':
             node['length'], node['events_at'], animated = _interp(mr, props)
             if animated:
@@ -314,7 +319,7 @@ SPAWNS_SCENERY = 'SeqAct_ActorFactory'
 EFFECTS_ON_ACTORS = ('SeqAct_Toggle', 'SeqAct_ToggleHidden', 'SeqAct_ChangeCollision', 'SeqAct_Destroy',
                      'SeqAct_SetStaticMesh')
 EFFECTS = ('SeqAct_MultiLevelStreaming', 'SeqAct_LevelStreaming', 'SeqAct_TdInElevator', 'SeqAct_Teleport',
-           'SeqAct_TdPlayerFail', 'SeqAct_TdFallOnBack', 'SeqAct_TdCheckpoint')
+           'SeqAct_TdPlayerFail', 'SeqAct_TdFallOnBack', 'SeqAct_TdCheckpoint', 'SeqAct_TdLevelCompleted')
 
 
 def _track_position(keys, frame, time):

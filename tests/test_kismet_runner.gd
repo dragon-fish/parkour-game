@@ -648,3 +648,41 @@ func test_only_an_untouched_stand_in_box_gives_way_to_the_trigger() -> void:
 		checkpoint.add_child(collision)
 		KismetRunner.retire_stand_in(checkpoint)
 		assert_eq(collision.disabled, not moved, "placed by hand: %s" % moved)
+
+
+func test_a_gate_onto_the_next_stretch_lets_a_touch_through_that_came_early() -> void:
+	for leads_on: bool in [true, false]:
+		var rig := await _runner({
+			"touch": _n("SeqEvent_Touch", [["Touched", [["gate", 0]]]]),
+			"shut": _n("SeqEvent_RemoteEvent", [["Out", [["gate", 1]]]]),
+			"gate": _n("SeqAct_Gate", [["Out", [["save", 0]]]], {props = {bOpen = false, AutoCloseCount = 1}}),
+			"save": _n("SeqAct_DisableLoadFromLastCheckpoint" if leads_on else "SeqAct_Nothing", [["Out", [["load", 0]]]]),
+			"load": _n("SeqAct_MultiLevelStreaming", [["Finished", [["through", 0]]]], {levels = []}),
+			"through": _probe("through"),
+		})
+		_event(rig.runner, "touch")
+		assert_eq(_reached(rig.runner, "through"), 0)
+		_event(rig.runner, "shut")
+		assert_eq(_reached(rig.runner, "through"), int(leads_on))
+
+
+func test_a_zone_hung_from_a_train_goes_with_it() -> void:
+	var runner := KismetRunner.new()
+	var graph := KismetGraph.new()
+	graph.nodes = {"touch": _n("SeqEvent_Touch", [["Touched", []]], {originator = "p.Zone"})}
+	graph.actors = {"p.Zone": {base = "p.Train"}}
+	runner.graph = graph
+	var level := Node3D.new()
+	var train := Node3D.new()
+	train.set_meta(KismetRunner.ACTOR_META, "p.Train")
+	var zone := Area3D.new()
+	zone.set_meta(KismetRunner.ACTOR_META, "p.Zone")
+	zone.position = Vector3(0, 4, 0)
+	level.add_child(train)
+	level.add_child(runner)
+	runner.add_child(zone)
+	add_child_autofree(level)
+	await step(2)
+	runner.bind(level)
+	train.position.z = -300.0
+	assert_eq(zone.global_position, Vector3(0, 4, -300))

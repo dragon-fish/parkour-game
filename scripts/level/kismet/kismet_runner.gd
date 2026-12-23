@@ -47,6 +47,14 @@ const TOUCH := ["SeqEvent_Touch", "SeqEvent_TdTouch"]
 ## barely a centimetre proud of theirs: Stormdrain's, on the hanging slab, 13 mm.
 ## DO NOT close the gap from the player's side: its moves rely on it.
 const TOUCH_REACH := 0.03
+## The same for a volume that rides something. The one on the Factory's train is
+## 0.24 m thick on its roof, and the player drops onto it from a height that kills:
+## it has to be felt before the landing is.
+const RIDING_REACH := 1.0
+## Seconds a Gate that is about to load a stretch still lets through a touch it
+## turned away. The Mall's opens when the door the player barged has shut behind
+## them, 3.2 s, and at a run they are through both its volumes in 2.3.
+const LATE_GATE_S := 4.0
 const USED := ["SeqEvent_Used", "SeqEvent_TdUsed"]
 const DAMAGED := ["SeqEvent_TakeDamage"]
 ## Event classes whose MaxTriggerCount defaults to 0, unlimited, where every
@@ -196,6 +204,7 @@ func bind(level: Node) -> void:
 			matinee.take_over()
 			matinee.looping = bool(_prop(_nodes[id], "bLooping", false))
 	for actor: String in _events_of:
+		_hang_on_base(actor)
 		var touched := false
 		var damaged := false
 		for id: String in _events_of[actor]:
@@ -207,7 +216,7 @@ func bind(level: Node) -> void:
 			if touched and not node is Area3D and node.get_node_or_null("Mesh") is MeshInstance3D:
 				node = _touch_area_of(node as Node3D)
 			elif touched and node is Area3D:
-				_reach_up(node as Area3D)
+				_reach_up(node as Area3D, RIDING_REACH if graph.actors.get(actor, {}).has("base") else TOUCH_REACH)
 			_listen(actor, node)
 	for id: String in _by_class.get("SeqAct_TdCheckpoint", []):
 		for actor: String in _nodes[id].get("touched_by", []):
@@ -284,8 +293,18 @@ func _shape_touch_area(area: Area3D, picture: MeshInstance3D) -> void:
 		area.add_child(collision)
 
 
-## The volume felt TOUCH_REACH higher: each of its shapes once more, raised.
-func _reach_up(area: Area3D) -> void:
+## An actor's zone goes with what the original hung it from.
+func _hang_on_base(actor: String) -> void:
+	var bases: Array = _actors.get(graph.actors.get(actor, {}).get("base", ""), [])
+	if bases.is_empty() or not bases[0] is Node3D:
+		return
+	for node: Node in _actors.get(actor, []):
+		if node is Area3D and node.get_parent() == self:
+			node.reparent(bases[0])
+
+
+## The volume felt `reach` metres higher: each of its shapes once more, raised.
+func _reach_up(area: Area3D, reach: float) -> void:
 	if area.has_meta(&"kismet_reach"):
 		return
 	area.set_meta(&"kismet_reach", true)
@@ -293,7 +312,7 @@ func _reach_up(area: Area3D) -> void:
 		if child is CollisionShape3D:
 			var raised := child.duplicate() as CollisionShape3D
 			area.add_child(raised)
-			raised.global_position += Vector3.UP * TOUCH_REACH
+			raised.global_position += Vector3.UP * reach
 
 
 func _listen(actor: String, node: Node) -> void:
@@ -307,6 +326,17 @@ func _listen(actor: String, node: Node) -> void:
 func _tell(text: String) -> void:
 	if story and not trace:
 		print("[kismet] %6.1fs  %s" % [_clock, text])
+
+
+## Whether what a node sets off is a stretch being loaded or unloaded.
+func _loads_next(id: String) -> bool:
+	for out: Dictionary in _nodes[id]["outs"]:
+		for to: Array in out["to"]:
+			var next: Dictionary = _nodes.get(to[0], {})
+			if next.get("cls", "") == "SeqAct_MultiLevelStreaming" \
+					or (next.get("cls", "") == "SeqAct_DisableLoadFromLastCheckpoint" and _loads_next(to[0])):
+				return true
+	return false
 
 
 func _leads_somewhere(node: Dictionary) -> bool:
@@ -561,11 +591,18 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			# In, Open, Close, Toggle.
 			var open: bool = state.get("open", _prop(node, "bOpen", true))
 			match input:
-				1: open = true
+				1:
+					open = true
+					if _clock - float(state.get("turned_away", -INF)) <= LATE_GATE_S and _loads_next(id):
+						state.erase("turned_away")
+						open = int(_prop(node, "AutoCloseCount", 0)) != 1
+						_fire(id, 0)
 				2: open = false
 				3: open = not open
 				_:
-					if open:
+					if not open:
+						state["turned_away"] = _clock
+					else:
 						var closes_after: int = int(_prop(node, "AutoCloseCount", 0))
 						state["passed"] = state.get("passed", 0) + 1
 						if closes_after > 0 and state["passed"] >= closes_after:
