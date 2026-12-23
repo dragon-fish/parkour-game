@@ -33,7 +33,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		func(on: bool) -> void:
 			view.chase = on
 			view.framing.on = on
-			view.framing.save())
+			view.framing.save(), "", DfChaseFraming.new().on)
 	dials.add_switch("stride warping", func() -> bool: return _ik_switch(player, "stride_warp"),
 		func(on: bool) -> void: _set_ik_switch(player, "stride_warp", on), "stride warping")
 	dials.add_switch("foot placement", func() -> bool: return _ik_switch(player, "foot_placement"),
@@ -73,7 +73,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"PLANT_STRAIGHT", "PLANT_SPLAY", "CLIMB_LET_GO", "PROP_OUT", "PROP_AHEAD", "PROP_FROM", "PROP_SPLAY"]))
 	# dfgk CHASE minus its probe radius; `back` is the framing's own, saved with it.
 	var chase := DfDials.static_fields(DfChaseFraming, ["RIGHT", "UP"])
-	chase.append({label = "back", target = view.framing, property = "back"})
+	chase.append({label = "back", target = view.framing, property = "back", default = DfChaseFraming.new().back})
 	chase.append_array(DfDials.static_fields(DfChaseFraming, ["MIN_FRACTION", "SHOULDER_TIME"]))
 	dials.add_group("chase", chase, view.framing.save)
 	dials.add_group("nod", DfDials.static_fields(DfViewNod, ["THIRD_PERSON_SCALE", "JUMP_MIN_DEG", "JUMP_DEG",

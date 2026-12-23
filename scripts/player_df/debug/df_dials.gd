@@ -19,14 +19,14 @@ extends RefCounted
 static var prefs_path := "user://df_panel_prefs.cfg"
 const SECTION := "dials"
 
-## Each {label, get: Callable, set: Callable, persist: String}; persist "" is
-## not kept.
+## Each {label, get: Callable, set: Callable, persist: String, default}; persist
+## "" is not kept.
 var switches: Array[Dictionary] = []
-## Each {label, options: PackedStringArray, get, set, persist}.
+## Each {label, options: PackedStringArray, get, set, persist, default}.
 var choices: Array[Dictionary] = []
 ## Each {label, run: Callable}.
 var actions: Array[Dictionary] = []
-## Each {title, fields: Array of {label, target: Object, property: String},
+## Each {title, fields: Array of {label, target: Object, property: String, default},
 ## changed: Callable}. A field's target is an object or, for a static var, its
 ## script.
 var groups: Array[Dictionary] = []
@@ -37,20 +37,26 @@ var on_registered: Callable = Callable()
 ## After values changed from outside the panel: the panel shows them again.
 var on_synced: Callable = Callable()
 
+## Static dials' values before anything tuned them, by script and name: they
+## outlive the player, so a later one's panel would find them already changed.
+static var _static_defaults := {}
+
 var _saved := ConfigFile.new()
 var _loaded := false
 
 ## `persist`: "" not kept, else the key it is kept under (dfgk keys a kept
-## control by its label unless given one).
-func add_switch(label: String, getter: Callable, setter: Callable, persist: String = "") -> void:
-	var control := {label = label, get = getter, set = setter, persist = persist}
+## control by its label unless given one). `default`: what counts as unchanged, for
+## a control something else restores before this; else its value now.
+func add_switch(label: String, getter: Callable, setter: Callable, persist: String = "", default: Variant = null) -> void:
+	var control := {label = label, get = getter, set = setter, persist = persist,
+		default = getter.call() if default == null else default}
 	_restore(control)
 	switches.append(control)
 	_registered()
 
 func add_choice(label: String, options: PackedStringArray, getter: Callable, setter: Callable,
 		persist: String = "") -> void:
-	var control := {label = label, options = options, get = getter, set = setter, persist = persist}
+	var control := {label = label, options = options, get = getter, set = setter, persist = persist, default = getter.call()}
 	_restore(control)
 	choices.append(control)
 	_registered()
@@ -63,6 +69,15 @@ func add_action(label: String, run: Callable) -> void:
 func add_group(title: String, fields: Array, changed: Callable = Callable()) -> void:
 	groups.append({title = title, fields = fields, changed = changed})
 	_registered()
+
+## Whether a control is off its default.
+static func control_changed(control: Dictionary) -> bool:
+	return (control.get as Callable).call() != control.default
+
+## Whether a page's field is off its default.
+static func field_changed(field: Dictionary) -> bool:
+	var value: Variant = (field.target as Object).get(field.property)
+	return value != field.default if value is bool else absf(float(value) - float(field.default)) > 1e-4
 
 ## Sets a control from the panel, and keeps the value if the control is kept.
 func change(control: Dictionary, value: Variant) -> void:
@@ -102,7 +117,7 @@ static func fields_of(target: Object, skip: PackedStringArray = PackedStringArra
 		var name := String(property.name)
 		if name.begins_with("_") or name in skip:
 			continue
-		(blocks[0] as Array).append({label = name, target = target, property = name})
+		(blocks[0] as Array).append({label = name, target = target, property = name, default = target.get(name)})
 	var out: Array = []
 	for block: Array in blocks:
 		out.append_array(block)
@@ -114,7 +129,10 @@ static func static_fields(script: GDScript, names: PackedStringArray) -> Array:
 	var out: Array = []
 	for name in names:
 		assert(typeof(script.get(name)) in [TYPE_FLOAT, TYPE_INT, TYPE_BOOL], "%s is not a static dial" % name)
-		out.append({label = name.to_lower(), target = script, property = name})
+		var key := "%s:%s" % [script.resource_path, name]
+		if not _static_defaults.has(key):
+			_static_defaults[key] = script.get(name)
+		out.append({label = name.to_lower(), target = script, property = name, default = _static_defaults[key]})
 	return out
 
 func _registered() -> void:

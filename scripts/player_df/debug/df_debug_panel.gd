@@ -5,7 +5,8 @@ extends CanvasLayer
 # debug switches, choices and actions on its first page, then one page of
 # sliders per group of dials, laid out from what DfDials holds, so a dial added
 # to a group shows here with no more work. A search box above the pages filters
-# every page at once. Laid out again when what is registered changes, at the
+# every page at once. What is off its default has its name in green, and so has
+# the tab of the page it is on. Laid out again when what is registered changes, at the
 # latest when opened.
 #
 # F1 IS TAKEN IN _input(), before ME's TuningPanel (which reads
@@ -17,14 +18,15 @@ extends CanvasLayer
 
 signal opened
 
-## A slider runs from zero to this many times the dial's value when the panel
-## was laid out (dfgk RANGE_FACTOR); one starting at zero runs to 1.
+## A slider runs from zero to this many times the dial's default (dfgk RANGE_FACTOR); one starting at zero runs to 1.
 const RANGE_FACTOR := 3.0
 const WIDTH := 440.0
 const NAME_WIDTH := 170.0
 const BACKGROUND := Color(20 / 255.0, 22 / 255.0, 26 / 255.0, 0.92)
 const TAB_ON := Color(0x5a / 255.0, 0x6f / 255.0, 0x8a / 255.0)
 const HIT := " •"
+## The name of a control or a page off its default.
+const CHANGED := Color(0.35, 1.0, 0.45)
 
 var dials: DfDials
 
@@ -40,6 +42,8 @@ var _rows: Array[Dictionary] = []
 ## Per page, the callables bringing its controls back in line with what they
 ## control.
 var _syncs: Array = []
+## Per page, its names: {label: Label, changed: Callable}.
+var _names: Array = []
 var _dirty := true
 var _shown := 0
 
@@ -119,8 +123,7 @@ func _process(_delta: float) -> void:
 		_set_open(false)
 		return
 	if _shown < _syncs.size():
-		for refresh: Callable in _syncs[_shown]:
-			refresh.call()
+		_refresh(_shown)
 
 ## Shows every control's value again: after a change made from outside the panel.
 func sync() -> void:
@@ -128,9 +131,27 @@ func sync() -> void:
 		return
 	if _dirty:
 		_build()
-	for page: Array in _syncs:
-		for refresh: Callable in page:
-			refresh.call()
+	for i in _syncs.size():
+		_refresh(i)
+
+func _refresh(page: int) -> void:
+	for refresh: Callable in _syncs[page]:
+		refresh.call()
+	var any := false
+	for entry: Dictionary in _names[page]:
+		var changed: bool = (entry.changed as Callable).call()
+		any = any or changed
+		_tint(entry.label, changed)
+	_tint(_tabs[page], any)
+
+func _tint(control: Control, changed: bool) -> void:
+	if changed == control.has_theme_color_override("font_color"):
+		return
+	for state: String in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		if changed:
+			control.add_theme_color_override(state, CHANGED)
+		else:
+			control.remove_theme_color_override(state)
 
 ## The pages' titles, in order.
 func page_titles() -> PackedStringArray:
@@ -163,13 +184,14 @@ func _build() -> void:
 	_tabs.clear()
 	_rows.clear()
 	_syncs.clear()
+	_names.clear()
 
 	var first := _page("debug")
 	for s: Dictionary in dials.switches:
 		var box := _checkbox()
 		box.toggled.connect(func(on: bool) -> void: dials.change(s, on))
 		_sync_on(func() -> void: box.set_pressed_no_signal((s.get as Callable).call()))
-		first.add_child(_row(s.label, [box]))
+		first.add_child(_row(s.label, [box], DfDials.control_changed.bind(s), "on" if s.default else "off"))
 	for c: Dictionary in dials.choices:
 		var select := OptionButton.new()
 		select.focus_mode = Control.FOCUS_NONE
@@ -177,7 +199,7 @@ func _build() -> void:
 			select.add_item(option)
 		select.item_selected.connect(func(index: int) -> void: dials.change(c, c.options[index]))
 		_sync_on(func() -> void: select.select(c.options.find((c.get as Callable).call())))
-		first.add_child(_row(c.label, [select]))
+		first.add_child(_row(c.label, [select], DfDials.control_changed.bind(c), c.default))
 	var buttons := HFlowContainer.new()
 	buttons.add_theme_constant_override("h_separation", 6)
 	for a: Dictionary in dials.actions:
@@ -202,9 +224,9 @@ func _build() -> void:
 					if changed.is_valid():
 						changed.call())
 				_sync_on(func() -> void: box.set_pressed_no_signal(field.target.get(field.property)))
-				row = _row(field.label, [box])
+				row = _row(field.label, [box], DfDials.field_changed.bind(field), "on" if field.default else "off")
 			else:
-				row = _slider(field, float(start), typeof(start) == TYPE_INT, changed)
+				row = _slider(field, float(field.default), typeof(start) == TYPE_INT, changed)
 			page.add_child(row)
 			_rows.append({row = row, key = ("%s/%s" % [group.title, field.label]).to_lower(), page = index})
 	show_page(mini(_shown, _pages.size() - 1))
@@ -232,6 +254,7 @@ func _page(title: String) -> VBoxContainer:
 	_pages.append(scroll)
 	_tabs.append(tab)
 	_syncs.append([])
+	_names.append([])
 	return column
 
 func _tab_style(on: bool) -> StyleBoxFlat:
@@ -256,12 +279,13 @@ func _checkbox() -> CheckBox:
 	box.modulate = Color(1.8, 1.8, 1.8)
 	return box
 
-func _row(text: String, controls: Array) -> HBoxContainer:
+func _row(text: String, controls: Array, changed: Callable, default: String) -> HBoxContainer:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 6)
 	var label := Label.new()
 	label.text = text
-	label.tooltip_text = text
+	label.tooltip_text = "%s (default %s)" % [text, default]
+	(_names[_names.size() - 1] as Array).append({label = label, changed = changed})
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
 	label.custom_minimum_size = Vector2(NAME_WIDTH, 0)
 	label.clip_text = true
@@ -294,7 +318,7 @@ func _slider(field: Dictionary, start: float, whole: bool, changed: Callable) ->
 		if not number.has_focus():
 			number.text = String.num(value, 4)
 		# Hidden but still taking its room, as dfgk's visibility: hidden.
-		var differs := absf(value - start) > 1e-4
+		var differs := DfDials.field_changed(field)
 		reset.modulate.a = 1.0 if differs else 0.0
 		reset.disabled = not differs
 	var write := func(value: float) -> void:
@@ -315,7 +339,7 @@ func _slider(field: Dictionary, start: float, whole: bool, changed: Callable) ->
 	reset.pressed.connect(func() -> void: write.call(start))
 	_sync_on(shown)
 	shown.call()
-	return _row(field.label, [range_bar, number, reset])
+	return _row(field.label, [range_bar, number, reset], DfDials.field_changed.bind(field), String.num(start, 4))
 
 ## [PKG] Every page filtered at once; a page with a match is marked on its tab.
 func _filter() -> void:

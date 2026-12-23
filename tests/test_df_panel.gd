@@ -45,6 +45,26 @@ func test_a_kept_control_takes_its_saved_value_and_keeps_a_change() -> void:
 	file.load(_path)
 	assert_false(file.get_value(DfDials.SECTION, "flag"))
 
+func test_a_value_brought_back_from_play_still_reads_as_off_its_default() -> void:
+	_save({flag = true})
+	var dials := DfDials.new()
+	dials.keep = true
+	var state := {flag = false}
+	dials.add_switch("flag", func() -> bool: return state.flag, func(on: bool) -> void: state.flag = on, "flag")
+	assert_true(DfDials.control_changed(dials.switches[0]))
+	dials.change(dials.switches[0], false)
+	assert_false(DfDials.control_changed(dials.switches[0]))
+
+## A static dial outlives the player whose panel tuned it.
+func test_a_static_dial_tuned_in_one_level_is_off_its_default_in_the_next() -> void:
+	var was := DfStrideWarp.MAX
+	DfDials.static_fields(DfStrideWarp, ["MAX"])
+	DfStrideWarp.MAX = was + 1.0
+	var field: Dictionary = DfDials.static_fields(DfStrideWarp, ["MAX"])[0]
+	assert_true(DfDials.field_changed(field))
+	DfStrideWarp.MAX = was
+	assert_false(DfDials.field_changed(field))
+
 func test_a_saved_choice_that_is_no_option_is_ignored() -> void:
 	_save({pick = "gone"})
 	var dials := DfDials.new()
