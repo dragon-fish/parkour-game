@@ -42,3 +42,19 @@ func test_a_long_regrip_lifts_once_and_leaves_one_hand_supporting() -> void:
 	assert_eq(lifts, [1, 1])
 	for side in 2:
 		assert_true(grip.targets[side].is_equal_approx(start[side] + Vector3.RIGHT * 0.45))
+
+func test_shimmy_reaches_past_the_leading_shoulder_while_the_other_hand_holds() -> void:
+	for direction: float in [-1.0, 1.0]:
+		var grip := DfHandGrip.new(_ray)
+		var ledge := {lip = Vector3.UP * 3.0, face_normal = Vector3.BACK}
+		var shoulders: Array[Vector3] = [Vector3.LEFT * 0.2, Vector3.RIGHT * 0.2]
+		grip.update(ledge, shoulders, 1.0, 1.0 / 60.0)
+		var lead := 1 if direction > 0.0 else 0
+		var support := grip.targets[1 - lead]
+		var start := grip.targets[lead]
+		var travel := Vector3.RIGHT * direction * 0.3
+		for side in 2:
+			shoulders[side] += travel
+		grip.update(ledge, shoulders, 1.0, 1.0 / 60.0, direction, 0.98)
+		assert_true(grip.targets[1 - lead].is_equal_approx(support))
+		assert_gt((grip.targets[lead] - start).dot(travel.normalized()), travel.length())

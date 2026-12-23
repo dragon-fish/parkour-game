@@ -92,20 +92,13 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 	_normals[1] = n
 	var along := Vector3.UP.cross(n)
 	var middle := (shoulders[0].dot(along) + shoulders[1].dot(along)) / 2.0
-	var span := absf((shoulders[0] - shoulders[1]).dot(along)) + (2.0 * H.WIDEN + H.SHIMMY_REACH) * size
 	for side in 2:
 		var s := (shoulders[side] - lip).dot(along)
 		var out := _side_of(shoulders[side].dot(along) - middle, side)
 		var base := lip + along * (s + out * H.WIDEN * size)
 		var reaching: Variant = null
 		if travel != 0.0 and out == travel:
-			# Limit the extra reach against the supporting hand before
-			# probing the lip, so the result is still a real grip.
-			var extra := H.SHIMMY_REACH * size
-			if _held[1 - side] != null:
-				var gap := (base - (_held[1 - side] as Vector3)).dot(along) * out
-				extra = clampf(span - gap, 0.0, extra)
-			reaching = _grip(base + along * (travel * extra), n, size)
+			reaching = _grip(base + along * (travel * H.SHIMMY_REACH * size), n, size)
 		var wanted: Vector3
 		if reaching != null:
 			wanted = reaching

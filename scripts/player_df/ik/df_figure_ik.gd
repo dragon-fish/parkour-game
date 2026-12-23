@@ -79,7 +79,6 @@ var _fingers: Array = [[], []]
 var _curl := 0.0
 ## Where the ankle rests over the floor, at the body's size.
 var _ankle_rest := 0.0
-var _shoulder_width := 0.0
 ## The hips sunk so a leg reaches its target, eased.
 var _sink := 0.0
 ## Lying on the back: how far the palms are propped on the floor, 0 to 1, and
@@ -119,9 +118,6 @@ func _init(p_figure: DfFigure) -> void:
 		if index >= 0:
 			_spine.append(index)
 	var body := figure.worn
-	var left := body.skeleton.get_bone_global_rest(arm_rig.legs[0].thigh).origin
-	var right := body.skeleton.get_bone_global_rest(arm_rig.legs[1].thigh).origin
-	_shoulder_width = left.distance_to(right) * body.mount_scale
 	_ankle_rest = (body._skeleton_in_root * body.skeleton.get_bone_global_rest(rig.legs[0].foot).origin).y * body.mount_scale
 
 ## Measures the clips' authored ground speeds (DfStrideWarp.measure), before any
@@ -203,14 +199,12 @@ func swing_root(at: Vector3, swing: float) -> Vector3:
 func begin_pose() -> void:
 	rig.restore()
 	arm_rig.restore()
-	# Sample the unturned shoulder axis, then use the model's own span.
+	# The clip sets the grip spacing. Narrowing it to the model's shoulder
+	# width lets the trailing hand catch up to the planted one.
 	if _ledge != null or _corner != null or (hands != null and hands.weight > 1e-3):
-		var left := figure._sampled.world_position(figure.worn._source[arm_rig.legs[0].thigh])
-		var right := figure._sampled.world_position(figure.worn._source[arm_rig.legs[1].thigh])
-		var center := (left + right) * 0.5
-		var half := (right - left).normalized() * (_shoulder_width * figure.worn.view_scale * 0.5)
-		_shoulders[0] = center - half
-		_shoulders[1] = center + half
+		for side in 2:
+			var source := figure.worn._source[arm_rig.legs[side].thigh]
+			_shoulders[side] = figure._sampled.world_position(source)
 
 ## After the head's turn, the corrections and the lift cancel: every bend.
 func bend(move: StringName, move_pose: DfMovePose) -> void:
