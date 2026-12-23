@@ -495,3 +495,13 @@ func test_a_railing_under_a_low_ceiling_is_climbed_over_to_the_floor_behind() ->
 	assert_eq(_current(), MoveNames.WALKING)
 	assert_lt(w.character.footing.z, FACE_Z - 0.3)
 	assert_almost_eq(w.character.footing.y, 1.9, 0.05)
+
+## An air wall standing on the ledge, a hand's breadth over its top, hides neither
+## the face nor the top from the hands, and still stops the climb.
+func test_a_ledge_under_a_no_interaction_volume_is_caught() -> void:
+	_world(2.4)
+	w.box(Vector3(0, 2.52 + 1.5, FACE_Z - 1), Vector3(6, 3, 2)).add_to_group(DfSurfaces.NO_INTERACTION)
+	assert_has(_jump_at_ledge(), MoveNames.GRAB)
+	w.input.set_move(0, 1)
+	_run(120)
+	assert_eq(_current(), MoveNames.GRAB)

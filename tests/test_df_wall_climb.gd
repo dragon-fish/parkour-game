@@ -162,3 +162,24 @@ func test_a_lip_that_comes_within_reach_on_the_way_up_is_taken_through_the_airbo
 	var climb := run.seen.find(MoveNames.WALL_CLIMB)
 	assert_gt(climb, 0)
 	assert_eq(run.seen[climb + 1], MoveNames.INTO_GRAB)
+
+## A wall in two parts with a slit a hand high between them is one wall to climb;
+## `slit` 0 is the same wall whole.
+func test_a_slit_across_a_wall_does_not_end_the_climb() -> void:
+	var peaks: Array[float] = []
+	for slit: float in [0.0, 0.15]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder", {only = [DfWalkingMove, DfJumpMove, DfFallingMove, DfWallClimbMove]})
+		w.box(Vector3(0, 1.25, -3), Vector3(12, 2.5, 1))
+		w.box(Vector3(0, 2.5 + slit + 3, -3), Vector3(12, 6, 1))
+		w.input.set_move(0, 1)
+		w.step(20)
+		w.input.press_jump()
+		var peak := 0.0
+		for i in 90:
+			w.step(1)
+			peak = maxf(peak, w.character.footing.y)
+		w.input.release_jump()
+		peaks.append(peak)
+	assert_gt(peaks[0], 1.6)
+	assert_almost_eq(peaks[1], peaks[0], 0.05)

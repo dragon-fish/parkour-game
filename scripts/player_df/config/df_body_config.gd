@@ -26,6 +26,11 @@ extends Resource
 @export var max_step_height := 0.4
 ## How far under the feet a floor is still walked down onto rather than fallen to.
 @export var max_step_down_height := 0.35
+## Not dfgk's: under this speed, m/s, a body held up by nothing but its rim over a
+## gap ME's narrower box falls into goes in too. Faster, it runs over; see DfPosture.
+@export var gap_below := 3.0
+## Dial: how fast it is drawn over the middle of the gap, m/s.
+@export var gap_draw_speed := 2.0
 ## Not dfgk's: whether a body whose centre is out over a drop slides off, as ME's
 ## does. OFF ON PURPOSE, though a flat base then stands on a crack: with it on, the
 ## edges feel wrong and some spots get much harder, the more so on a touch screen.

@@ -37,6 +37,9 @@ const SURFACE_UNDERSHOOT := 0.1
 ## PKG CLEARANCE_LIFT: how far off a surface a body is held when asking whether
 ## it fits there, metres.
 const CLEARANCE_LIFT := 0.03
+## How many no_interaction bodies one ray looks through.
+const INERT_PASS_LIMIT := 8
+const BURIED_RADIUS := 0.01
 
 class ProbeHit:
 	extends RefCounted
@@ -151,10 +154,22 @@ func overhead(at_feet: Vector3, reach: float) -> float:
 	var hit := ray(at_feet + Vector3.UP * middle, at_feet + Vector3.UP * reach)
 	return hit.point.y - at_feet.y if hit != null else INF
 
-## The first surface between `from` and `to`, or null. One that may only be stood
-## on (no_interaction) is null too, unless `footing` asks what holds the body up.
+## The first surface between `from` and `to`, or null. What may only be stood on
+## (no_interaction) is looked through, unless `footing` asks what holds the body up.
+## DO NOT take one for the end of the ray: an air wall standing on a ledge then
+## hides the ledge.
 func ray(from: Vector3, to: Vector3, footing := false) -> ProbeHit:
-	var hit: DfShapeSweeper.Hit = _character.body.sweeper.raycast(from, to)
+	var sweeper: DfShapeSweeper = _character.body.sweeper
+	var hit: DfShapeSweeper.Hit = sweeper.raycast(from, to)
+	if not footing and hit.hit and DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION):
+		var kept := sweeper.exclude
+		sweeper.exclude = kept.duplicate()
+		for i in INERT_PASS_LIMIT:
+			sweeper.exclude.append((hit.body as CollisionObject3D).get_rid())
+			hit = sweeper.raycast(from, to)
+			if not hit.hit or not DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION):
+				break
+		sweeper.exclude = kept
 	_record(from, to, hit.point if hit.hit else null, 0.0)
 	if not hit.hit or (not footing and DfSurfaces.has_tag(hit.body, DfSurfaces.NO_INTERACTION)):
 		return null
@@ -200,9 +215,22 @@ func sphere_overlaps(radius_value: float, centre: Vector3) -> bool:
 
 ## Whether `point` is inside solid geometry. A cast that starts there sees
 ## straight through what it is in, so a query whose origin may be buried asks
-## this first.
+## this first. Not inside a no_interaction body: ray() looks through those.
 func buried(point: Vector3) -> bool:
-	return sphere_overlaps(0.01, point)
+	if not sphere_overlaps(BURIED_RADIUS, point):
+		return false
+	var sweeper: DfShapeSweeper = _character.body.sweeper
+	var kept := sweeper.exclude
+	var others: Array[RID] = kept.duplicate()
+	for contact in sweeper.proximity(_sphere(BURIED_RADIUS), point, 0.0):
+		if DfSurfaces.has_tag(contact.body, DfSurfaces.NO_INTERACTION):
+			others.append((contact.body as CollisionObject3D).get_rid())
+	if others.size() == kept.size():
+		return true
+	sweeper.exclude = others
+	var inside := sphere_overlaps(BURIED_RADIUS, point)
+	sweeper.exclude = kept
+	return inside
 
 func _sphere(radius_value: float) -> SphereShape3D:
 	var shape: SphereShape3D = _spheres.get(radius_value)

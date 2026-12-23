@@ -75,6 +75,8 @@ func offer(_from: DfMove) -> bool:
 ## why not.
 func _detect() -> String:
 	var c = character
+	if c.dropping_in:
+		return "dropping into a gap"
 	var vault: DfSpeedVaultMoveConfig = cfg
 	_plan = null
 	# ME TdMove_SpeedVault CanDoMove: MoveActionHint Up. A body that asks for

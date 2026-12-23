@@ -22,6 +22,8 @@ const TRAJECTORY_SAMPLES := 8
 
 ## How much slimmer than it walks a body is carried, metres: to ME's 0.3 half-width.
 const CARRIED_SLIMMER := 0.1
+## A body in the air that drops less than this in a tick is held up, metres.
+const STUCK_DROP := 0.002
 
 var body: DfKinematicBody
 var velocity := Vector3.ZERO
@@ -104,6 +106,9 @@ var _recent_wall_side := 0
 var _recent_wall_timer := 0.0
 ## Seconds in which no wall is climbed or run on; see DfTurn180Move.
 var walls_off := 0.0
+## Let into a gap and not landed since: its far side, level with the feet, is not
+## vaulted, or a body walking across comes straight out again.
+var dropping_in := false
 ## Seconds the body has stood with its centre over a drop; see DfMove.standing_step().
 var off_balance := 0.0
 ## And the way it would tip.
@@ -228,6 +233,7 @@ func teleport(feet: Vector3, p_yaw: float) -> void:
 	walls_off = 0.0
 	off_balance = 0.0
 	jumped = false
+	dropping_in = false
 	back_landing_pending = false
 	moves.start(MoveNames.WALKING if body.probe_floor(true) else MoveNames.FALLING)
 	fall.reset(body.feet.y)
@@ -306,6 +312,7 @@ func tick(dt: float) -> void:
 		return
 	_ride_base(dt)
 	posture.tick()
+	_settle_into_gap(dt)
 	# Ground under the feet is where a fall would start from; in the air the
 	# depth below that point is what is being counted.
 	if _is_grounded:
@@ -651,6 +658,7 @@ func set_grounded(value: bool) -> void:
 	_is_grounded = value
 	if not value:
 		return
+	dropping_in = false
 	ground_reference_y = body.feet.y
 	fall.reset(body.feet.y)
 	jumped = false
@@ -714,6 +722,24 @@ func way_over(from: Vector3, top_y: float, to: Vector3, height: float) -> bool:
 ## PKG: whether the standing body fits with its soles on `feet`.
 func fits_standing_at(feet: Vector3) -> bool:
 	return fits_at(feet, standing_height)
+
+## ME's box drops through slots this body is too wide for: see DfPosture.enter_gap().
+## Asked of a slow body standing, or stuck in the air between the two sides.
+func _settle_into_gap(dt: float) -> void:
+	if not moves.collides:
+		return
+	var slim := config.body.half_width - CARRIED_SLIMMER
+	posture.widen(slim)
+	var held: bool = moves.current_name == MoveNames.WALKING or moves.current_name == MoveNames.CROUCH
+	if moves.current_name == MoveNames.FALLING:
+		held = velocity.y <= 0.0 and absf(_current_feet.y - _previous_feet.y) < STUCK_DROP
+	if not held or horizontal_speed > config.body.gap_below or not posture.enter_gap(slim, dt):
+		return
+	velocity.y = 0.0
+	dropping_in = true
+	telemetry.log_event("into a gap")
+	if _is_grounded:
+		moves.force(MoveNames.FALLING)
 
 # --- what the body stands on -----------------------------------------------------
 

@@ -482,3 +482,95 @@ func test_a_floor_probe_cannot_slide_onto_a_platform_beyond_the_footprint() -> v
 		var start := body.position
 		assert_false(body.probe_floor(true), shape)
 		assert_eq(body.position, start, shape)
+
+## A deck 4 m up with a slot `wide` across x = 0 in it, 3 m long, and the ground under it.
+func _slot(shape: String, wide: float) -> void:
+	_world(shape)
+	for side in [-1.0, 1.0]:
+		w.box(Vector3(side * (wide / 2.0 + 2.0), 3.9, 0), Vector3(4, 0.2, 3))
+		w.box(Vector3(0, 3.9, side * 6.5), Vector3(wide + 8.0, 0.2, 10))
+
+func test_a_gap_mes_body_falls_into_is_fallen_into_and_the_width_comes_back_below() -> void:
+	for shape in SHAPES:
+		var full: float = DfBodyConfig.new().half_width
+		# Standing in the middle and to a side of it, crouched, dropped onto it from a
+		# height, and walked onto along it and across it.
+		for way in ["middle", "aside", "crouched", "dropped", "along", "across"]:
+			_slot(shape, 0.75)
+			var what := "%s %s" % [shape, way]
+			w.input.set_move(0, 0)
+			match way:
+				"aside": w.place(Vector3(0.18, 4, 0))
+				"dropped": w.place(Vector3(0.05, 5, 0))
+				"along":
+					w.place(Vector3(0, 4, 1.9))
+					w.input.set_move(0, 0.3)
+				"across":
+					w.place(Vector3(0.9, 4, 0), PI / 2.0)
+					w.input.set_move(0, 0.3)
+				_: w.place(Vector3(0, 4, 0))
+			if way == "crouched":
+				w.input.press_crouch()
+			for i in 240:
+				w.step(1)
+				# The far side may be caught on the way: let go of it.
+				if w.character.moves.current_name == MoveNames.GRAB:
+					w.input.press_crouch()
+				if w.character.grounded and _feet().y < 0.1:
+					break
+			w.input.release_crouch()
+			w.input.set_move(0, 0)
+			w.step(30)
+			assert_almost_eq(_feet().y, 0.02, 0.01, what)
+			assert_almost_eq(w.character.body.shape_half_width, full, 1e-4, what)
+
+func test_a_gap_is_run_over() -> void:
+	for shape in SHAPES:
+		_slot(shape, 0.7)
+		w.place(Vector3(2.5, 4, 0), PI / 2.0)
+		w.character.velocity = Vector3(-6, 0, 0)
+		_run(45)
+		assert_lt(_feet().x, -1.0, shape)
+		assert_almost_eq(_feet().y, 4.02, 0.01, shape)
+
+func test_only_a_gap_slims_the_body_not_a_cliff_nor_a_slot_too_narrow_for_me() -> void:
+	for shape in SHAPES:
+		var full: float = DfBodyConfig.new().half_width
+		# On the edge of a deck, straight and in the crook of two, with the centre
+		# out past it; and over a slot 0.5 wide.
+		for turn in [0.0, 0.2, 0.39]:
+			for out in [0.05, 0.15, 0.25, 0.35]:
+				_world(shape)
+				w.box(Vector3(0, 3.9, 0), Vector3(4, 0.2, 4), 0.0, turn)
+				var off := Vector3.RIGHT.rotated(Vector3.UP, turn)
+				w.place(off * (2.0 + out) + Vector3.UP * 4.0)
+				w.step(30)
+				assert_almost_eq(_feet().y, 4.02, 0.01, "%s cliff %.2f %.2f" % [shape, turn, out])
+				assert_almost_eq(w.character.body.shape_half_width, full, 1e-4)
+				# A second deck past the first one's side: the crook is where they meet.
+				var along := Vector3.BACK.rotated(Vector3.UP, turn)
+				w.box(off * 4.0 + along * 2.0 + Vector3.UP * 3.9, Vector3(4, 0.2, 4), 0.0, turn)
+				var corner := off * 2.0
+				w.place(corner + (off - along) * out + Vector3.UP * 4.0)
+				w.step(30)
+				assert_almost_eq(_feet().y, 4.02, 0.01, "%s crook %.2f %.2f" % [shape, turn, out])
+		_slot(shape, 0.5)
+		w.place(Vector3(0, 4, 0))
+		w.step(60)
+		assert_almost_eq(_feet().y, 4.02, 0.01, shape)
+		assert_almost_eq(w.character.body.shape_half_width, full, 1e-4, shape)
+
+func test_a_slimmed_body_does_not_grow_into_the_walls_it_is_between() -> void:
+	for shape in SHAPES:
+		_world(shape)
+		for side in [-1.0, 1.0]:
+			w.box(Vector3(side * 2.375, 2.0, 0), Vector3(4, 4, 3))
+		w.place(Vector3(0, 4, 0))
+		w.step(120)
+		assert_almost_eq(_feet().y, 0.02, 0.01, shape)
+		assert_lt(w.character.body.shape_half_width, 0.375, shape)
+		assert_false(w.character.body.overlaps_at(w.character.body.position), shape)
+		w.input.set_move(0, 1)
+		w.step(120)
+		assert_lt(_feet().z, -2.0, shape)
+		assert_almost_eq(w.character.body.shape_half_width, w.config.body.half_width, 1e-4, shape)

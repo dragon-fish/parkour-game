@@ -15,6 +15,9 @@ extends DfAirborneMove
 ## PKG: the engine tick PKG's per-tick wall_stick_force was written against, seconds.
 const PKG_TICK := 1.0 / 60.0
 
+## How high a slit in the wall is climbed past, metres.
+const SLIT := 0.25
+
 ## What offer() found, kept for enter().
 var _found: DfWallAheadQuery.WallAhead = null
 ## The wall's outward normal, refreshed every tick; a climb that loses its wall ends.
@@ -59,9 +62,9 @@ func _chest_height() -> float:
 	var climb: DfWallClimbMoveConfig = cfg
 	return character.standing_height / 2.0 + climb.chest_above_centre
 
-func _query(heading: Vector3, direction: Variant = null) -> DfWallAheadQuery.WallAhead:
+func _query(heading: Vector3, direction: Variant = null, higher := 0.0) -> DfWallAheadQuery.WallAhead:
 	var climb: DfWallClimbMoveConfig = cfg
-	return DfWallAheadQuery.query(character.probes, heading, _chest_height(), climb.min_wall_height, climb.check_distance, direction)
+	return DfWallAheadQuery.query(character.probes, heading, _chest_height() + higher, climb.min_wall_height, climb.check_distance, direction)
 
 func offer(_from: DfMove) -> bool:
 	if character.walls_off > 0.0:
@@ -118,7 +121,12 @@ func tick(dt: float) -> StringName:
 
 	# The wall is tracked along its own normal, not the view: the player may
 	# look anywhere while climbing.
-	var wall := _query(c.approach_direction(), Vector3(-_normal.x, 0.0, -_normal.z).normalized())
+	var into := Vector3(-_normal.x, 0.0, -_normal.z).normalized()
+	var wall := _query(c.approach_direction(), into)
+	# Not past a slit between two parts of one wall, a fence and the wall over it.
+	# Looked for ABOVE the chest only: below, a climb would run on past a wall's top.
+	if wall == null:
+		wall = _query(c.approach_direction(), into, SLIT)
 	if wall == null:
 		return MoveNames.FALLING
 	_normal = wall.normal
