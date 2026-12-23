@@ -180,25 +180,28 @@ func _plan_corner(ledge: Dictionary, next: Dictionary, size: float, travel: floa
 	var tracks := [[], []]
 	# Finish an airborne trailing step first. Holding it in the air while
 	# the lead moves would leave neither palm supporting the body.
+	var gather := 0.34
 	var begin := 0.0
 	if _steps[trailing] != null:
 		var behind := (corner - start[leading]).dot(along0) + 0.16 * unit
 		var brace := _corner_grip(corner - along0 * maxf(behind, near + 0.16 * unit), n0, size)
-		begin = clampf(start[trailing].distance_to(brace) / (4.0 * unit), 0.04, 0.12)
+		var approach := start[trailing].distance_to(brace)
+		var remaining := start[leading].distance_to(old_lead) + brace.distance_to(old_trail)
+		begin = gather * clampf(approach / maxf(approach + remaining, 0.001), 0.12, 0.62)
 		tracks[trailing].append(_step(0.0, begin, start[trailing], brace, n0, n0, size))
 		start[trailing] = brace
 	var a := start[leading].distance_to(old_lead)
 	var b := start[trailing].distance_to(old_trail)
-	var split := lerpf(begin, 0.24, clampf(a / maxf(a + b, 0.001), 0.15, 0.8))
+	var split := lerpf(begin, gather, clampf(a / maxf(a + b, 0.001), 0.15, 0.8))
 	var arc := (n0 + n1).normalized() * (0.09 * unit if outside else 0.0)
 	tracks[leading] = [
 		_step(begin, split, start[leading], old_lead, n0, n0, size),
-		_step(0.25, 0.41, old_lead, first, n0, n1, size, arc),
-		_step(0.45, 0.56, first, open, n1, n1, size),
-		_step(0.76, 0.96, open, shoulder, n1, n1, size),
+		_step(0.35, 0.49, old_lead, first, n0, n1, size, arc),
+		_step(0.51, 0.63, first, open, n1, n1, size),
+		_step(0.80, 0.98, open, shoulder, n1, n1, size),
 	]
-	tracks[trailing].append(_step(split, 0.24, start[trailing], old_trail, n0, n0, size))
-	tracks[trailing].append(_step(0.57, 0.74, old_trail, follow, n0, n1, size, arc))
+	tracks[trailing].append(_step(split, gather, start[trailing], old_trail, n0, n0, size))
+	tracks[trailing].append(_step(0.64, 0.79, old_trail, follow, n0, n1, size, arc))
 	return {leading = leading, tracks = tracks}
 
 func _corner_grip(at: Vector3, normal: Vector3, size: float) -> Vector3:

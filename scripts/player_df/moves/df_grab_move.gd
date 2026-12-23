@@ -95,7 +95,7 @@ func pose() -> DfMovePose:
 		# was going. DO NOT report the turn's sign: an inside corner turns the
 		# other way and would play the opposite hand over hand.
 		out = DfMovePose.of("corner", _corner_side, grab.corner_duration)
-		out.corner_progress = _corner_progress()
+		out.corner_progress = _corner_phase()
 		out.turn_ledge = {lip = _corner_edge + _corner_normal * DfLedgeQuery.ANCHOR_MARGIN, face_normal = _corner_normal}
 	else:
 		out = DfMovePose.of("hang", _shimmy, 0.0)
@@ -393,7 +393,7 @@ func _advance_shimmy(dt: float) -> void:
 	if asked and _turned_from_wall() > deg_to_rad(grab.shimmy_assist_angle_deg) + SQUARE_TOLERANCE:
 		_stop("turned too far: reading this as a jump, not a shimmy")
 		return
-	if _shimmy_lockout > 0.0:
+	if _shimmy_lockout > 0.0 and not is_zero_approx(_shimmy_lockout):
 		_shimmy_lockout -= dt
 		_stop("corner lockout")
 		return
@@ -600,10 +600,15 @@ func _advance_corner(dt: float) -> void:
 	# the corner just rounded.
 	_shimmy_lockout = grab.corner_lockout
 
-## How far round the corner under way the swing is, 0..1.
-func _corner_progress() -> float:
+## Hand timing uses elapsed time. Easing it again with the body would
+## compress the second reach as the torso picks up speed.
+func _corner_phase() -> float:
 	var grab: DfGrabMoveConfig = cfg
 	return minf(_corner_time / maxf(grab.corner_duration, 1e-3), 1.0)
+
+func _corner_progress() -> float:
+	var t := _corner_phase()
+	return lerpf(t, smoothstep(0.0, 1.0, t), 0.65)
 
 ## PKG _onward_on(): the player's right as they hang facing `normal`'s wall,
 ## times `side`.

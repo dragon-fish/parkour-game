@@ -56,7 +56,7 @@ var spin: Variant = null
 var ledge: Variant = null
 ## Rounding a corner: the ledge it turns onto, in `ledge`'s terms; null for none.
 var turn_ledge: Variant = null
-## Fraction of the corner path covered by the body.
+## Fraction of the turn duration elapsed, before body easing.
 var corner_progress := 0.0
 
 static func of(p_variant: String = "", p_side: int = 0, p_duration: float = 0.0) -> DfMovePose:
