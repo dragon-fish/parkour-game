@@ -12,8 +12,8 @@ extends SkeletonModifier3D
 # (PKG's four groups: hair, wings and halo, straps and hems, the metal chains)
 # gives its prefixes and numbers, and is switched off so the two do not both
 # swing the same bones. Why not Godot's simulator: dfgk's slide-time wing
-# correction (slide_wings) pulls the tails toward the pose INSIDE the
-# simulation, and folds the wings after it; the engine's simulator has no hook
+# correction pulls the tails toward the pose INSIDE the simulation (wing_hold),
+# and folds the wings after it (wing_fold); the engine's simulator has no hook
 # for either.
 #
 # Simulated in the figure root's own space (`center`): walking carries the
@@ -34,7 +34,7 @@ const FLOOR_RADIUS := 0.03
 const WING_PREFIX := "Wing."
 const WING_ROOTS: Array[String] = ["Wing.L", "Wing.R"]
 ## [DIAL] How much of the pull to the pose the slide wants, and how far it folds
-## the roots back about the body's left axis, radians at slide_wings 1.
+## the roots back about the body's left axis, radians at wing_fold 1.
 const WING_POSE_WEIGHT := 0.84
 const WING_FOLD := 1.1
 
@@ -69,8 +69,10 @@ class Joint:
 ## The figure's root: the space the tails are simulated in, and the floor
 ## (its height). Set by DfFigure.
 var figure_root: Node3D = null
-## First-person slide correction, from free swing (0) to folded back (1).
-var slide_wings := 0.0
+## First-person wing corrections: from free swing (0) to held to the pose (1), and
+## how far the roots are folded back, 0 to 1.
+var wing_hold := 0.0
+var wing_fold := 0.0
 
 var _joints: Array[Joint] = []
 ## Bones whose global pose this frame depends on a joint above them, in
@@ -210,7 +212,7 @@ func simulate(skeleton: Skeleton3D, delta: float, center: Vector3, center_turn: 
 	var known := {}
 	for a in _anchors:
 		known[a] = skeleton.get_bone_global_pose(a)
-	var hips_pose := skeleton.get_bone_global_pose(_hips) if _hips >= 0 and slide_wings > 0.0 else Transform3D.IDENTITY
+	var hips_pose := skeleton.get_bone_global_pose(_hips) if _hips >= 0 and wing_fold > 0.0 else Transform3D.IDENTITY
 	var written := {}
 	for j in _joints:
 		var parent_global: Transform3D = known[j.parent] if known.has(j.parent) else _global_of(skeleton, j.parent, known)
@@ -229,7 +231,7 @@ func simulate(skeleton: Skeleton3D, delta: float, center: Vector3, center_turn: 
 			var velocity := (j.cur - j.prev) * (1.0 - g.drag)
 			var next := j.cur + velocity + dir * (g.stiffness * step) + down * (g.gravity * step) + inertia
 			next = head + (next - head).normalized() * length
-			var pose_weight := WING_POSE_WEIGHT * slide_wings if j.wing else 0.0
+			var pose_weight := WING_POSE_WEIGHT * wing_hold if j.wing else 0.0
 			if pose_weight > 0.0:
 				# Kept in the simulation, so releasing it cannot reveal a stored swing.
 				next = next.lerp(head + dir * length, pose_weight)
@@ -253,9 +255,9 @@ func simulate(skeleton: Skeleton3D, delta: float, center: Vector3, center_turn: 
 		written[j.bone] = local
 	# The sliding hips tip the wing roots toward the camera even at rest. Folded
 	# back in the hips' space, without feeding the fold into the springs.
-	if slide_wings > 0.0 and _hips >= 0:
+	if wing_fold > 0.0 and _hips >= 0:
 		var axis := center_turn * Vector3(1, 0, 0)
-		var fold := Quaternion(axis.normalized(), slide_wings * WING_FOLD)
+		var fold := Quaternion(axis.normalized(), wing_fold * WING_FOLD)
 		var hips := (sk_turn * hips_pose.basis.get_rotation_quaternion()).normalized()
 		var in_hips := hips.inverse() * fold * hips
 		for b in _wing_roots:

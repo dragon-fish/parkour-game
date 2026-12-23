@@ -123,8 +123,9 @@ var clip_offset := Vector3.ZERO
 ## bank rises and falls with the hips (SafetyVault's swing over slowly and drop
 ## back fast) and leans the way they do.
 var vault_bank: Variant = null
-## First-person slide correction for the springs, 0 to 1.
-var slide_wings := 0.0
+## First-person wing corrections for the springs, 0 to 1 (DfSprings).
+var wing_hold := 0.0
+var wing_fold := 0.0
 ## dfgk's IK (DfFigureIk): the stride warp, foot placement, the hands on
 ## ledges, tops and the floor, the line contacts. Runs after the clips, the
 ## head's turn and the corrections; its switches are its `hand_grip`,
@@ -430,10 +431,12 @@ func pose_frame(dt: float, dead: bool, outside: bool) -> void:
 	_turn_head()
 	hold_eyes(dead)
 
-## The slide's wing hold for the worn body's springs, 0 to 1 (DfFirstPersonMotion).
-func set_slide_wings(value: float) -> void:
-	slide_wings = value
-	worn.springs.slide_wings = value
+## The wing corrections for the worn body's springs (DfFirstPersonMotion).
+func set_wings(hold: float, fold: float) -> void:
+	wing_hold = hold
+	wing_fold = fold
+	worn.springs.wing_hold = hold
+	worn.springs.wing_fold = fold
 
 ## Once a rendered frame: `p_feet` is where the frame draws the body, `p_view_yaw`
 ## and `p_view_pitch` where it looks, `p_seconds` the frame's length in game time.

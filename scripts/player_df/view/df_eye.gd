@@ -303,7 +303,7 @@ func frame(alpha: float, seconds: float) -> void:
 			feet_at.y = rig.feet_height(alpha)
 		figure.update(feet_at, death.body_yaw if dying else yaw, 0.0 if dying else look[1], seconds,
 			death.pose if dying else "")
-		motion.apply(seconds, look_pitch, yaw, c.moves.current_name, figure.clip, dead, outside, first_person_eye, figure)
+		motion.apply(seconds, look_pitch, yaw, c.moves.current_name, figure.clip, c.posture.tucked, dead, outside, first_person_eye, figure)
 		if not figure.posed.is_connected(_on_posed):
 			figure.posed.connect(_on_posed)
 		# The head's place is known only once the clips and the head's turn
