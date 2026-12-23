@@ -22,10 +22,8 @@ static var WIDEN := 0.08
 static var SHIMMY_REACH := 0.25
 ## Metres a grip may fall behind its shoulder's before the hand lets go and takes another.
 static var STEP_AT := 0.2
-## Holding still, a hand goes back to its grip in short shuffles, the two hands
-## in turn, rather than in one long reach: metres each shuffle covers at most,
-## the seconds it takes, the metres the hand is lifted on the way, and how near
-## its grip a hand counts as back.
+## The distance and time of a reference reach, the lift and the tolerance
+## on landing. Longer reaches take more time in a single arc.
 static var SHUFFLE_STEP := 0.12
 static var SHUFFLE_TIME := 0.12
 static var SHUFFLE_LIFT := 0.03

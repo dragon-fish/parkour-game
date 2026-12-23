@@ -40,8 +40,7 @@ var _steps: Array = [null, null]
 var _normals: Array[Vector3] = [Vector3(0, 0, 1), Vector3(0, 0, 1)]
 ## A corner under way: {from, to, meet, leading, n0, n1}, or null.
 var _corner: Variant = null
-## Hands shuffling back to their grips, until within SHUFFLE_DONE. Set past
-## STEP_AT, and for both hands once round a corner: round an outside one they
+## Both hands settle once round a corner: round an outside one they
 ## come round beside each other, within STEP_AT of their grips and palm over
 ## palm, and would hang that way.
 var _settling: Array[bool] = [false, false]
@@ -70,14 +69,15 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 	var on := enabled and ledge != null
 	weight += ((1.0 if on else 0.0) - weight) * (1.0 - exp(-seconds / maxf(H.EASE_TIME, 1e-3)))
 	if not on:
-		# Off the ledge the hands stay where they were while they fade out, and
-		# grip afresh next time.
-		if weight < 1e-3:
+		# Fade the pose via targets, but release the grip immediately. A
+		# lower lip can be caught well before the old weight reaches zero.
+		if _held[0] != null or _corner != null:
 			_held = [null, null]
 			_steps = [null, null]
-			_settling[0] = false
-			_settling[1] = false
+			_settling.fill(false)
 			_settle_first = -1
+			_corner = null
+		if weight < 1e-3:
 			last_ledge = null
 		return
 	last_ledge = ledge
@@ -92,11 +92,20 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 	_normals[1] = n
 	var along := Vector3.UP.cross(n)
 	var middle := (shoulders[0].dot(along) + shoulders[1].dot(along)) / 2.0
+	var span := absf((shoulders[0] - shoulders[1]).dot(along)) + (2.0 * H.WIDEN + H.SHIMMY_REACH) * size
 	for side in 2:
 		var s := (shoulders[side] - lip).dot(along)
 		var out := _side_of(shoulders[side].dot(along) - middle, side)
 		var base := lip + along * (s + out * H.WIDEN * size)
-		var reaching: Variant = _grip(base + along * (travel * H.SHIMMY_REACH * size), n, size) if travel != 0.0 and out == travel else null
+		var reaching: Variant = null
+		if travel != 0.0 and out == travel:
+			# Limit the extra reach against the supporting hand before
+			# probing the lip, so the result is still a real grip.
+			var extra := H.SHIMMY_REACH * size
+			if _held[1 - side] != null:
+				var gap := (base - (_held[1 - side] as Vector3)).dot(along) * out
+				extra = clampf(span - gap, 0.0, extra)
+			reaching = _grip(base + along * (travel * extra), n, size)
 		var wanted: Vector3
 		if reaching != null:
 			wanted = reaching
@@ -112,7 +121,7 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 		var paced := travel != 0.0 and cycle != null and _turn_time == 0.0
 		# A paced step cut off by the shimmy stopping finishes as a shuffle from where it got to.
 		if step != null and step.paced and not paced:
-			step = {from = held, to = wanted, time = 0.0, paced = false}
+			step = _settle(targets[side], wanted, size)
 			_steps[side] = step
 		if paced:
 			_settling[side] = false
@@ -137,19 +146,25 @@ func update(ledge: Variant, shoulders: Array[Vector3], size: float, seconds: flo
 				_settling[side] = true
 			if _settling[side] and off < H.SHUFFLE_DONE * size:
 				_settling[side] = false
+				if _settle_first == side:
+					_settle_first = -1
 			if _settling[side] and _steps[1 - side] == null and (_settle_first == -1 or _settle_first == side):
-				step = {from = held, to = wanted, time = 0.0, paced = false}
+				step = _settle(held, wanted, size)
+				_settling[side] = false
 				_steps[side] = step
 				_settle_first = -1
 		if step != null:
 			step.time = float(step.time) + seconds
-			# A shuffle goes no further than SHUFFLE_STEP toward the grip; the next takes it on.
-			var toward: Vector3 = wanted - step.from
-			var reach := H.SHUFFLE_STEP * size
-			step.to = step.from + toward.normalized() * reach if toward.length() > reach else wanted
-			_carry(side, step, minf(float(step.time) / maxf(H.SHUFFLE_TIME, 1e-3), 1.0), n, size)
+			_carry(side, step, minf(float(step.time) / float(step.duration), 1.0), n, size)
 			continue
 		targets[side] = _held[side]
+
+## One arc to a fixed grip. Following the animated shoulder or restarting
+## the lift every few centimetres makes a stationary hand tap the ledge.
+static func _settle(at: Vector3, grip: Vector3, size: float) -> Dictionary:
+	var distance := at.distance_to(grip) / maxf(H.SHUFFLE_STEP * size, 1e-3)
+	var duration := maxf(H.SHUFFLE_TIME, 1e-3) * sqrt(maxf(1.0, distance))
+	return {from = at, to = grip, time = 0.0, duration = duration, paced = false}
 
 ## One frame round a corner, from `ledge` onto `next`, `progress` 0 to 1 of the
 ## swing; `travel` as in update(). The grips on the new wall are where the
@@ -221,7 +236,10 @@ func update_corner(ledge: Dictionary, next: Dictionary, shoulders: Array[Vector3
 ## middle; the step ended at 1.
 func _carry(side: int, step: Dictionary, u: float, n: Vector3, size: float) -> void:
 	var eased := u * u * (3.0 - 2.0 * u)
-	var lift := sin(PI * u) * (H.STEP_LIFT if step.paced else H.SHUFFLE_LIFT) * size
+	var height := (H.STEP_LIFT if step.paced else H.SHUFFLE_LIFT) * size
+	if not step.paced:
+		height = maxf(0.0, height - maxf(0.0, step.from.y - step.to.y))
+	var lift := sin(PI * u) * height
 	var held: Vector3 = (step.from as Vector3).lerp(step.to, eased)
 	_held[side] = held
 	targets[side] = held + Vector3(0.0, lift, 0.0) + n * (lift * 0.5)
