@@ -30,6 +30,8 @@ class VaultHit:
 	var face_point := Vector3.ZERO
 	## That face's normal, pointing back at the body.
 	var face_normal := Vector3.ZERO
+	## Where the top is met: over `face_point`, or on a fence set back behind it.
+	var lip := Vector3.ZERO
 	## Whether the body is carried PAST the obstacle (over) rather than onto it
 	## (onto). Over: the ground just beyond the top is lower, or there is none
 	## within a vault's reach. Onto: the top goes on, or what is beyond is not a
@@ -102,6 +104,10 @@ const FLOOR_BEFORE_INSET := 0.05
 ## edge is looked for, metres.
 const SLAB_STEP := 0.15
 const SLAB_UNDER := 0.03
+## Dials: how far behind a lip a fence may stand and still be reached over it, and
+## how far apart it is looked for, metres. The spacing is under a rail's thickness.
+const FENCE_SETBACK := 0.35
+const FENCE_STEP := 0.03
 
 static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	rig.begin("vault")
@@ -180,18 +186,56 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	out.distance = distance
 	out.face_point = face_point
 	out.face_normal = face_normal
+	out.lip = Vector3(face_point.x, top.y, face_point.z)
+	_tell_over(rig, out, limits, far)
+	out.standable = rig.is_walkable(top_normal)
+	out.floor_before = _floor_before(rig, face_point, face_normal, limits) if falling else null
+	return out
+
+## Fills in whether `out` is an over, from the look past its top.
+static func _tell_over(rig: DfProbeRig, out: VaultHit, limits: Limits, far: Dictionary) -> void:
 	out.over = far.over
 	out.far_point = far.point
 	out.over_distance = limits.over_probe_distance
 	if not out.over and limits.deep_over_distance > limits.over_probe_distance:
-		var deep := _far_side(rig, top, limits, limits.deep_over_distance)
-		if deep.over and (deep.point == null or top.y - deep.point.y >= limits.deep_over_drop):
+		var deep := _far_side(rig, out.top, limits, limits.deep_over_distance)
+		if deep.over and (deep.point == null or out.top.y - deep.point.y >= limits.deep_over_drop):
 			out.over = true
 			out.far_point = deep.point
 			out.over_distance = limits.deep_over_distance
-	out.standable = rig.is_walkable(top_normal)
-	out.floor_before = _floor_before(rig, face_point, face_normal, limits) if falling else null
-	return out
+
+## Not dfgk's: the fence standing just behind `hit`'s top, as the obstacle in its
+## place; null for none in reach. For a top there is no room over: a railing set
+## back on a roof's lip. The face stays the lip's own, which is what stops the
+## body. DO NOT ask for it before the top itself is refused.
+static func fence_behind(rig: DfProbeRig, hit: VaultHit, limits: Limits) -> VaultHit:
+	rig.begin("vault")
+	var from_height := limits.table_ceiling + DfProbeRig.SURFACE_ORIGIN_MARGIN
+	var floor_y := hit.top.y + rig.max_step_height
+	var setback := FENCE_STEP
+	while setback <= FENCE_SETBACK:
+		var from := rig.at(from_height, hit.distance + setback)
+		setback += FENCE_STEP
+		if from.y <= floor_y or rig.buried(from):
+			return null
+		var top := rig.ray(from, Vector3(from.x, floor_y, from.z))
+		if top == null:
+			continue
+		var out := VaultHit.new()
+		out.top = top.point
+		out.top_normal = top.normal
+		out.height = hit.height + top.point.y - hit.top.y
+		if out.height > limits.table_ceiling:
+			return null
+		out.distance = hit.distance
+		out.face_point = hit.face_point
+		out.face_normal = hit.face_normal
+		out.lip = top.point
+		out.standable = rig.is_walkable(top.normal)
+		out.floor_before = hit.floor_before
+		_tell_over(rig, out, limits, _far_side(rig, out.top, limits))
+		return out
+	return null
 
 ## The edge of the nearest level top ahead, looked for from above: what a ray
 ## just under that top meets. Null for none.

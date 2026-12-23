@@ -196,6 +196,13 @@ func test_a_top_that_rises_by_less_than_a_step_behind_its_lip_is_pulled_onto() -
 	assert_eq(_current(), MoveNames.WALKING)
 	assert_almost_eq(w.character.footing.y, 3.11, 0.02)
 
+func test_a_railing_set_back_on_a_lip_that_stops_the_body_is_hung_from_and_climbed() -> void:
+	_hang_on([[Vector3(0, 0.68, FACE_Z - 2.0), Vector3(6, 1.36, 4)], [Vector3(0, 2.45, FACE_Z - 0.19), Vector3(6, 0.06, 0.045)]])
+	w.input.set_move(0, 1)
+	_run(200, _until_walking)
+	assert_lt(w.character.footing.z, FACE_Z - 0.25)
+	assert_almost_eq(w.character.footing.y, 1.36, 0.05)
+
 func test_a_fence_hung_from_is_climbed_over_and_never_stood_on() -> void:
 	for depth: float in [0.06, 0.2]:
 		_hang_on([[Vector3(0, 1.5, FACE_Z - depth / 2.0), Vector3(6, 3, depth)]])

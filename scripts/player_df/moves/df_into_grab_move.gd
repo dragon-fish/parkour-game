@@ -18,6 +18,8 @@ extends DfMove
 ## PKG SAFE_ZONE_SAMPLES: offsets tried on each side when sliding the grab off a
 ## corner.
 const SAFE_ZONE_SAMPLES := 4
+## Heights above the feet at which a lip in front of a fence is looked for, metres.
+const LIP_HEIGHTS := [0.2, 0.6, 1.0, 1.4]
 
 ## What offer() found, kept for enter().
 var _found: DfLedgeQuery.Ledge = null
@@ -56,7 +58,7 @@ func offer(from: DfMove) -> bool:
 		return refuse("%.2f m too far" % (ledge.face_distance - reach_cfg.max_reach_distance))
 	# PKG: a reach that nothing will close burns its whole max duration and
 	# commits again on a ledge that has not moved: a soft lock.
-	if not closing_on(ledge.face_point):
+	if not closing_on(ledge.face_point) and not _held_off(ledge.face_point):
 		return refuse("not closing on it")
 	# PKG: not onto the top of the wall just pushed off: the legs are on it.
 	if c.recent_wall_refuses_climb_onto(ledge.edge):
@@ -110,7 +112,7 @@ func tick(dt: float) -> StringName:
 	if not _touched:
 		if _reach_time >= reach_cfg.max_duration:
 			return MoveNames.FALLING
-		if not touching(ledge.face_point):
+		if not touching(ledge.face_point) and not _held_off(ledge.face_point):
 			carry_ballistically(dt)
 			# PKG: DO NOT drop this: the height band is measured from the feet,
 			# so a ledge in it stays valid from the floor forever, and a jump too
@@ -142,6 +144,23 @@ func tick(dt: float) -> StringName:
 		return MoveNames.FALLING
 	c.place_footing(here + to_target * (step / distance))
 	return &""
+
+## Whether the body is up against a lip that keeps it from `point`, on a fence set
+## back behind that lip within the hands' reach. The body never touches such a
+## fence, and is not moving toward it either once the lip has stopped it. DO NOT
+## widen contact_reach() for it: every ledge would then pull from that far.
+func _held_off(point: Vector3) -> bool:
+	var c = character
+	var way := Vector3(point.x - c.footing.x, 0.0, point.z - c.footing.z)
+	var distance := way.length()
+	if distance < 1e-3 or distance > contact_reach() + DfVaultQuery.FENCE_SETBACK:
+		return false
+	way *= contact_reach() / distance
+	for height: float in LIP_HEIGHTS:
+		var from: Vector3 = c.footing + Vector3.UP * height
+		if from.y < point.y and c.probes.ray(from, from + way) != null:
+			return true
+	return false
 
 ## The hand-over. Grab's cooldown was clear at the offer; if it is not now,
 ## falling is the honest outcome.

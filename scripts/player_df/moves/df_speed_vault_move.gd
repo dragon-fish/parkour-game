@@ -97,6 +97,12 @@ func _detect() -> String:
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
 		return "nothing to vault"
+	# A lip with a railing on it: the railing is what there is to go over.
+	if is_nan(c.rise_to_fit(hit.top, vault.pass_height)):
+		var fence := DfVaultQuery.fence_behind(c.probes, hit, limits)
+		if fence == null or is_nan(c.rise_to_fit(fence.top, vault.pass_height)):
+			return "no room over the top"
+		hit = fence
 	var up: float = hit.top.y - c.footing.y
 	if up >= c.probes.overhead(c.footing, up):
 		return "over the ceiling"
@@ -112,13 +118,10 @@ func _detect() -> String:
 		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
 	# Every vault carries the body through the space over the top, and has to
 	# leave it somewhere it can stand.
-	if is_nan(c.rise_to_fit(hit.top, vault.pass_height)):
-		return "no room over the top"
 	var landing := _landing_for(hit, _direction())
 	if not c.fits_standing_at(landing):
 		return "no room where it lands"
-	var lip := hit.face_point + Vector3(hit.face_normal.x, 0.0, hit.face_normal.z) * DfProbeRig.CEILING_PROBE_INSET
-	lip.y = hit.top.y
+	var lip := hit.lip + Vector3(hit.face_normal.x, 0.0, hit.face_normal.z) * DfProbeRig.CEILING_PROBE_INSET
 	if not DfVaultQuery.open_across(c.probes, lip, landing, limits.across_height):
 		return "a wall in the way across"
 	# Committed ahead of contact by time, or already touching on the way up (a
@@ -228,7 +231,7 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_apex_y = hit.top.y + (vault.over_apex_above_top if hit.over else vault.onto_apex_above_top)
 	_control_bias = vault.over_control_bias if hit.over else vault.onto_control_bias
 	_face_point = hit.face_point
-	_lip = Vector3(hit.face_point.x, hit.top.y, hit.face_point.z)
+	_lip = hit.lip
 	_face_normal = Vector3(hit.face_normal.x, 0.0, hit.face_normal.z).normalized()
 	c.telemetry.log_event("vault %s, %.2f m %s" % [variant.name, hit.height, "over" if hit.over else "onto"])
 

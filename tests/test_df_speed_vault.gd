@@ -255,6 +255,16 @@ func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 		t.box(Vector3(0, 4.4, FACE - 0.2), Vector3(6, 5, 0.4)), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
 
+## A roof's lip with a railing on it, set back further than the body can lean in.
+func test_a_railing_set_back_on_a_lip_is_vaulted_onto_the_roof_behind_it() -> void:
+	var run := _run_at(func(t: DfWorld) -> void:
+		t.box(Vector3(0, 0.68, FACE - 2.0), Vector3(6, 1.36, 4))
+		t.box(Vector3(0, 2.45, FACE - 0.19), Vector3(6, 0.06, 0.045)), 1.0)
+	assert_has(run.seen, MoveNames.SPEED_VAULT)
+	assert_gt(run.peak_y, 1.8, "over the railing, not through it")
+	assert_lt(run.end_z, FACE - 0.25)
+	assert_almost_eq(run.end_y, 1.36, 0.05)
+
 ## A bin against a wall, with nothing behind the wall.
 func test_an_obstacle_against_a_wall_is_not_vaulted_through_the_wall() -> void:
 	for depth: float in [0.06, 0.4, 0.9]:
