@@ -7,15 +7,20 @@ const FAN := [0.0, 12.0, 22.5, 36.0, 48.0, 60.0, 75.0, 90.0]
 const FRONT := 27.0 * PI / 180.0
 const RAISE := 0.32
 const RELEASE := 0.45
+const CONTACT_GRACE := 0.10
 
 var weight := 0.0
 var wrist := Vector3.ZERO
 var normal := Vector3.ZERO
 var _progress := 0.0
+var _remaining := 0.0
+var _point := Vector3.ZERO
+var _face := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _facing := Vector3.ZERO
 
 func reset() -> void:
+	_remaining = 0.0
 	_progress = 0.0
 	weight = 0.0
 
@@ -57,14 +62,28 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 			best = score
 			point = target
 			face = n
+	# Steering can put a narrow post between rays for a few frames.
+	# Keep the last world-space aim only while closing on it.
+	if best < INF:
+		_point = point
+		_face = face
+		_remaining = CONTACT_GRACE
+	else:
+		_remaining = maxf(0.0, _remaining - seconds)
+		var toward := _point - shoulder
+		if toward.dot(forward) <= 0.0 or toward.dot(velocity) <= 0.0 or (_point - center).dot(out) <= 0.0:
+			_remaining = 0.0
+		point = _point
+		face = _face
 	# Follow the plane without chasing every ray change along it. As
 	# contact fades, carry the hand with its own shoulder through turns.
 	var frame := Basis(out, Vector3.UP, forward)
-	if best < INF:
+	if _remaining > 1e-6:
 		var t := 1.0 if weight == 0.0 else 1.0 - exp(-seconds / 0.055)
 		wrist = point + (wrist - point).slide(face) * (1.0 - t)
 		normal = normal.lerp(face, t).normalized()
-		_progress = minf(1.0, _progress + seconds / RAISE)
+		if best < INF:
+			_progress = minf(1.0, _progress + seconds / RAISE)
 		_offset = frame.transposed() * (wrist - shoulder)
 		_facing = frame.transposed() * normal
 	else:

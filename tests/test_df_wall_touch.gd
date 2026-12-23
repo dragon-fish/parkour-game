@@ -75,3 +75,20 @@ func test_a_dangling_arm_keeps_its_bend_as_the_reach_begins() -> void:
 	var bend := hand.elbow_direction(Vector3.ZERO, elbow, start, target, Vector3.RIGHT)
 	assert_gt(bend.dot(Vector3.BACK), 0.99)
 	assert_almost_eq(bend.dot(target), 0.0, 0.0001)
+
+func test_brief_gaps_while_approaching_a_post_do_not_reverse_the_lift() -> void:
+	var hand := DfWallTouch.new()
+	var post := _wall(Vector3.BACK, 0.55)
+	var miss := func(_a: Vector3, _b: Vector3) -> Array: return []
+	var shoulder := CENTER + Vector3.RIGHT * 0.11
+	for frame in 6:
+		hand.update(post, shoulder, CENTER, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD, 1.0 / 60.0)
+	var raised := hand.weight
+	for frame in 2:
+		hand.update(miss, shoulder, CENTER, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD, 1.0 / 60.0)
+	assert_eq(hand.weight, raised)
+	hand.update(post, shoulder, CENTER, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD, 1.0 / 60.0)
+	assert_gt(hand.weight, raised)
+	for frame in 45:
+		hand.update(miss, shoulder, CENTER, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD, 1.0 / 60.0)
+	assert_eq(hand.weight, 0.0)
