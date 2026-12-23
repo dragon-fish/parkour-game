@@ -162,6 +162,10 @@ def _keys(mr, track):
             # UE3's class default is IMF_World, and a world track's keys are
             # where the actor IS, not how far it has moved: see the top.
             'local': pr.get('MoveFrame') == 'IMF_RelativeToInitial',
+            # Turns the short way from key to key, whatever the angles say: a lift's
+            # hatch goes from (104, 0, 0) to (90, 360, 0), which angle by angle is
+            # a whole somersault.
+            'quat': pr.get('bUseQuatInterpolation') is True,
             'absolute': pr.get('MoveFrame') != 'IMF_RelativeToInitial'}
 
 

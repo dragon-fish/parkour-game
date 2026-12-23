@@ -412,8 +412,7 @@ func _apply() -> void:
 		var track: Dictionary = tracks[i]
 		var offset := sample(track["pos_times"], track["pos_values"], track["pos_arrive"],
 			track["pos_leave"], track["pos_modes"], _time)
-		var turn := basis_from_euler(sample(track["rot_times"], track["rot_values"],
-			track["rot_arrive"], track["rot_leave"], track["rot_modes"], _time))
+		var turn := _turned(track, _time)
 		if not track.get("absolute", false):
 			var from_first := _since_first_key(track, offset, turn)
 			offset = from_first.origin
@@ -494,6 +493,23 @@ static func _moved(from: Transform3D, offset: Vector3, turn: Basis, local: bool)
 	if local:
 		return Transform3D(from.basis * turn, from.origin + from.basis.orthonormalized() * offset)
 	return Transform3D(turn * from.basis, from.origin + offset)
+
+
+## How a track has turned what it moves at time `t`.
+static func _turned(track: Dictionary, t: float) -> Basis:
+	var times: PackedFloat32Array = track["rot_times"]
+	var values: PackedVector3Array = track["rot_values"]
+	if track.get("quat", false) and times.size() > 1:
+		# [ME:CONFIRMED Engine.InterpTrackMove] bUseQuatInterpolation: from one key
+		# to the next the short way round. Its keys hold whole turns that are not
+		# made, and angle by angle the rats and the lifts' hatches made them all.
+		var k := clampi(times.bsearch(t, false), 1, times.size() - 1)
+		var from := basis_from_euler(values[k - 1])
+		var weight := clampf((t - times[k - 1]) / maxf(times[k] - times[k - 1], 0.0001), 0.0, 1.0)
+		if track["rot_modes"][k - 1] == 0 and weight < 1.0:
+			weight = 0.0
+		return from.slerp(basis_from_euler(values[k]), weight)
+	return basis_from_euler(sample(times, values, track["rot_arrive"], track["rot_leave"], track["rot_modes"], t))
 
 
 ## UE3 FInterpCurve::Eval: the leaving key's mode decides the segment.

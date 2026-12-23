@@ -142,3 +142,20 @@ func test_a_relative_track_counts_from_its_first_key() -> void:
 	assert_almost_eq(rig.target.global_position, Vector3(1, 7, 3), Vector3.ONE * 0.01)
 	rig.root.queue_free()
 	await step(1)
+
+
+func test_a_track_that_turns_the_short_way_makes_no_whole_turn() -> void:
+	# A lift's hatch: from half open to open it moves 14 degrees, and its keys
+	# say a whole turn about another axis on the way.
+	var track := {
+		quat = true,
+		rot_times = PackedFloat32Array([0.0, 1.0]),
+		rot_values = PackedVector3Array([Vector3(104, 0, 0), Vector3(90, 360, 0)]),
+		rot_arrive = PackedVector3Array([Vector3.ZERO, Vector3.ZERO]),
+		rot_leave = PackedVector3Array([Vector3.ZERO, Vector3.ZERO]),
+		rot_modes = PackedByteArray([2, 2]),
+	}
+	var open := Matinee.basis_from_euler(Vector3(90, 0, 0)).get_rotation_quaternion()
+	for i in 11:
+		var turned: Quaternion = Matinee._turned(track, i * 0.1).get_rotation_quaternion()
+		assert_lt(rad_to_deg(turned.angle_to(open)), 15.0, "it went round at %.1f" % (i * 0.1))

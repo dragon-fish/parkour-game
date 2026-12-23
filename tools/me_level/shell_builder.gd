@@ -388,6 +388,7 @@ func _matinees(manifest: Dictionary, movers: NodePath, lifted: Dictionary,
 			if targets.is_empty():
 				continue
 			var track := {targets = targets, pivots = pivots, local = bool(g["keys"].get("local", false)),
+					quat = bool(g["keys"].get("quat", false)),
 					absolute = bool(g["keys"].get("absolute", false))}
 			_matinee_channel(track, "pos_", g["keys"]["position"])
 			_matinee_channel(track, "rot_", g["keys"]["euler"])
