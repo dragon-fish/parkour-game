@@ -17,6 +17,22 @@ BOX_TRIANGLES = [0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6,
 ZERO_NORMAL_BYTES = (127, 128)
 
 
+def draw_by_slot(elements):
+    """Gives every element the material it is DRAWN with.
+
+    [ME:DERIVED] that is the one listed by the element standing at its
+    MaterialIndex, not the one it lists itself: the index is looked up in the
+    placement's Materials and then, as a position, in this very array. The
+    billboards show it: S_SignAd_03a's two-triangle poster lists the frame's
+    material and its 24-triangle frame lists the ad. 18 meshes differ, small
+    roofs, facades and trees among them. An index past the end, or at an
+    element with no material, leaves the element its own."""
+    listed = [(el['material'], el['material_ref']) for el in elements]
+    for el in elements:
+        if el['slot'] < len(listed) and listed[el['slot']][1]:
+            el['material'], el['material_ref'] = listed[el['slot']]
+
+
 def _b64(fmt, values):
     return base64.b64encode(struct.pack('<%d%s' % (len(values), fmt), *values)).decode('ascii')
 
@@ -59,6 +75,7 @@ def parse_render(mr, idx):
         p += 40 + 8 * fragments
         elements.append({'material': ref_name(pkg, material), 'material_ref': material, 'collide': bool(collide),
                          'first': first, 'triangles': triangles, 'slot': slot})
+    draw_by_slot(elements)
     p += 8                                     # PositionVertexBuffer stride, count
     _, position_count, position_start = bulk(12)
     tex_coords, vertex_stride, _vn, full_uvs = struct.unpack_from('<4i', d, p); p += 16

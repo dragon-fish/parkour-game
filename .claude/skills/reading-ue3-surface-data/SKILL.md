@@ -31,6 +31,12 @@ and the deck's grey on the band — a clean swap, and one that looks like a
 plausible art choice from inside the game. `slot` on every extracted surface
 is this field; `surface_slots` on the built mesh maps a built surface to it.
 
+The same index also picks the DEFAULT material: an element draws with the
+material listed by the element standing at position `MaterialIndex`, not the
+one it lists itself (`static_mesh.draw_by_slot`). Above, the deck (index 1)
+draws element 1's `MI_C_RooftopsStructure_01`. Read off the element itself, the
+deck wore the equipment atlas, which looks exactly like a wrong UV set.
+
 A skeletal mesh's section already names its material by index, so that index
 is the slot.
 
