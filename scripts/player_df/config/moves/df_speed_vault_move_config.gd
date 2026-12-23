@@ -129,10 +129,6 @@ func body_lengths() -> PackedStringArray:
 ## SpeedVault sweeps over a ledge (VaultClearObjectHeight 35 uu + 90). DO NOT ask
 ## for the standing height here: ME's levels vault through windows and under slabs.
 @export var pass_height := 1.25
-## Not dfgk's: the least a body still has to be rising by when it comes level with
-## an edge to be carried onto it instead of taking hold of it, m/s. Over the high
-## rows' min_speed_z. INF takes hold always.
-@export var rising_still := 1.0
 ## PKG vault_exit_forward: how far past the found point (top, or floor beyond)
 ## the path ends, along the exit direction, metres.
 @export var exit_forward := 0.6

@@ -75,6 +75,13 @@ func _detect() -> String:
 	var c = character
 	var vault: DfSpeedVaultMoveConfig = cfg
 	_plan = null
+	# ME TdMove_SpeedVault CanDoMove: MoveActionHint Up. A body that asks for
+	# nothing is not carried over what it rises past; the ledge is caught on the
+	# way down. DO NOT ask it of a fall alone: the query looks along the facing, so
+	# a jump straight up beside a wall ends on top of it, and a body backing off a
+	# ledge vaults back onto it.
+	if c.wish_direction().dot(c.forward) <= 0.0:
+		return "not pushing into it"
 	var falling: bool = c.velocity.y < 0.0
 	var limits := DfVaultQuery.Limits.new()
 	limits.reach = vault.vault_reach
@@ -125,18 +132,6 @@ func _detect() -> String:
 	_plan = {hit = hit, variant = variant}
 	return ""
 
-## Whether a body rising through the air will come up level enough with `edge` to
-## be carried onto it, and there is room for it there.
-func will_reach(edge: Vector3) -> bool:
-	var c = character
-	var vault: DfSpeedVaultMoveConfig = cfg
-	if c.velocity.y <= 0.0:
-		return false
-	var short: float = edge.y - c.footing.y - vault.max_edge_above_feet
-	var left: float = c.velocity.y * c.velocity.y - 2.0 * c.effective_gravity * maxf(short, 0.0)
-	return left >= vault.rising_still * vault.rising_still and not is_nan(c.rise_to_fit(edge, vault.pass_height)) \
-		and not is_nan(c.rise_to_fit(edge + _direction() * vault.exit_forward, c.standing_height))
-
 ## "" when a falling body will meet this face with its side, below the top and
 ## still in the air: the edge it would otherwise bounce off, which is what the
 ## rescue row is for. Else why not, from where the body is predicted to be when
@@ -149,14 +144,9 @@ func will_reach(edge: Vector3) -> bool:
 func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 	var c = character
 	# PKG _vault_speed_z: a rescue, not a second way to play. A fall about to
-	# hurt is not one to rescue, and the player has to be pushing INTO the
-	# obstacle: falling past a ledge without asking for it is a fall. DO NOT
-	# drop the push: the query looks along the facing, so a body backing off a
-	# ledge faces the face it just left and vaults back up onto it.
+	# hurt is not one to rescue.
 	if c.fall.fall_height >= c.config.landing.hard_height:
 		return "falling too far to rescue"
-	if c.wish_direction().dot(c.forward) <= 0.0:
-		return "not pushing into it"
 	if speed <= 0.01:
 		return "falling with no speed toward it"
 	var t := maxf(hit.distance - c.body.shape_half_width, 0.0) / speed

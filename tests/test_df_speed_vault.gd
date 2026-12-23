@@ -106,7 +106,7 @@ func test_the_sweet_spot_vault_leaves_with_its_arrival_speed_plus_the_bonus_held
 	assert_almost_eq(run.exit_speed, minf(run.entry_speed + float(row.speed_addition), w.config.speed.ground_speed), 5e-4)
 
 func test_an_obstacle_whose_face_reaches_past_the_hands_is_not_vaulted() -> void:
-	var run := _run_at(_deep_box(3.5), 1.0)
+	var run := _run_at(_deep_box(4.5), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
 	assert_has(run.refusals, "nothing to vault")
 
@@ -252,7 +252,7 @@ func test_a_gap_too_low_to_pass_is_not_vaulted_through() -> void:
 	var wall := _thin_box(1.1)
 	var run := _run_at(func(t: DfWorld) -> void:
 		wall.call(t)
-		t.box(Vector3(0, 2.6, FACE - 0.2), Vector3(6, 1.4, 0.4)), 1.0)
+		t.box(Vector3(0, 4.4, FACE - 0.2), Vector3(6, 5, 0.4)), 1.0)
 	assert_does_not_have(run.seen, MoveNames.SPEED_VAULT)
 
 ## A bin against a wall, with nothing behind the wall.
