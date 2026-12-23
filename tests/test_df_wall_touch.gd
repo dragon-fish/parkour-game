@@ -92,3 +92,25 @@ func test_brief_gaps_while_approaching_a_post_do_not_reverse_the_lift() -> void:
 	for frame in 45:
 		hand.update(miss, shoulder, CENTER, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD, 1.0 / 60.0)
 	assert_eq(hand.weight, 0.0)
+
+func test_a_fast_pass_limits_the_lift_until_the_runner_stops_beside_the_post() -> void:
+	var at := Transform3D(Basis.IDENTITY, CENTER + Vector3.RIGHT * 0.58)
+	var box := [at, at.affine_inverse(), Vector3(0.125, 1, 0.125)]
+	var post := func(a: Vector3, b: Vector3) -> Array: return DfFigureGround._ray_box(a, b, box)
+	var wall := _wall(Vector3.LEFT, 0.455)
+	var brush := DfWallTouch.new()
+	var slide := DfWallTouch.new()
+	for i in 17:
+		var center := CENTER + Vector3.BACK * ((16 - i) * 0.1)
+		var shoulder := center + Vector3.RIGHT * 0.11
+		brush.update(post, shoulder, center, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD * 6, 1.0 / 60.0)
+		slide.update(wall, shoulder, center, Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD * 6, 1.0 / 60.0)
+	assert_gt(brush.weight, 0.0)
+	assert_lt(brush.weight, slide.weight)
+	var passing := brush.weight
+	_step(brush, post, Vector3.FORWARD, 1.0)
+	assert_gt(brush.weight, passing)
+	assert_lt(brush.weight, 1.0)
+	for frame in 30:
+		_step(brush, post, Vector3.FORWARD, 1.0)
+	assert_eq(brush.weight, 1.0)

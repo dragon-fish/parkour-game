@@ -8,6 +8,7 @@ const FRONT := 27.0 * PI / 180.0
 const RAISE := 0.32
 const RELEASE := 0.45
 const CONTACT_GRACE := 0.10
+const GLANCE := 0.32
 
 var weight := 0.0
 var wrist := Vector3.ZERO
@@ -82,8 +83,12 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 		var t := 1.0 if weight == 0.0 else 1.0 - exp(-seconds / 0.055)
 		wrist = point + (wrist - point).slide(face) * (1.0 - t)
 		normal = normal.lerp(face, t).normalized()
-		if best < INF:
-			_progress = minf(1.0, _progress + seconds / RAISE)
+		if best < INF and _progress < 1.0:
+			# An uncertain estimate can pause a lift, never reverse it.
+			var next := minf(1.0, _progress + seconds / RAISE)
+			if next > GLANCE:
+				next = minf(next, _lift_limit(probe, shoulder, center, out, length, velocity))
+			_progress = maxf(_progress, next)
 		_offset = frame.transposed() * (wrist - shoulder)
 		_facing = frame.transposed() * normal
 	else:
@@ -94,6 +99,28 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 	if weight > 0.0:
 		wrist = shoulder + (wrist - shoulder).limit_length(length * 0.98)
 		wrist += out * maxf(0.0, length * 0.15 - (wrist - center).dot(out))
+
+## Estimate how long the shoulder will stay within reach of a passing
+## point. A wall across the path stops the runner, and a continuous wall
+## alongside offers fresh contact beyond the point.
+func _lift_limit(probe: Callable, shoulder: Vector3, center: Vector3, out: Vector3, length: float, velocity: Vector3) -> float:
+	var speed := velocity.length()
+	if speed * RAISE <= length:
+		return 1.0
+	var travel := velocity / speed
+	var ahead := maxf(0.0, (_point - shoulder).dot(travel))
+	if not (probe.call(center, center + travel * (ahead + length)) as Array).is_empty():
+		return 1.0
+	var beyond := shoulder + travel * (ahead + speed * RAISE * 0.5)
+	var side := out.slide(travel).normalized()
+	if not side.is_zero_approx():
+		var hit: Array = probe.call(beyond, beyond + side * length)
+		if not hit.is_empty() and (hit[1] as Vector3).dot(side) < -0.25:
+			return 1.0
+	var miss_squared := (_point - shoulder).slide(travel).length_squared()
+	var span := 2.0 * sqrt(maxf(0.0, length * length - miss_squared))
+	var duration := maxf(length, span) / speed
+	return lerpf(GLANCE, 1.0, smoothstep(0.12, RAISE, duration))
 
 ## Carry both bend directions onto the current reach axis before blending.
 ## Projecting a downward pole onto a still-dangling arm can flip the elbow
