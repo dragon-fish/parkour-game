@@ -171,9 +171,11 @@ def _trigger(packages, mr, idx):
     out = {'name': mr.pkg.exports[idx - 1]['name'], 'class': mr.pkg.class_of(mr.pkg.exports[idx - 1])}
     if 'Location' in actor:
         out['position'] = point(actor['Location'])
-        # Where the actor is drawn and collides (see extract.pivot_offset): a
-        # kicked door's hidden target sits 2.56 m below its Location.
-        turned = pivot_offset(actor)
+        # A zone's centre, for a graph that has no kick target to stand: the foot
+        # of the door. That is the PrePivot UNSCALED, on purpose -- the scaled one
+        # leads to the mesh's origin, 71 m under a target whose mesh is stretched
+        # 28x, and it is the mesh that is at the door (common.pivot_offset).
+        turned = pivot_offset({k: v for k, v in actor.items() if not k.startswith('DrawScale')})
         out['position'] = [round(out['position'][k] - turned[k], 4) for k in range(3)]
     component = ref_export(actor.get('BrushComponent'))
     if component:

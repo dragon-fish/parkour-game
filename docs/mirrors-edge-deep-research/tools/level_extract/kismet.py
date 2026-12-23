@@ -172,6 +172,9 @@ def read_package(packages, mr, actors, variables, mesh_of=None):
             # walked through an open door.
             if inherited and inherited.get('bCollideActors') is False:
                 actors[aid]['starts_off'] = True
+            # What a barge may land on. A hidden one is a door's kick target.
+            if inherited and inherited.get('bInteractable'):
+                actors[aid]['interactable'] = True
             # annotations.collect() leaves a BlockingVolume that starts off
             # out altogether -- built solid it was a wall across the boss
             # lift's doorway -- so it is built here, with what switches it.

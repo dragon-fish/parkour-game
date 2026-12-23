@@ -542,12 +542,10 @@ def collect_placements(mr, meshes, config, report, atlases, keep=frozenset()):
         report['counts']['shadow_only'] = report['counts'].get('shadow_only', 0) + shadow_only
         position = point(actor['Location'])
         basis = godot_basis(actor.get('Rotation') or (0, 0, 0), actor_scale(actor))
-        # UE3 draws an actor at Location + R*(S*v - PrePivot): the mesh sits
-        # PrePivot off the actor's origin, turned with it but NOT scaled, and
-        # the origin stays the pivot a matinee turns it about. Stormdrain's
-        # and the Prologue's red doors stood 2.24 m in the air without it; the
-        # tutorial's kick target, stretched 28x on Z, went 71 m underground
-        # when the offset was scaled too.
+        # The mesh sits PrePivot off the actor's origin, turned and scaled with it
+        # (common.pivot_offset), and the origin stays the pivot a matinee turns
+        # it about. Stormdrain's and the Prologue's red doors stood 2.24 m in the
+        # air without it.
         pre_pivot = point(actor['PrePivot']) if actor.get('PrePivot') else [0.0, 0.0, 0.0]
         turned = pivot_offset(actor)
         lo, hi = world_aabb(record, [position[k] - turned[k] for k in range(3)], basis)

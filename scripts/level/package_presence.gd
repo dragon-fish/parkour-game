@@ -356,6 +356,18 @@ func _register(key: String, node: Node) -> void:
 			_owner_of[body] = key
 
 
+## Puts a body made after the level was indexed under the package of `placed`,
+## the node it was hung on.
+func adopt(body: CollisionObject3D, placed: Node) -> void:
+	if not placed.has_meta(PACKAGE_META):
+		return
+	var key := String(placed.get_meta(PACKAGE_META))
+	body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
+	_bodies_of.get_or_add(placed, []).append(body)
+	_owner_of[body] = key
+	set_colliding(body, is_body_present(body) and kismet_allows(body))
+
+
 func _index(node: Node) -> void:
 	if node.has_meta(PACKAGE_META):
 		_register(String(node.get_meta(PACKAGE_META)), node)

@@ -105,11 +105,15 @@ def outer_class(pkg, export):
 
 
 def pivot_offset(actor):
-    """R * PrePivot in Godot metres: how far an actor's drawn mesh sits from its
-    Location. Turned with the actor, NOT scaled: UE3 draws at
-    Location + R*(S*v - PrePivot)."""
+    """R*S * PrePivot in Godot metres: how far the origin of an actor's drawn mesh
+    sits from its Location. UE3 draws at Location + R*S*(v - PrePivot).
+
+    [ME:DERIVED] scaled, by the one-way doors' kick targets: a mesh 2.48 to
+    2.56 m above its origin, PrePivot 2.56 m, stretched 28x on Z. Scaled, it
+    covers its door leaf to the centimetre; unscaled it hangs 67 m above. DO NOT
+    judge this by where the ORIGIN goes: that is 71 m under the floor, and right."""
     if not actor.get('PrePivot'):
         return [0.0, 0.0, 0.0]
-    rotation = godot_basis(actor.get('Rotation') or (0, 0, 0), (1.0, 1.0, 1.0))
+    rotation = godot_basis(actor.get('Rotation') or (0, 0, 0), actor_scale(actor))
     local = point(actor['PrePivot'])
     return [sum(rotation[c][k] * local[c] for c in range(3)) for k in range(3)]

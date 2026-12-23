@@ -164,7 +164,7 @@ z = -374. `annotations.built()` drops them, and an annotation left with no
 shape at all is dropped with it.
 
 **A volume's brush can sit off its Location.** UE3 places a brush at
-`Location + R*(S*v - PrePivot)`, and `annotations.collect()` builds every
+`Location + R*S*(v - PrePivot)`, and `annotations.collect()` builds every
 volume at its Location. Only `TdFallHeightVolume` subtracts the pivot
 (`annotations.fall_height()`), checked against the volume's own cooked
 `Center`, which the extraction stops on if it falls outside the brush:

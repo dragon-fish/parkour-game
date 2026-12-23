@@ -110,6 +110,8 @@ var _var_values: Dictionary = {}
 var _listeners: Dictionary = {}
 ## Actor id -> ids of the events it originates.
 var _events_of: Dictionary = {}
+## Actors whose damage is a kick on their KickTarget and never a touch.
+var _kick_only: Dictionary = {}
 ## Actor id -> nodes built from that actor.
 var _actors: Dictionary = {}
 ## Matinee name (kismet.py's `matinee`) -> the Matinee node playing it.
@@ -174,6 +176,7 @@ func _ready() -> void:
 func bind(level: Node) -> void:
 	_actors.clear()
 	_matinees.clear()
+	_kick_only.clear()
 	var todo: Array[Node] = [level]
 	while not todo.is_empty():
 		var node: Node = todo.pop_back()
@@ -194,9 +197,13 @@ func bind(level: Node) -> void:
 			matinee.looping = bool(_prop(_nodes[id], "bLooping", false))
 	for actor: String in _events_of:
 		var touched := false
+		var damaged := false
 		for id: String in _events_of[actor]:
 			touched = touched or _nodes[id]["cls"] in TOUCH
+			damaged = damaged or _nodes[id]["cls"] in DAMAGED
 		for node: Node in _actors.get(actor, []).duplicate():
+			if damaged and not node is Area3D and node.get_node_or_null("Mesh") is MeshInstance3D:
+				_stand_target(actor, node as Node3D)
 			if touched and not node is Area3D and node.get_node_or_null("Mesh") is MeshInstance3D:
 				node = _touch_area_of(node as Node3D)
 			elif touched and node is Area3D:
@@ -208,6 +215,25 @@ func bind(level: Node) -> void:
 				_set_layers(node, COLLIDE_NONE)
 	print("[kismet] %d nodes, %d actors found of %d named, %d matinees driven" % [
 		_nodes.size(), _actors.size(), graph.actors.size(), _matinees.size()])
+
+
+## Stands the KickTarget of an actor that is there to be kicked and nothing else,
+## and silences its touch zone: a hidden one the original marks interactable. A
+## pane of glass takes damage too, it and the hidden fracture mesh behind it.
+## DO NOT stand a target for those: it would take the kick meant for the pane,
+## which is BreakableGlass's. A graph extracted without the mark keeps its zones.
+func _stand_target(actor: String, placed: Node3D) -> void:
+	var picture := placed.get_node("Mesh") as MeshInstance3D
+	if picture.mesh == null or picture.visible or placed.has_node("KickTarget") \
+			or not graph.actors.get(actor, {}).get("interactable", false):
+		return
+	var target := KickTarget.new()
+	target.take_shape_of(picture)
+	placed.add_child(target)
+	target.kicked.connect(_on_kicked.bind(actor))
+	if _presence != null:
+		_presence.adopt(target, placed)
+	_kick_only[actor] = true
 
 
 ## [ME:CONFIRMED] a mesh can be what is touched: the subway's tunnel pieces
@@ -374,7 +400,16 @@ func _on_touch(body: Node3D, actor: String, entered: bool) -> void:
 	for id: String in _events_of.get(actor, []):
 		if _nodes[id]["cls"] in TOUCH:
 			_fire_event(id, ["Touched"] if entered else ["UnTouched"], not entered)
-		elif entered and _nodes[id]["cls"] in DAMAGED:
+		elif entered and _nodes[id]["cls"] in DAMAGED and not _kick_only.has(actor):
+			_fire_event(id, [])
+	_drain()
+
+
+func _on_kicked(actor: String) -> void:
+	if not _running:
+		return
+	for id: String in _events_of.get(actor, []):
+		if _nodes[id]["cls"] in DAMAGED:
 			_fire_event(id, [])
 	_drain()
 

@@ -8,6 +8,12 @@ extends ParkourTest
 const META := PackagePresence.PACKAGE_META
 
 
+## Something a volume takes for a player.
+class _Toucher extends Node3D:
+	func touch_checkpoint(_c) -> void:
+		pass
+
+
 ## A node of the graph. `outs` is [[name, [[target, input], ...]], ...].
 func _n(cls: String, outs: Array = [], extra: Dictionary = {}) -> Dictionary:
 	var built: Array = []
@@ -595,3 +601,36 @@ func test_a_touch_volume_barely_proud_of_its_floor_is_felt_by_a_body_hovering_on
 	rig.runner.bind(rig.root)
 	await step(3)
 	assert_true(plate.overlaps_body(body), "standing on the plate does not touch it")
+
+
+func test_a_door_opens_to_a_kick_on_its_target_and_not_to_a_touch() -> void:
+	var rig := await _runner({
+		"kick": _n("SeqEvent_TakeDamage", [["Out", [["door", 0]]]], {originator = "p.Target", props = {MaxTriggerCount = 0}}),
+		"door": _probe("door"),
+	})
+	var placed := Node3D.new()
+	placed.set_meta(KismetRunner.ACTOR_META, "p.Target")
+	var picture := MeshInstance3D.new()
+	picture.name = "Mesh"
+	var plate := BoxMesh.new()
+	plate.size = Vector3(1.0, 2.0, 0.1)
+	picture.mesh = plate
+	picture.visible = false
+	placed.add_child(picture)
+	rig.root.add_child(placed)
+	rig.runner.graph.actors = {"p.Target": {interactable = true}}
+	rig.runner.bind(rig.root)
+	await step(2)
+	var toucher := _Toucher.new()
+	var kicker := CharacterBody3D.new()
+	rig.root.add_child(toucher)
+	rig.root.add_child(kicker)
+	rig.runner._on_touch(toucher, "p.Target", true)
+	assert_eq(_reached(rig.runner, "door"), 0, "brushing past it opened the door")
+	var ray := PhysicsRayQueryParameters3D.create(Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, -1.0))
+	var hit: Dictionary = placed.get_world_3d().direct_space_state.intersect_ray(ray)
+	assert_true(not hit.is_empty() and BargeMove.is_interactable(hit.collider), "a kick finds nothing to land on")
+	ray.collision_mask = 1
+	assert_true(placed.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "it stands in the way of a body")
+	BargeMove.hit_object(kicker, hit.collider, hit.position, hit.normal)
+	assert_eq(_reached(rig.runner, "door"), 1, "the kick did not open it")
