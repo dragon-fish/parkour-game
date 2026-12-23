@@ -185,6 +185,10 @@ const MIN_VOLUMETRIC_DISTANCE := 1.0
 ## bare Arena built by a test with no WorldEnvironment sibling must not crash.
 @onready var _world_environment: WorldEnvironment = get_node_or_null("WorldEnvironment")
 
+## The checkpoint last written to the save; no path is "?", so the level's start is
+## written too.
+var _recorded: String = "?"
+
 func _ready() -> void:
 	# DIAGNOSTIC, and it is here because nothing outside can see this.
 	# ResourceLoader's progress covers main.tscn's dependency tree -- nine
@@ -287,12 +291,41 @@ func _ready() -> void:
 		# for why a feel preset must not be able to carry a level's weather.
 		panel.fog = fog
 
+	_resume_saved_checkpoint()
 	reset_player()
 	_mark.call("markers + reset_player")
 	_ready_done_ms = Time.get_ticks_msec()
 	_spawn_has_floor = _floor_under_spawn()
 	_warn_about_unreadable_tags()
 	_warn_about_near_miss_tags()
+
+## Continuing a save IS a respawn at its checkpoint: made the active one before the
+## first reset, the streamed packages and the level's script start from there the
+## way they do after a death. A checkpoint the level no longer has starts it over.
+func _resume_saved_checkpoint() -> void:
+	var path := ProgressStore.resume_checkpoint
+	ProgressStore.resume_checkpoint = ""
+	if path == "" or player == null:
+		return
+	var checkpoint := get_node_or_null(NodePath(path)) as Checkpoint
+	if checkpoint == null:
+		push_warning("[save] no checkpoint %s in %s: starting the level over" % [path, scene_file_path])
+		return
+	player.active_checkpoint = checkpoint
+
+
+## Writes the save as the active checkpoint changes. Watched rather than told: the
+## trigger, the level's script and the debug jump each set it their own way.
+func _record_progress() -> void:
+	if not ProgressStore.recording or get_tree().current_scene != self:
+		return
+	var checkpoint: Checkpoint = player.active_checkpoint
+	var at := str(get_path_to(checkpoint)) if is_instance_valid(checkpoint) else ""
+	if at == _recorded:
+		return
+	_recorded = at
+	ProgressStore.save_at(scene_file_path, at)
+
 
 ## A surface group that nothing will ever read is SILENT, and both of them
 ## fail the same way: a soft pad is simply not soft and the player finds out by
@@ -713,6 +746,7 @@ func _apply_fog(environment: Environment) -> void:
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		return
+	_record_progress()
 	if rescue_below_hp > 0.0 and not _death_sequence.is_covering():
 		# All three routes to death, intercepted at their own start. Health
 		# alone is not enough: [ME:CONFIRMED 13 §13.2] a fall past

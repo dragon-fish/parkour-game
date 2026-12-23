@@ -1,6 +1,6 @@
 extends ParkourTest
 
-# Touching the chapter's end goes back to the main menu, once.
+# Touching the chapter's end goes on to what comes next, once: here, with no story around it, the menu.
 
 const WALKER := """
 extends CharacterBody3D
@@ -27,6 +27,7 @@ func after_each() -> void:
 
 func _body(script_source: String, at: Vector3) -> CharacterBody3D:
 	var body := CharacterBody3D.new()
+	body.collision_layer = Arena.PLAYER_LAYER
 	if script_source != "":
 		var script := GDScript.new()
 		script.source_code = script_source

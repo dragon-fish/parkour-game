@@ -183,6 +183,8 @@ var _plate: MeOpeningPlate
 var _music: MenuMusic
 var _chladni: ChladniField
 var _quit_confirm: Control
+var _new_game_confirm: Control
+var _corner_buttons: HBoxContainer
 ## The fake-load run (✅ the owner's storyboard): threaded load of the level
 ## while the menu keeps playing -- she sprints screen-left, camera on her
 ## LEFT side (azimuth 0), then a push into her eye under a white cover.
@@ -464,6 +466,33 @@ func _build_menu_list() -> void:
 	# only two places allowed to flip this back to true.
 	_menu_list.skip_entrance()
 	_menu_list.visible = false
+	_build_corner_buttons()
+
+## The two entries that are not part of playing on, small and out of the column.
+## They come and go with the column: during the entrance, in the settings and in the
+## credits there is no menu for them to belong to.
+func _build_corner_buttons() -> void:
+	_corner_buttons = HBoxContainer.new()
+	_corner_buttons.add_theme_constant_override("separation", 12)
+	_corner_buttons.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_corner_buttons.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_corner_buttons.offset_left = 24.0
+	_corner_buttons.offset_bottom = -20.0
+	add_child(_corner_buttons)
+	if not levels.is_empty():
+		_corner_buttons.add_child(_corner_button("选择章节", _show_level_select))
+	_corner_buttons.add_child(_corner_button("退出游戏", _show_quit_confirm))
+	_corner_buttons.visible = _menu_list.visible
+	_menu_list.visibility_changed.connect(func() -> void:
+		_corner_buttons.visible = _menu_list.visible)
+
+func _corner_button(text: String, handler: Callable) -> Button:
+	var button := MeTheme.confirm_button(text, MeTheme.BRAND_RED, handler)
+	button.custom_minimum_size = Vector2(104.0, 34.0)
+	button.add_theme_font_size_override("font_size", 14)
+	# Focus kept after a click would take the arrows and Enter from the column.
+	button.focus_mode = Control.FOCUS_NONE
+	return button
 
 func _build_settings_menu() -> void:
 	_settings_menu = MeSettingsMenu.new()
@@ -485,7 +514,7 @@ func _build_corner_metadata() -> void:
 		["SYS / DIAG\n// RUNNER ID", 1.0, 0.0, Vector2(-24.0, 18.0), true],
 		["+", 0.62, 0.14, Vector2(0.0, 0.0), false],
 		["+", 0.86, 0.42, Vector2(0.0, 0.0), false],
-		["ENV / CLEAR", 0.0, 1.0, Vector2(24.0, -56.0), false],
+		["ENV / CLEAR", 0.0, 1.0, Vector2(24.0, -84.0), false],
 		["PARKOUR OS  BUILD %s" % version, 1.0, 1.0, Vector2(-24.0, -36.0), true],
 	]:
 		var label := MeTheme.corner_label(spec[0], spec[1], spec[2], spec[3], spec[4])
@@ -794,19 +823,19 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _show_main_entries() -> void:
 	_selecting_level = false
-	var items: Array[String] = ["新游戏"]
-	_menu_actions = [_on_start_pressed]
-	if not levels.is_empty():
-		items.append("选择章节")
-		_menu_actions.append(_show_level_select)
-	items.append_array(["角色展台", "参数设置", "版权信息", "退出游戏"])
-	_menu_actions.append_array([_open_showcase, _show_settings, _show_credits, _show_quit_confirm])
+	var items: Array[String] = []
+	_menu_actions = []
+	if ProgressStore.has_save():
+		items.append("继续游戏")
+		_menu_actions.append(_continue_save)
+	items.append_array(["新游戏", "角色展台", "参数设置", "版权信息"])
+	_menu_actions.append_array([_on_start_pressed, _open_showcase, _show_settings, _show_credits])
 	_menu_list.set_items(items)
 
 func _on_chosen(index: int) -> void:
 	if _selecting_level:
 		if index < levels.size():
-			_load_level(levels[index].scene)
+			_load_level(levels[index].scene, "", false)
 		else:
 			_show_main_entries()
 		return
@@ -833,13 +862,11 @@ func _open_showcase() -> void:
 		return
 	PauseUi.run_white_transition(load(SHOWCASE_SCENE), 0.35)
 
-## ✅ The owner: "退出游戏按钮太干脆了，挽留一下啊……" The shared ME-styled
-## confirm (MeTheme.confirm_dialog): backdrop click or 再跑一会儿 stays,
-## 退出 quits.
+## Backdrop click or 再跑一会儿 stays.
 func _show_quit_confirm() -> void:
 	if _quit_confirm == null:
 		_quit_confirm = MeTheme.confirm_dialog(
-			"就这么走了吗？外面还有屋顶没跑完。", "再跑一会儿", "退出游戏",
+			MeTheme.LEAVE_QUESTION, "再跑一会儿", "退出游戏",
 			func() -> void: get_tree().quit())
 		add_child(_quit_confirm)
 	_quit_confirm.visible = true
@@ -850,9 +877,23 @@ const RUN_RAMP_TIME := 1.2
 const LOAD_ORBIT_TIME := 0.9
 
 func _on_start_pressed() -> void:
-	_load_level(start_scene)
+	if not ProgressStore.has_save():
+		_load_level(start_scene)
+		return
+	if _new_game_confirm == null:
+		_new_game_confirm = MeTheme.confirm_dialog(
+			"会覆盖你的存档，你确认吗？", "取消", "新游戏",
+			func() -> void:
+				_new_game_confirm.visible = false
+				_load_level(start_scene))
+		add_child(_new_game_confirm)
+	_new_game_confirm.visible = true
 
-func _load_level(scene: String) -> void:
+func _continue_save() -> void:
+	var progress := ProgressStore.load_progress()
+	_load_level(progress.save_scene, progress.save_checkpoint)
+
+func _load_level(scene: String, checkpoint: String = "", saved: bool = true) -> void:
 	if _loading:
 		return
 	# Checked BEFORE the run-up starts. A threaded request for a missing file
@@ -861,6 +902,7 @@ func _load_level(scene: String) -> void:
 	if not ResourceLoader.exists(scene):
 		push_error("[menu] level scene %s does not exist" % scene)
 		return
+	ProgressStore.begin_level(scene, checkpoint, saved)
 	# Headless keeps the old synchronous seam (tests drive it; there is no
 	# show to play without a renderer). ONLY headless -- the editor-embedded
 	# window renders fine, and lumping it in here sent the owner straight
@@ -899,6 +941,7 @@ func play_run_look() -> void:
 	for label in _metadata_labels:
 		out.tween_property(label, "modulate:a", 0.0, 0.3)
 	out.tween_property(_footer, "modulate:a", 0.0, 0.3)
+	out.tween_property(_corner_buttons, "modulate:a", 0.0, 0.3)
 	if _plate != null:
 		out.tween_property(_plate.prompt, "modulate:a", 0.0, 0.2)
 	# Camera swings to her LEFT (azimuth 90 -> 0) while she breaks into a

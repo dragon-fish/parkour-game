@@ -34,6 +34,10 @@ var _footer: Label
 ## The shared ME retention dialog (MeTheme.confirm_dialog), built on first
 ## Quit press. Hidden alongside everything else by _set_shown(false).
 var _quit_confirm: Control
+var _menu_confirm: Control
+## The figure on the white sheet between two chapters.
+var _runner: RunLoop
+var _changing_chapter: bool = false
 ## Whether the settings page (rather than the menu list) is the currently
 ## shown sub-page. Reset to false whenever the whole layer hides, so a fresh
 ## pause always opens back on the list -- see _set_shown().
@@ -51,7 +55,7 @@ const _ENTRIES := [
 	{label = "上一检查点", handler = &"_respawn_at_checkpoint"},
 	{label = "重新开始", handler = &"_restart_from_spawn"},
 	{label = "设置", handler = &"_show_settings"},
-	{label = "回主菜单", handler = &"go_to_main_menu", needs_tutorial = true},
+	{label = "回主菜单", handler = &"_show_menu_confirm", needs_tutorial = true},
 	{label = "退出游戏", handler = &"_show_quit_confirm"},
 ]
 
@@ -105,6 +109,10 @@ func _ready() -> void:
 	_white.modulate.a = 0.0
 	_white.visible = false
 	add_child(_white)
+	# On the sheet, so it comes and goes with it.
+	_runner = RunLoop.new()
+	_runner.visible = false
+	_white.add_child(_runner)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# ABOVE ScreenEffects, which sits at 100 so a death blackout can cover the
 	# crosshair and the HUD. The pause menu is the one thing that must be
@@ -307,8 +315,9 @@ func _set_shown(on: bool) -> void:
 		label.visible = on
 	if not on:
 		_showing_settings = false
-		if _quit_confirm != null:
-			_quit_confirm.visible = false
+		for dialog in [_quit_confirm, _menu_confirm]:
+			if dialog != null:
+				dialog.visible = false
 	_menu_list.visible = on and not _showing_settings
 	_settings_menu.visible = on and _showing_settings
 
@@ -364,10 +373,17 @@ func _restart_from_spawn() -> void:
 func _show_quit_confirm() -> void:
 	if _quit_confirm == null:
 		_quit_confirm = MeTheme.confirm_dialog(
-			"就这么走了吗？外面还有屋顶没跑完。", "再跑一会儿", "退出游戏",
+			MeTheme.LEAVE_QUESTION, "再跑一会儿", "退出游戏",
 			func() -> void: get_tree().quit())
 		add_child(_quit_confirm)
 	_quit_confirm.visible = true
+
+func _show_menu_confirm() -> void:
+	if _menu_confirm == null:
+		_menu_confirm = MeTheme.confirm_dialog(
+			MeTheme.LEAVE_QUESTION, "再跑一会儿", "回主菜单", go_to_main_menu)
+		add_child(_menu_confirm)
+	_menu_confirm.visible = true
 
 ## Pushes the settings page in place of the menu list. reload() re-reads
 ## SettingsStore fresh, so this always starts from what is actually on disk
@@ -413,11 +429,60 @@ func go_to_main_menu() -> void:
 func _clear_pending_scene_change() -> void:
 	_pending_scene_change = false
 
+## A chapter is over: on to the next one, or to the menu where there is none.
+func complete_level() -> void:
+	if _changing_chapter:
+		return
+	var scene := get_tree().current_scene
+	var next := Story.next_after(scene.scene_file_path) if scene != null else ""
+	if next == "":
+		go_to_main_menu()
+		return
+	# Before the load, so quitting during it does not cost the chapter just won.
+	if ProgressStore.recording:
+		ProgressStore.save_at(next, "")
+		ProgressStore.begin_level(next)
+	if DisplayServer.get_name() == "headless":
+		_change_scene.call(next)
+		return
+	_load_chapter(next)
+
+
+## White, the running figure on it, and the next chapter loaded behind.
+func _load_chapter(path: String) -> void:
+	_changing_chapter = true
+	_runner.enter()
+	await _cover_in_white(0.7)
+	# THE OLD CHAPTER GOES FIRST. Held until the new one is in, both are in memory
+	# at once, and a chapter is gigabytes.
+	get_tree().unload_current_scene()
+	await get_tree().process_frame
+	ResourceLoader.load_threaded_request(path)
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+	_changing_chapter = false
+	# The swap holds the main thread for a second or two: gone by then, or she stops
+	# in mid-stride.
+	await _runner.leave()
+	if packed == null:
+		push_error("[load] chapter %s did not load" % path)
+		packed = load(FRONT_DOOR_SCENE)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _swap_and_lift(packed)
+	_runner.visible = false
+
+
 ## The loading handoff: fade to pure white over `fade_in`, switch to
 ## `packed` UNDER the white (the instantiate hitch hides there), hold until
 ## the new level reports Arena.level_ready and its first frames are drawn,
 ## then lift. Runs on this autoload so the cover outlives the caller.
 func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
+	await _cover_in_white(fade_in)
+	await _swap_and_lift(packed)
+
+
+func _cover_in_white(fade_in: float) -> void:
 	# The sheet lives on THIS CanvasLayer, and _set_shown(false) keeps the
 	# whole layer invisible while unpaused -- so the layer itself must wake
 	# for the transition (the pause UI's children keep their own hidden
@@ -430,6 +495,9 @@ func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	await tween.finished
 	_pending_scene_change = true
+
+
+func _swap_and_lift(packed: PackedScene) -> void:
 	var swap_started := Time.get_ticks_msec()
 	get_tree().change_scene_to_packed(packed)
 	for i in 6:

@@ -567,20 +567,19 @@ func test_main_menu_builds_without_error_and_skip_entrance_settles_the_list() ->
 
 	assert_true(menu._menu_list.is_visible_in_tree(), \
 		"the menu list is not visible in tree once the entrance is skipped")
-	assert_eq(menu._menu_list._labels.size(), 5, \
-		"with no levels listed the main menu should have exactly 开始/角色/设置/版权/退出")
+	assert_eq(menu._menu_list._labels.size(), 4, \
+		"without a save the column should have exactly 新游戏/角色/设置/版权")
 
-func test_the_credits_entry_sits_just_before_quit_and_opens_and_closes_the_credits() -> void:
+func test_the_credits_entry_is_the_last_row_and_opens_and_closes_the_credits() -> void:
 	var menu := MainMenu.new()
 	add_child_autofree(menu)
 	await step(3)
 	menu._skip_entrance()
 	var labels: Array = menu._menu_list._labels
 	var last := labels.size() - 1
-	assert_eq((labels[last - 1] as Label).text, "版权信息", "版权信息 is not just before 退出游戏")
-	assert_eq((labels[last] as Label).text, "退出游戏")
+	assert_eq((labels[last] as Label).text, "版权信息")
 
-	menu._menu_list.chosen.emit(last - 1)
+	menu._menu_list.chosen.emit(last)
 	assert_true(menu._credits_screen.is_visible_in_tree(), "choosing 版权信息 did not open the credits")
 	assert_false(menu._menu_list.is_visible_in_tree(), "the menu column stayed up under the credits")
 
@@ -591,7 +590,7 @@ func test_the_credits_entry_sits_just_before_quit_and_opens_and_closes_the_credi
 	assert_false(menu._credits_screen.is_visible_in_tree(), "Esc did not close the credits")
 	assert_true(menu._menu_list.is_visible_in_tree(), "closing the credits did not restore the menu")
 
-	menu._menu_list.chosen.emit(last - 1)
+	menu._menu_list.chosen.emit(last)
 	menu._credits_screen._back_button.pressed.emit()
 	assert_false(menu._credits_screen.is_visible_in_tree(), "返回 did not close the credits")
 	assert_true(menu._menu_list.is_visible_in_tree())
@@ -631,13 +630,13 @@ func test_level_select_loads_the_chosen_level_and_returns() -> void:
 	menu._change_scene = func(path): requested[0] = path
 
 	var labels := func() -> Array: return menu._menu_list._labels.map(func(l): return l.text)
-	assert_eq(labels.call(), ["新游戏", "选择章节", "角色展台", "参数设置", "版权信息", "退出游戏"])
-	menu._on_chosen(1)
+	assert_eq(labels.call(), ["新游戏", "角色展台", "参数设置", "版权信息"])
+	menu._show_level_select()
 	assert_eq(labels.call(), ["one", "two", "返回"], "选择章节 did not list the levels")
 	menu._on_chosen(2)
-	assert_eq(labels.call()[1], "选择章节", "返回 did not bring back the main entries")
+	assert_eq(labels.call()[0], "新游戏", "返回 did not bring back the main entries")
 	assert_eq(requested[0], "", "返回 requested a scene change")
-	menu._on_chosen(1)
+	menu._show_level_select()
 	menu._on_chosen(1)
 	assert_eq(requested[0], second.scene, "choosing a level did not load that level")
 
@@ -849,7 +848,7 @@ func test_the_main_menu_row_is_absent_until_the_tutorial_is_finished() -> void:
 	# is nothing behind it to go back to.
 	PauseUi.toggle_pause()
 	for entry in PauseUi._entries:
-		assert_ne(entry.handler, &"go_to_main_menu",
+		assert_ne(entry.handler, &"_show_menu_confirm",
 			"回主菜单 is on the pause menu before the tutorial has ever been finished")
 	PauseUi._resume()
 
@@ -886,7 +885,7 @@ func test_the_main_menu_row_comes_back_once_the_tutorial_is_finished() -> void:
 	PauseUi.toggle_pause()
 	var found := false
 	for entry in PauseUi._entries:
-		if entry.handler == &"go_to_main_menu":
+		if entry.handler == &"_show_menu_confirm":
 			found = true
 	assert_true(found, "回主菜单 never came back after the tutorial was finished")
 	PauseUi._resume()
@@ -1050,7 +1049,7 @@ func test_with_the_tutorial_switched_off_the_main_menu_row_is_there_from_the_sta
 	PauseUi.toggle_pause()
 	var found := false
 	for entry in PauseUi._entries:
-		if entry.handler == &"go_to_main_menu":
+		if entry.handler == &"_show_menu_confirm":
 			found = true
 	assert_true(found, "回主菜单 is missing while the tutorial is switched off")
 	PauseUi._resume()
@@ -1073,3 +1072,42 @@ func test_the_entrance_waits_for_a_click_once_a_launch_and_never_again() -> void
 		await step(10)
 		assert_eq(menu._entrance_active, first)
 		assert_eq(menu._menu_list.visible, not first, "the menu itself, on visit %s" % ("one" if first else "two"))
+
+
+# ---------------------------------------------------------------------------
+# The save: one line, one checkpoint.
+# ---------------------------------------------------------------------------
+
+func test_a_new_game_over_a_save_asks_first_and_the_save_can_be_continued() -> void:
+	ProgressStore.save_at("res://templates/base_level.tscn", "Somewhere/Point")
+	var menu := MainMenu.new()
+	menu.start_scene = "res://scenes/main.tscn"
+	add_child_autofree(menu)
+	await step(1)
+	menu._skip_entrance()
+	var requested := [""]
+	menu._change_scene = func(path): requested[0] = path
+
+	assert_eq(menu._menu_list._labels[1].text, "新游戏")
+	menu._on_chosen(1)
+	assert_eq(requested[0], "", "a new game started without asking about the save")
+	assert_true(menu._new_game_confirm.visible)
+
+	menu._on_chosen(0)
+	assert_eq(requested[0], "res://templates/base_level.tscn")
+	assert_eq(ProgressStore.resume_checkpoint, "Somewhere/Point")
+	ProgressStore.resume_checkpoint = ""
+	assert_false(ProgressStore.recording, "a level outside the story would write the save")
+
+	menu._load_level(Story.CHAPTERS[0] if ResourceLoader.exists(Story.CHAPTERS[0]) else "res://scenes/main.tscn", "", false)
+	assert_false(ProgressStore.recording, "a chapter picked from the list would overwrite the save")
+
+func test_leaving_for_the_main_menu_asks_first() -> void:
+	var requested := [""]
+	PauseUi._change_scene = func(path): requested[0] = path
+	PauseUi.toggle_pause()
+	PauseUi._show_menu_confirm()
+	assert_eq(requested[0], "")
+	assert_true(PauseUi._menu_confirm.visible)
+	PauseUi._resume()
+	assert_false(PauseUi._menu_confirm.visible, "the question outlived the pause")

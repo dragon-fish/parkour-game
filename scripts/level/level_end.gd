@@ -3,7 +3,7 @@ extends Area3D
 
 ## Where the chapter ends. [ME:CONFIRMED Kismet] the original reaches
 ## SeqAct_TdLevelCompleted from this touch through an outro of its own; here
-## the touch goes straight to a white fade back to the main menu.
+## the touch goes straight on to the next one.
 
 var _done := false
 
@@ -24,4 +24,4 @@ func _on_body_entered(body: Node3D) -> void:
 	# saves the area with no script at all, and the end does nothing.
 	var pause := get_tree().root.get_node_or_null("PauseUi")
 	if pause != null:
-		pause.go_to_main_menu()
+		pause.complete_level()

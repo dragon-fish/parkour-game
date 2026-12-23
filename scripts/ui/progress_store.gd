@@ -31,10 +31,21 @@ static var replay_requested: bool = false
 ## flow can switch it on for themselves.
 static var tutorial_enabled: bool = false
 
+## Whether the level now playing writes the save. Set by whatever starts a level
+## for the player (the menu, the end of a chapter), so a level opened from the
+## editor, a test or a tool leaves the player's save alone.
+static var recording: bool = false
+
+## The checkpoint the next Arena starts at, as a path from its root. One-shot: the
+## Arena clears it.
+static var resume_checkpoint: String = ""
+
 ## The full progress blob with every key at its shipped default.
 static func defaults() -> Dictionary:
 	return {
 		tutorial_finished = false,
+		save_scene = "",
+		save_checkpoint = "",
 	}
 
 ## Reads the blob from disk, merging in defaults() for any key the file is
@@ -64,3 +75,22 @@ static func mark_tutorial_finished() -> void:
 	var progress := load_progress()
 	progress.tutorial_finished = true
 	save_progress(progress)
+
+## Whether there is a save, and its chapter is on this machine.
+static func has_save() -> bool:
+	var scene := str(load_progress().save_scene)
+	return scene != "" and ResourceLoader.exists(scene)
+
+## `checkpoint` is a path from the level's root; empty is the level's own spawn.
+static func save_at(scene: String, checkpoint: String) -> void:
+	var progress := load_progress()
+	progress.save_scene = scene
+	progress.save_checkpoint = checkpoint
+	save_progress(progress)
+
+## Called by whatever starts a level for the player, before it loads. `saved` is the
+## playthrough the save belongs to; a chapter picked from the list is a visit, and
+## neither it nor the chapters it leads on to touch the save.
+static func begin_level(scene: String, checkpoint: String = "", saved: bool = true) -> void:
+	recording = saved and Story.has(scene)
+	resume_checkpoint = checkpoint
