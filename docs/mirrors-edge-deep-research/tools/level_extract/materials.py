@@ -31,6 +31,16 @@ CHUNK_TAG = 0x9E2A83C1
 # A parameter-driven coordinate that is not a TextureCoordinate node (panners,
 # math on UVs) cannot be baked; the bake uses UV set 0 at tiling 1 for it.
 PLAIN_COORDINATE = (0, 1.0, 1.0)
+# A material layers one texture over itself at several tilings, and one bake holds
+# them all: a picture of the coarsest tile with the finer layers repeated in it.
+# How many repeats of the most visible layer that tile may hold. A coarser layer --
+# a stain stretched over forty tiles -- is reduced to its average instead, or it
+# would leave the visible one a few pixels a tile.
+MOST_REPEATS = 4.0
+# A layer this much fainter than the most visible one does not set the tile.
+FAINT_LAYER = 0.1
+# A bake of layers may be this much larger than the largest mip it is made of.
+LAYERED_SCALE = 2
 # Past this mean share of its colour coming from a cube map, a surface is lit by
 # the cube (ambient), not reflecting it: see MaterialBaker._mirror().
 MIRROR_AMBIENT_SHARE = 0.9
@@ -126,6 +136,14 @@ _SOURCE_HASH = hashlib.sha1(open(__file__, 'rb').read()).hexdigest()[:12]
 def to_linear(c):
     c = np.clip(c, 0.0, None)
     return np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+
+
+def within_white(c):
+    """A lit surface's colour brought back under 1, all of it by one factor. The
+    original lights diffuse values of 1.4 and 2.5 through its lightmaps; clipped,
+    such a surface was one flat white with its texture gone."""
+    brightest = float(np.percentile(c, 99.5))
+    return c / brightest if brightest > 1.0 else c
 
 
 def to_srgb(c):
@@ -288,9 +306,9 @@ class MaterialBaker:
             self.stats['no_root_material'] += 1
             return None
         # Two passes. The first finds which coordinate the image is baked in; the
-        # second evaluates again with every sample on another coordinate reduced
-        # to its average colour. Baking a whole-road dirt map (UV set 0, tiling
-        # 1) into asphalt space (UV set 1) repeated the map in every tile.
+        # second evaluates again with every sample that does not repeat within it
+        # reduced to its average colour. Baking a whole-road dirt map (UV set 0,
+        # tiling 1) into asphalt space (UV set 1) repeated the map in every tile.
         # An unlit surface shows its EmissiveColor and nothing else. Its
         # DiffuseColor is usually a black constant: baked from that, the glass
         # of every office, mall and walkway came out solid black.
@@ -318,10 +336,13 @@ class MaterialBaker:
             except (IndexError, ValueError) as error:
                 self.stats['evaluation_error ' + type(error).__name__] += 1
                 return None
+            if coord is not None:
+                break
             explicit = [c for has, c in ev.coords if has]
             chosen = explicit[0] if explicit else (ev.coords[0][1] if ev.coords else PLAIN_COORDINATE)
-            if coord is not None or len({c for _, c in ev.coords}) <= 1:
+            if len({c for _, c in ev.coords}) <= 1:
                 break
+            chosen = self._tile(root_reader, params, diffuse, ev.coords, chosen)
             coord = chosen
             self.stats['mixed_coordinates'] += 1
         for cls, n in ev.unsupported.items():
@@ -331,6 +352,8 @@ class MaterialBaker:
         color = np.broadcast_to(color, shape + (3,)) if color.ndim == 1 else resize(color, shape)
         alpha = alpha[..., :1]
         alpha = np.broadcast_to(alpha, shape + (1,)) if alpha.ndim == 1 else resize(alpha, shape)
+        if not unlit:
+            color = within_white(color)
         rgba = np.concatenate([to_srgb(color), np.clip(alpha, 0.0, 1.0)], -1)
         coord = chosen
         if coord[0] == 'computed':
@@ -406,6 +429,34 @@ class MaterialBaker:
             # Blinn-Phong exponent to GGX roughness, the usual sqrt(2 / (n + 2)).
             out['roughness'] = round(math.sqrt(2.0 / (max(out['specular_power'], 0.0) + 2.0)), 4)
         return out
+
+    def _tile(self, mr, params, diffuse, coords, fallback):
+        """The coordinate whose one tile the image is baked in.
+
+        DO NOT take the first a graph mentions. That is often the faintest: the
+        storm drain's floors and canals name a stain stretched over the whole
+        channel first, and baked in it their concrete was a blank white."""
+        seen = {}
+        for c in dict.fromkeys(c for _, c in coords):
+            if c[0] == 'computed' or not c[1] or not c[2]:
+                continue
+            ev = Evaluator(self, mr, params, c, alone=True)
+            try:
+                v = ev.value(diffuse, np.full(3, 0.5))
+            except (IndexError, ValueError):
+                return fallback
+            seen[c] = float(v[..., :3].mean(-1).std()) if v.ndim == 3 else 0.0
+        if not seen or max(seen.values()) <= 0.0:
+            return fallback
+        by_set = collections.defaultdict(float)
+        for c, contrast in seen.items():
+            by_set[c[0]] += contrast ** 2
+        uv_set = max(by_set, key=by_set.get)
+        layers = {c: s for c, s in seen.items() if c[0] == uv_set}
+        strongest = max(layers, key=layers.get)
+        return min((c for c, s in layers.items() if s >= FAINT_LAYER * layers[strongest]
+                    and all(abs(strongest[k] / c[k]) <= MOST_REPEATS for k in (1, 2))),
+                   key=lambda c: abs(c[1] * c[2]))
 
     def draws_nothing(self, mr, idx):
         """Whether a material covers no pixel wherever it is drawn: translucent
@@ -520,8 +571,8 @@ class MaterialBaker:
         diffuse = colours[('DiffuseColor', 0.0)]
         mirror_sky = colours[('DiffuseColor', 1.0)] - diffuse
         sheen_sky = colours[('EmissiveColor', 1.0)] - colours[('EmissiveColor', 0.0)]
-        albedo = np.clip(diffuse + mirror_sky, 0.0, 1.0)
-        actual = np.clip(colours[('DiffuseColor', None)], 0.0, 1.0)
+        albedo = np.clip(within_white(diffuse + mirror_sky), 0.0, 1.0)
+        actual = np.clip(within_white(colours[('DiffuseColor', None)]), 0.0, 1.0)
         brightness = np.maximum(albedo.mean(-1), 1e-3)
         mirror = np.clip(np.abs(mirror_sky).mean(-1) / brightness, 0.0, 1.0)
         if mirror.mean() > MIRROR_AMBIENT_SHARE:
@@ -581,9 +632,11 @@ class Evaluator:
     image size; later samples are resampled onto it.
     """
 
-    def __init__(self, baker, mr, params, coordinate=None):
+    def __init__(self, baker, mr, params, coordinate=None, alone=False):
         self.baker = baker
         self.coordinate_filter = coordinate
+        # Only the samples on that very coordinate, not those repeating within it.
+        self.alone = alone
         self.mr = mr
         self.params = params
         self.shape = None
@@ -684,11 +737,14 @@ class Evaluator:
             pixels = self.baker.sampled(reader, ref)
             if pixels is None:
                 return np.full(4, 0.5)
-            if self.coordinate_filter is not None and self.coords[-1][1] != self.coordinate_filter:
+            repeats = self.repeats(self.coords[-1][1])
+            if repeats is None:
                 return pixels.mean(axis=(0, 1))
             if self.shape is None:
                 self.shape = pixels.shape[:2]
-            return resize(pixels, self.shape)
+                if self.coordinate_filter is not None and not self.alone:
+                    self.shape = tuple(side * LAYERED_SCALE for side in self.shape)
+            return resize(pixels, self.shape) if repeats == (1, 1) else repeated(pixels, self.shape, repeats)
         if cls == 'MaterialExpressionTextureCoordinate':
             # A coordinate read as a VALUE, not as a sample's Coordinates: the
             # gradient a train tunnel darkens along. Read flat it became one
@@ -800,6 +856,19 @@ class Evaluator:
             return self.value(ins.get('A') if on else ins.get('B'), zero)
         self.unsupported[cls] += 1
         return np.array([0.5])
+
+    def repeats(self, coordinate):
+        """(down, across) times a sample on `coordinate` repeats in the baked tile,
+        or None when it does not. To a whole number, or the tile would show a seam."""
+        base = self.coordinate_filter
+        if base is None or coordinate == base:
+            return (1, 1)
+        if self.alone or coordinate[0] != base[0] or 'computed' in (coordinate[0], base[0]):
+            return None
+        across, down = (abs(coordinate[k] / base[k]) if base[k] else 0.0 for k in (1, 2))
+        if min(across, down) < 0.75:
+            return None
+        return (max(1, round(down)), max(1, round(across)))
 
     def coordinate(self, link):
         """(uv set, u tiling, v tiling) feeding a sample, through static switches."""
@@ -937,6 +1006,19 @@ def resize(img, shape):
     if img.shape[:2] == (h, w):
         return img
     return img[np.arange(h) * img.shape[0] // h][:, np.arange(w) * img.shape[1] // w]
+
+
+def repeated(img, shape, times):
+    """`img` tiled `times` (down, across) into `shape`, each repeat averaged down to
+    its own size: picked pixel by pixel, a fine layer turns to noise."""
+    for axis in (0, 1):
+        want = max(1, shape[axis] // times[axis])
+        while img.shape[axis] >= 2 * want and img.shape[axis] % 2 == 0:
+            a = np.moveaxis(img, axis, 0)
+            img = np.moveaxis((a[0::2] + a[1::2]) * 0.5, 0, axis)
+    at = [((np.arange(side) + 0.5) * n / side % 1.0 * have).astype(int)
+          for side, n, have in zip(shape, times, img.shape)]
+    return img[at[0]][:, at[1]]
 
 
 def unchunk(raw):

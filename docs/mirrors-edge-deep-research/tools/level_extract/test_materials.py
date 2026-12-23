@@ -138,5 +138,28 @@ class EvaluationTests(unittest.TestCase):
         np.testing.assert_allclose(materials.to_srgb(materials.to_linear(c)), c, atol=1e-6)
 
 
+class LayersTests(unittest.TestCase):
+    """A material that lays textures over each other at several tilings."""
+
+    def repeats(self, base, coordinate):
+        return materials.Evaluator(None, None, {}, base).repeats(coordinate)
+
+    def test_a_finer_layer_repeats_in_the_tile_and_a_coarser_one_does_not(self):
+        self.assertEqual(self.repeats((0, 0.5, 0.5), (0, 1.0, 2.0)), (4, 2))
+        self.assertIsNone(self.repeats((0, 0.5, 0.5), (0, 0.025, 0.025)))
+        self.assertIsNone(self.repeats((0, 0.5, 0.5), (1, 1.0, 1.0)), 'another UV set is another surface')
+
+    def test_a_repeated_layer_is_whole_in_every_repeat(self):
+        half = np.zeros((8, 8, 3))
+        half[:, 4:] = 1.0
+        out = materials.repeated(half, (8, 16), (1, 2))
+        self.assertEqual(out.shape, (8, 16, 3))
+        np.testing.assert_array_equal(out[0, :, 0], [0, 0, 0, 0, 1, 1, 1, 1] * 2)
+
+    def test_a_surface_brighter_than_white_keeps_its_texture(self):
+        bright = np.linspace(1.5, 2.5, 48).reshape(4, 4, 3)
+        self.assertGreater(float(np.clip(materials.within_white(bright), 0.0, 1.0).std()), 0.1)
+
+
 if __name__ == '__main__':
     unittest.main()
