@@ -126,12 +126,12 @@ var _normals: Array[Vector3] = [Vector3.UP, Vector3.UP]
 ## looking down from `top` to `bottom`.
 var _ground: Callable
 var _size := 1.0
-var _ankle_rest := 0.0
+var ankle_height := 0.0
 
 func _init(ground: Callable, size: float, ankle_rest: float) -> void:
 	_ground = ground
 	_size = size
-	_ankle_rest = ankle_rest
+	ankle_height = ankle_rest
 
 ## Whether anything is being applied this frame.
 var active: bool:
@@ -196,7 +196,7 @@ func update(rig: DfLegRig, floor_y: float, on: bool, speed: float, seconds: floa
 			continue
 		var heel := heels[side]
 		var ball := balls[side]
-		var lift := pose.world_position(rig.legs[side].foot).y - floor_y - _ankle_rest
+		var lift := pose.world_position(rig.legs[side].foot).y - floor_y - ankle_height
 		var planted := clampf(1.0 - lift / (PLANTED_WITHIN * _size), 0.0, 1.0)
 		# Only a foot on or coming onto the ground looks around; one in the air is
 		# read where it is. The far foot of a stance split too wide counts the
@@ -319,7 +319,7 @@ static func _on(points: Array, above: float) -> float:
 ## The turn that lays a foot on the slope under it: in full when planted, none
 ## high in a step. `ankle` is the ankle's height as the clip has it. Null for none.
 func tilt(side: int, ankle: float, floor_y: float) -> Variant:
-	var lift := ankle - floor_y - _ankle_rest
+	var lift := ankle - floor_y - ankle_height
 	var planted := clampf(1.0 - lift / (PLANTED_WITHIN * _size), 0.0, 1.0) * weight
 	if planted < 1e-3:
 		return null

@@ -41,13 +41,11 @@ var enabled := true
 var ratio := 1.0
 ## m/s each locomotion clip travels at as authored, by clip name.
 var authored := {}
-## The share of the clip's stride the legs drawn actually take: 1 for the
-## figure, less for a worn body with shorter legs. Its feet go where the
-## figure's do, so the figure's own stride is shortened, its feet are put on the
-## ground there, and the cadence quickens to make up the distance. DO NOT
-## shorten the worn body's steps after the feet are placed: they come down off
-## the ground the feet were placed on, into a stair's riser.
+## Desired stride relative to the animation pack, used for cadence.
 var legs := 1.0
+## Retargeting already scales the step with the model's legs. Only
+## stretch by the remaining factor when placing its feet.
+var drawn_stride := 1.0
 
 ## Speeds measured per clip library, by the library's key: measuring samples
 ## every locomotion clip a hundred times over.
@@ -131,7 +129,7 @@ func stretch(clips: Array[DfClip], speed: float, grounded: bool, seconds: float)
 	if enabled and grounded and speed > MOVING and measured > 0.0 and travel > 0.0:
 		var s := clampf(speed / (travel / measured), MIN, MAX)
 		# A clip with no measured speed on the bones (a turn, a landing) is left as it is.
-		wanted = 1.0 + (s * legs - 1.0) * (measured / total)
+		wanted = 1.0 + (s * legs / drawn_stride - 1.0) * (measured / total)
 	var k := 1.0 - exp(-seconds / EASE_TIME) if EASE_TIME > 0.0 else 1.0
 	ratio += (wanted - ratio) * k
 	if absf(ratio - 1.0) < 1e-3:

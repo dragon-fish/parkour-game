@@ -3,7 +3,7 @@ extends RefCounted
 
 # dfgk body/line-pose.ts: the hands and feet on a line -- ladder rungs, the
 # beam's centre line, a swing bar, a zipline handle, the wall behind a ledge
-# walk. A worn body copies these contacts from the figure's IK, not its clip.
+# walk. Targets are in world space on the worn rig.
 
 ## Metres from a ladder's middle to each upright, and half an upright's
 ## thickness. The hands go up the uprights, not the rungs: those are wherever the
@@ -186,10 +186,12 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 				target = (anchor as Vector3) + across * (sign * 0.23 * scale) - fingers * (0.07 * scale)
 				target -= (palm - fingers * palm.dot(fingers)).normalized() * (0.03 * scale)
 			grips[side] = {fingers = fingers, palm = palm}
-			arms.ways[side] = right * sign + forward * 0.5
+			# Keep the elbows behind the load line even at the top of the arc.
+			arms.ways[side] = right * sign * 0.65 + right.cross(fingers)
 		else:
 			return grips
-		arms.reach(side, target, forward, true)
+		var soft := 1.0 - DfFigureIk.SWING_STRAIGHT if move == "Swing" else DfLegRig.SOFT_REACH
+		arms.reach(side, target, forward, true, null, soft)
 		if grips[side] != null:
 			continue
 		var current := (p.world_position(arm.ball) - p.world_position(arm.foot)).normalized()

@@ -1,17 +1,8 @@
 class_name DfWornBody
 extends Node3D
 
-# dfgk body/beriul.ts: the body drawn in the figure's place. The figure
-# (DfFigure, the UAL mannequin, never drawn) plays every clip and every turn
-# after them; each frame its pose is copied onto this body bone by bone --
-# each bone given the same change from rest, in the two roots' frames -- and
-# its hips put where the figure's are, scaled by the two hips' heights. Then
-# this body's own corrections (the arm splay); then every hand and foot the
-# figure's IK brought to a target this frame is brought to the same place by
-# this body's own limbs, its hips sunk so shorter legs reach the feet's
-# targets: its shoulders, arms and legs are not the figure's, and copied turns
-# alone leave a hanging hand a hand's width off the ledge. Its springs swing on
-# top.
+# Retarget the sampled clip onto the only live skeleton. Contacts operate
+# directly on these bones, including the chase view's change of scale.
 #
 # This node is the body's root: where the figure's root is, turned as it is,
 # scaled by `mount_scale` (and THIRD_PERSON_SCALE while seen from outside).
@@ -73,23 +64,23 @@ var mount_scale := 1.0
 var eye_forward: Variant = null
 ## Whether the chase view shows the body this frame.
 var third_person := false
+var view_scale: float:
+	get:
+		return THIRD_PERSON_SCALE if third_person else 1.0
 ## Its head's size against the model's own (HEAD_SCALES), 1 for most bodies.
 var head_scale := 1.0
-## Microseconds the last second pass took.
-var ik_usec := 0
-## The share of the clip's stride this body's legs take: see DfStrideWarp.legs.
-var stride_share := 1.0
+## Length relative to the animation pack at first-person size.
+var leg_ratio := 1.0
+var stride_share: float:
+	get:
+		return STRIDE if _own_hang else leg_ratio
 ## Drawn as dfgk draws Beriul: its own hang rest (HANG_*) for a hand let go.
 var _own_hang := false
 ## This body's own limbs, bent to the figure's targets.
 var _legs: DfLegRig
 var _arms: DfLegRig
-## Metres of arm to spare hanging by the hands, of the arm with more; -INF for
-## no hang this frame.
-var slack := -INF
-## Metres its hips are down for its feet, eased.
-var _sink := 0.0
-
+## Upper arm (x) and forearm (y) roll in radians, per side.
+var _roll: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## The model in this root's frame.
 var _skeleton_in_root := Transform3D.IDENTITY
 ## Per bone: the figure bone it copies, or -1.
@@ -168,7 +159,6 @@ func _build(profile: Resource, scene: PackedScene, first_layers: int, third_laye
 	var own_tuning: Dictionary = tuned if own_file else {}
 	if own_tuning.has("mount_scale"):
 		mount_scale = float(own_tuning["mount_scale"]) * size
-		stride_share = STRIDE
 		_own_hang = true
 		if own_tuning.has("eye_forward"):
 			eye_forward = float(own_tuning["eye_forward"]) * size
@@ -189,8 +179,7 @@ func _build(profile: Resource, scene: PackedScene, first_layers: int, third_laye
 			_collar.append(skeleton.find_bone(name))
 	return _build_limbs()
 
-## Its limbs, as the figure's: the same bones by humanoid name. Lengths on it
-## are measured against the figure's: the same world size.
+## Resolve the actual contact chains once, before any clip plays.
 func _build_limbs() -> bool:
 	var legs: Array[DfLegRig.Limb] = []
 	var arms: Array[DfLegRig.Limb] = []
@@ -202,8 +191,14 @@ func _build_limbs() -> bool:
 		legs.append(DfLegRig.Limb.new(leg[0], leg[1], leg[2], leg[3]))
 		arms.append(DfLegRig.Limb.new(arm[0], arm[1], arm[2], arm[3]))
 		for b in leg + arm:
+			if _source[b] < 0:
+				return false
 			pose.write_bone(b)
 	var size: float = figure.scale_factor
+	var reference := legs[0]
+	var sampled: DfPoseBuffer = figure._sampled
+	var authored := sampled.rest_position[_source[reference.calf]].length() + sampled.rest_position[_source[reference.foot]].length()
+	leg_ratio = (pose.rest_position[reference.calf].length() + pose.rest_position[reference.foot].length()) * mount_scale / (authored * size)
 	_legs = DfLegRig.new(pose, _hips, legs, size, _skeleton_in_root)
 	# As the figure's: an elbow bends back and down.
 	var elbow := Vector3(0, -1, -1)
@@ -213,7 +208,7 @@ func _build_limbs() -> bool:
 ## Which figure bone each of this body's bones copies, and the rests they are
 ## measured between.
 func _map_bones() -> void:
-	var f_skeleton: Skeleton3D = figure.skeleton
+	var sampled: DfPoseBuffer = figure._sampled
 	var f_in_root: Transform3D = figure._skeleton_in_root
 	var count := skeleton.get_bone_count()
 	_source.resize(count)
@@ -233,16 +228,16 @@ func _map_bones() -> void:
 				from = ""
 			elif name == "Chest":
 				from = "UpperChest"
-		var s := f_skeleton.find_bone(from) if from != "" else -1
+		var s: int = figure._bones.get(from, -1)
 		_source[b] = s
 		if s >= 0:
-			var theirs := their_rot * f_skeleton.get_bone_global_rest(s).basis.get_rotation_quaternion()
+			var theirs := their_rot * sampled.global_pose(s).basis.get_rotation_quaternion()
 			var mine := own_rot * skeleton.get_bone_global_rest(b).basis.get_rotation_quaternion()
 			_from_rest[b] = (theirs.inverse() * mine).normalized()
 	_order = DfSprings._parent_first(skeleton)
 	_hips = skeleton.find_bone("Hips")
 	_hips_rest = _skeleton_in_root * skeleton.get_bone_global_rest(_hips).origin
-	_figure_pelvis_rest = f_in_root * f_skeleton.get_bone_global_rest(f_skeleton.find_bone("Hips")).origin
+	_figure_pelvis_rest = f_in_root * sampled.global_pose(figure._hips).origin
 	_hips_ratio = _hips_rest.y / _figure_pelvis_rest.y if absf(_figure_pelvis_rest.y) > 1e-6 else 1.0
 
 ## The body scene's own presentation nodes, put to this player's use:
@@ -274,11 +269,7 @@ func _take_over_body_nodes(first_layers: int, third_layers: int) -> void:
 			splay.active = false
 		elif node is ClipScopedModifier:
 			(node as ClipScopedModifier).active = false
-	var split := HeadlessVariant.new()
-	var head_bones: Dictionary = split._head_bone_set(skeleton)
-	if not head_bones.is_empty():
-		split._run_split(skeleton, head_bones, first_layers, third_layers)
-	split.free()
+	_prepare_views(first_layers, third_layers)
 	springs = DfSprings.new()
 	springs.name = "DfSprings"
 	skeleton.add_child(springs)
@@ -288,15 +279,56 @@ func _take_over_body_nodes(first_layers: int, third_layers: int) -> void:
 	if _blink != null and not _blink.has_method("set_held_closed"):
 		_blink = null
 
-## This body's pose from the figure's, once the figure's bones are final for the
-## frame; `seconds` is the frame's length. Written to the skeleton here.
-func follow(seconds: float, clip: String) -> void:
-	var f_pose: DfPoseBuffer = figure.pose
+func _prepare_views(first_layers: int, third_layers: int) -> void:
+	var split := HeadlessVariant.new()
+	var head_bones: Dictionary = split._head_bone_set(skeleton)
+	if not head_bones.is_empty():
+		# VRM BothLayersWithShadow already supplies view meshes and a
+		# full caster on the eye layer. Share it across both views, and
+		# never feed those meshes through the head removal pass again.
+		var meshes := skeleton.get_children()
+		var imported := {}
+		for node in meshes:
+			if node is MeshInstance3D and node.layers == first_layers and node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				imported[node.mesh] = true
+				# The headless sibling has a different mesh resource.
+				var twin := String(node.name).trim_suffix(" (Shadow)") + " (Headless)"
+				imported[twin] = true
+				node.layers = first_layers | third_layers
+		for node in meshes:
+			if not node is MeshInstance3D:
+				continue
+			if node.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY:
+				continue
+			if node.layers == first_layers or node.layers == third_layers:
+				if imported.has(node.mesh) or imported.has(String(node.name)):
+					node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				continue
+			split._split(node, skeleton, head_bones, first_layers, third_layers)
+	split.free()
+	if OS.is_debug_build():
+		_check_shadow_casters()
+
+## Both views share the shadow pass. Detect coincident copies at mount,
+## including those on layers the current camera cannot see.
+func _check_shadow_casters() -> void:
+	var casters := {}
+	for mesh: MeshInstance3D in model.find_children("*", "MeshInstance3D", true, false):
+		if mesh.mesh == null or not mesh.is_visible_in_tree() or mesh.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+			continue
+		var key := [mesh.mesh, mesh.skin, mesh.global_transform]
+		if casters.has(key):
+			push_warning("Duplicate player shadow casters: %s and %s" % [casters[key], mesh.name])
+		casters[key] = mesh.name
+
+## Prepare the contact solver's input without committing an intermediate pose.
+func retarget(seconds: float, clip: String) -> void:
+	var f_pose: DfPoseBuffer = figure._sampled
 	var f_in_root: Transform3D = figure._skeleton_in_root
 	var their_rot := f_in_root.basis.get_rotation_quaternion()
 	var own_rot := _skeleton_in_root.basis.get_rotation_quaternion()
 	var root_turn: Quaternion = figure.global_transform.basis.get_rotation_quaternion()
-	global_transform = Transform3D(Basis(root_turn).scaled(Vector3.ONE * mount_scale * (THIRD_PERSON_SCALE if third_person else 1.0)), figure.global_position)
+	global_transform = Transform3D(Basis(root_turn).scaled(Vector3.ONE * mount_scale * view_scale), figure.global_position)
 	pose.reset()
 	for b in _order:
 		var p := pose.parent[b]
@@ -315,7 +347,7 @@ func follow(seconds: float, clip: String) -> void:
 	pose.invalidate_all()
 	# [poolcore] The hips go where the figure's go from rest, scaled by the hips'
 	# heights.
-	var pelvis_in_root: Vector3 = f_in_root * f_pose.global_pose(figure.bone("Hips")).origin
+	var pelvis_in_root: Vector3 = f_in_root * f_pose.global_pose(figure._hips).origin
 	var at := (pelvis_in_root - _figure_pelvis_rest) * _hips_ratio + _hips_rest
 	var in_skeleton := _skeleton_in_root.affine_inverse() * at
 	var hp := pose.parent[_hips]
@@ -323,19 +355,10 @@ func follow(seconds: float, clip: String) -> void:
 	pose.to_world = skeleton.global_transform
 	var forward := root_turn * Vector3(0, 0, 1)
 	_correct(seconds, clip, forward)
-	var ik: DfFigureIk = figure.ik
-	var ik_from := Time.get_ticks_usec()
-	_legs.restore()
-	_arms.restore()
-	_reach(ik.rig, _legs, forward, seconds, ik)
-	slack = -INF
-	_reach(ik.arm_rig, _arms, forward, -1.0, ik)
-	# Solved again at this body's own lengths: the final pose is blended too, or
-	# switching the line targets on and off snaps the wrists.
-	_arms.blend_contact(ik.arm_rig.line_contact, seconds, 0.11)
-	_legs.blend_contact(ik.rig.line_contact, seconds, 0.11)
-	ik_usec = Time.get_ticks_usec() - ik_from
-	pose.commit()
+
+func finish_arms(seconds: float) -> void:
+	for side in 2:
+		_share_grip_twist(side, seconds)
 
 ## [dfgk beriul.ts correct(); PKG BoneSplay] The upper arms swung out from the
 ## body, about its forward axis, while the listed clips play: the clips were
@@ -360,46 +383,41 @@ func _correct(seconds: float, clip: String, forward: Vector3) -> void:
 		# left arm takes the angle, the right its negative.
 		pose.turn_in_world(pair[0], Quaternion(forward.normalized(), deg_to_rad(float(by_bone[pair]) * float(pair[1]))))
 
-## This body's limbs to where the figure's ends are, for each limb the figure
-## bent this frame. For the legs (`seconds` given, not negative) a foot its
-## shorter leg cannot reach brings its hips down, eased and no further than the
-## figure's own (DfStrideWarp.PELVIS_DROP): unbounded, a crouch's stride sinks
-## them a third of a metre. A hand never moves them.
-func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, ik: DfFigureIk) -> void:
-	var sinks := seconds >= 0.0
-	var targets: Array = [null, null]
-	for side in 2:
-		if theirs.reached[side]:
-			targets[side] = theirs.pose.world_position(theirs.legs[side].foot)
-	if targets[0] == null and targets[1] == null:
-		if sinks:
-			_sink = 0.0
+## Correct the final blended pose. Cancel each roll at the child so the
+## elbow, wrist and palm stay in place. Solve from the hand back because
+## a two-bone solve can spin the forearm rapidly during a grip change.
+func _share_grip_twist(side: int, seconds: float) -> void:
+	var arm := _arms.legs[side]
+	var hand := arm.foot
+	var forearm := arm.calf
+	var roll := _roll[side]
+	if _arms.reached[side]:
+		var wrist := _axial_twist(hand, pose.rotation[hand])
+		# Taper the remaining wrist roll to zero where +PI meets -PI.
+		var keep := deg_to_rad(24.0) * (1.0 - smoothstep(deg_to_rad(135.0), PI, absf(wrist)))
+		roll.y = move_toward(wrist, 0.0, keep)
+		var corrected := pose.rotation[forearm] * Quaternion(pose.position[hand].normalized(), roll.y)
+		var elbow := _axial_twist(forearm, corrected)
+		# Keep the upper arm on the same side of the half-turn cut.
+		if absf(elbow) > deg_to_rad(150.0) and elbow * roll.x < 0.0:
+			elbow -= signf(elbow) * TAU
+		var target := move_toward(elbow, 0.0, deg_to_rad(60.0)) * 0.6
+		roll.x = move_toward(roll.x, target, deg_to_rad(1200.0) * seconds)
+	else:
+		roll = roll.move_toward(Vector2.ZERO, deg_to_rad(1200.0) * seconds)
+	_roll[side] = roll
+	if roll.is_zero_approx():
 		return
-	if sinks:
-		var needed := 0.0
-		for side in 2:
-			if targets[side] != null:
-				needed = maxf(needed, mine.sink_to_reach(side, targets[side]))
-		var k := 1.0 - exp(-seconds / DfStrideWarp.EASE_TIME) if DfStrideWarp.EASE_TIME > 0.0 else 1.0
-		_sink += (minf(needed, DfStrideWarp.PELVIS_DROP * float(figure.scale_factor)) - _sink) * k
-		mine.move_pelvis(-_sink)
-	for side in 2:
-		if targets[side] == null:
-			continue
-		var target: Vector3 = targets[side]
-		# A hand let go hangs from THIS body's shoulder, by its own arm's length
-		# and measures: the figure's point is out past a narrower shoulder, and
-		# reaching for it wings the elbow out.
-		var hang: Variant = ik.hangs[side] if not sinks and _own_hang else null
-		if hang != null:
-			var arm := mine.legs[side]
-			var rest := Vector3(0.0, -HANG_DOWN, 0.0) + (hang.out as Vector3) * HANG_OUT + (hang.back as Vector3) * -HANG_FORWARD
-			var own := pose.world_position(arm.thigh) + rest * mine.length(side)
-			target += (own - (hang.at as Vector3)) * float(hang.free)
-		if not sinks and ik.hanging:
-			slack = maxf(slack, mine.length(side) * DfFigureIk.HANG_STRAIGHT - pose.world_position(mine.legs[side].thigh).distance_to(target))
-		mine.ways[side] = theirs.ways[side]
-		mine.reach(side, target, forward, true, theirs.anchors[side])
+	var upper := Quaternion(pose.position[forearm].normalized(), roll.x)
+	var lower := Quaternion(pose.position[hand].normalized(), roll.y)
+	pose.set_rotation(arm.thigh, (pose.rotation[arm.thigh] * upper).normalized())
+	pose.set_rotation(forearm, (upper.inverse() * pose.rotation[forearm] * lower).normalized())
+	pose.set_rotation(hand, (lower.inverse() * pose.rotation[hand]).normalized())
+
+func _axial_twist(bone: int, rotation: Quaternion) -> float:
+	var delta := rotation * pose.rest_rotation[bone].inverse()
+	var along := Vector3(delta.x, delta.y, delta.z).dot(pose.position[bone].normalized())
+	return wrapf(2.0 * atan2(along, delta.w), -PI, PI)
 
 ## The neck and head joints in the world, this frame: what the first-person eye
 ## keeps clear of looking down.
@@ -420,3 +438,4 @@ func hold_eyes(closed: bool) -> void:
 ## Forgets motion, as after a teleport.
 func reset() -> void:
 	springs.reset()
+	_roll.fill(Vector2.ZERO)
