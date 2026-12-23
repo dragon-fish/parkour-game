@@ -176,3 +176,27 @@ func test_a_rail_out_of_reach_is_not_gone_up_to() -> void:
 	_hang_under_a_rail(1.7)
 	_press(0, 0)
 	assert_eq(_current(), MoveNames.GRAB)
+
+## Falls past a thin solid bar 3 m up, within reach of it; whether it was
+## reached for as a ledge.
+func _reaches_for_a_bar(lines: Array) -> bool:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder")
+	w.box(Vector3(0, 3, -2.5), Vector3(3, 0.06, 0.06))
+	DfLines.install(w.character, lines)
+	if not lines.is_empty():
+		# Just let go of, so swinging on it is no answer this time.
+		w.character.moves.registered(MoveNames.SWING).paths[0].ready_at = 1 << 30
+	w.place(Vector3(0, 1.4, -1.9))
+	w.input.set_move(0, 1)
+	w.character.velocity = Vector3(0, -0.5, -0.5)
+	w.character.moves.start(MoveNames.FALLING)
+	for i in 30:
+		w.step(1)
+		if _current() in [MoveNames.INTO_GRAB, MoveNames.GRAB]:
+			return true
+	return false
+
+func test_a_bar_to_swing_on_is_never_hung_from_as_a_ledge() -> void:
+	assert_true(_reaches_for_a_bar([]), "the bar alone is a ledge; without that this proves nothing")
+	assert_false(_reaches_for_a_bar([{kind = "swing", points = [Vector3(-1.5, 3, -2.5), Vector3(1.5, 3, -2.5)]}]))

@@ -200,3 +200,21 @@ func test_a_door_opens_by_a_target_just_under_its_surface_only() -> void:
 	target.global_position = leaf.global_position - ahead * 0.035
 	await step(20)
 	assert_signal_emitted(target, "kicked", "its target is 3 cm under the leaf")
+
+## The jump key also skips a scene, and is still down when the input comes back.
+func test_the_press_that_skips_a_scene_is_not_a_jump_after_it() -> void:
+	var p := _player()
+	var input := DfScriptedInputSource.new()
+	p.use_input_source(input)
+	await step(10)
+	p._gate.locked = true
+	await step(2)
+	p._gate.locked = false
+	input.press_jump()
+	await step(3)
+	input.release_jump()
+	await step(PlayerDf.JUMP_MUTE_TICKS)
+	assert_eq(p.current_move_name(), MoveNames.WALKING)
+	input.press_jump()
+	await step(2)
+	assert_eq(p.current_move_name(), MoveNames.JUMP, "the key works again")

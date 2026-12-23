@@ -123,14 +123,28 @@ var noclip: bool:
 		if character != null and value != character.noclip:
 			toggle_noclip()
 
-## Polls the source handed in, or an empty input while input is locked.
+## Polls the source handed in, or an empty input while input is locked. For
+## JUMP_MUTE_TICKS after that the jump key is still not passed on: it is also what
+## skips a scene, and the body would jump on the spot at the end of every one.
+const JUMP_MUTE_TICKS := 20
 class _Gate:
 	extends DfInputSource
 	var source: DfInputSource = DfScriptedInputSource.new()
-	var locked := false
+	var locked := false:
+		set(value):
+			if locked and not value:
+				_mute = JUMP_MUTE_TICKS
+			locked = value
+	var _mute := 0
 	func poll() -> DfMoveInput:
 		var input := source.poll()
-		return DfMoveInput.new() if locked else input
+		if locked:
+			return DfMoveInput.new()
+		if _mute > 0:
+			_mute -= 1
+			input.jump_pressed = false
+			input.jump_held = false
+		return input
 	func pending_look() -> Vector2:
 		return Vector2.ZERO if locked else source.pending_look()
 

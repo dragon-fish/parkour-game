@@ -9,6 +9,8 @@ extends DfHandLineMove
 ## How light the body is after a jump off a bar, and for how many seconds.
 const EXIT_GRAVITY := 0.75
 const EXIT_GRAVITY_TIME := 0.7
+## How far from a bar's line its own surface can be, metres.
+const BAR_GIRTH := 0.2
 
 ## Pendulum angle from vertical, radians, positive on the forward arc.
 var _angle := 0.0
@@ -36,6 +38,12 @@ func _accepts(_path: DfLinePath, point: Vector3, tangent: Vector3, _offset: floa
 	var toward: float = (point - c.footing).dot(normal)
 	var side := signf(toward)
 	return side * c.approach_direction().dot(normal) > 0.2 and side * c.forward.dot(normal) > 0.3
+
+## Whether a lip at `edge` is a bar itself. Never taken hold of as a ledge, not
+## even just after letting go: the body would climb up and stand on it.
+func covers(edge: Vector3) -> bool:
+	return paths.any(func(bar: DfLinePath) -> bool:
+		return bar.at(bar.nearest(edge)).position.distance_squared_to(edge) <= BAR_GIRTH ** 2)
 
 ## Whether the flight the body is on brings its hands to a bar within `seconds`,
 ## which it may catch, with nothing between. What is in front of such a bar is not

@@ -67,6 +67,8 @@ func offer(from: DfMove) -> bool:
 	# the crown is level with the edge.
 	if c.velocity.y >= 0.0 and not (from.name == MoveNames.WALL_CLIMB and ledge.edge.y <= c.footing.y + c.standing_height):
 		return refuse("still rising")
+	if c.moves.registered(MoveNames.SWING) != null and c.moves.registered(MoveNames.SWING).covers(ledge.edge):
+		return refuse("that is a bar to swing on")
 	if can_enter(MoveNames.SWING) and c.moves.registered(MoveNames.SWING).flown_to(reach_cfg.bar_ahead_time):
 		return refuse("a bar to swing on is ahead")
 	if can_enter(MoveNames.LADDER) and c.moves.registered(MoveNames.LADDER).covers(ledge.edge):

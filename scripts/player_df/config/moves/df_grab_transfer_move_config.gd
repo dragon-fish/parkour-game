@@ -5,8 +5,9 @@ extends DfMoveConfig
 # as the ME player's GrabTransferMove carries it.
 
 ## How far to the side, or along the view, a pipe or a ledge is reached for,
-## metres. [ME:CONFIRMED] 260 uu, from a hand's width out.
-@export var side_reach := 2.8
+## metres. [ME:CONFIRMED] 260 uu, but from the body's side and not its middle: DO NOT
+## go under 3.0, Stormdrain's two pipes stand 2.96 m apart and are one route.
+@export var side_reach := 3.1
 ## How far off that line a pipe may stand, metres.
 @export var side_slack := 0.7
 ## With no side key, a view turned off the wall by less than this also asks for

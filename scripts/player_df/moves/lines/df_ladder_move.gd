@@ -33,6 +33,8 @@ const FLOOR_UNDER := 0.5
 ## One no further than this is let go for at the end of the ladder. Over more, or
 ## over nothing, the body holds on.
 const HOP_DOWN := 1.2
+## How far short of a ladder's line the way to it has to be clear, metres.
+const BEHIND := 0.2
 ## How fast a body caught with its feet under the ladder's foot is brought up, m/s.
 const RISE_SPEED := 4.0
 
@@ -196,21 +198,31 @@ func beside(but: DfLinePath, hand: Vector3, way: Vector3, reach: float, slack: f
 		out = {to = _footing_on(candidate, along), normal = candidate.front, ledge = null, ladder = candidate, offset = along}
 	return out
 
+## What stands right behind a pipe is no obstacle to catching it: the truss one is
+## bolted to comes out past the pipe's own line. DO NOT ask for a clear way to the
+## line itself: the body then slides off a pipe it is pressed against.
+func _blocked(_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
+	var way := to - from
+	var clear := way.length() - BEHIND
+	return clear > 0.0 and character.body.sweeper.raycast(from, from + way.normalized() * clear).hit
+
 func _footing_on(p_path: DfLinePath, p_offset: float) -> Vector3:
 	var feet: Vector3 = p_path.at(p_offset).position + p_path.front * _stand_off(p_path, p_offset)
 	feet.y -= minf(line_cfg.ladder_hands, p_path.length)
 	return feet
 
-## A body's width off the ladder, or further where a wall or a cage it is set
-## into comes out past that.
+## A body's width off the ladder, or as little further as clears a wall, a truss or
+## a cage that comes out past that.
 func _stand_off(p_path: DfLinePath, p_offset: float) -> float:
 	var close: float = character.body.shape_half_width + 0.05
 	var feet: Vector3 = p_path.at(p_offset).position
 	feet.y -= minf(line_cfg.ladder_hands, p_path.length)
-	if line_cfg.ladder_stand_off > close and not character.fits_standing_at(feet + p_path.front * close) \
-			and character.fits_standing_at(feet + p_path.front * line_cfg.ladder_stand_off):
-		return line_cfg.ladder_stand_off
-	return close
+	var off := close
+	while off < line_cfg.ladder_stand_off:
+		if character.fits_standing_at(feet + p_path.front * off):
+			return off
+		off += 0.05
+	return line_cfg.ladder_stand_off if character.fits_standing_at(feet + p_path.front * line_cfg.ladder_stand_off) else close
 
 ## Where a body climbing off the top comes to stand, the nearest place first, or
 ## null: no deck there, or something between it and the ladder.

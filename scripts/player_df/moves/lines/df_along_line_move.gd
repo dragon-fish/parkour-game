@@ -117,7 +117,11 @@ func _place(feet: Vector3, dt: float) -> bool:
 	var target := _entry.lerp(feet, minf(c.moves.time / _attach_time, 1.0))
 	var delta: Vector3 = target - c.footing
 	if c.body.move(delta).moved < 0.98:
-		return false
+		# Drawn in past whatever sticks out on the way, to where it does fit: a body
+		# caught and then let go is thrown off the line it had hold of.
+		if c.moves.time > _attach_time or not c.fits_standing_at(feet):
+			return false
+		c.place_footing(target)
 	c.velocity = delta * (1.0 / dt)
 	c.fall.reset(c.body.feet.y)
 	return true
