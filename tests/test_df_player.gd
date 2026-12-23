@@ -178,3 +178,25 @@ func test_a_door_run_past_stays_shut() -> void:
 	input.set_move(0.0, 1.0)
 	await step(60)
 	assert_signal_not_emitted(target, "kicked")
+
+## Some doors' targets stand just inside the leaf's own hull, and none is on the far side.
+func test_a_door_opens_by_a_target_just_under_its_surface_only() -> void:
+	await step(30)
+	var p := _player()
+	var ahead := -p.global_basis.z
+	var leaf := StaticBody3D.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(1.2, 2.4, 0.17)
+	collision.shape = shape
+	leaf.add_child(collision)
+	leaf.transform = Transform3D(p.global_basis, p.global_position + ahead * 0.6)
+	arena.add_child(leaf)
+	var target := _door_target(0.6)
+	watch_signals(target)
+	target.global_position = leaf.global_position + ahead * 0.05
+	await step(20)
+	assert_signal_not_emitted(target, "kicked", "it opened from behind")
+	target.global_position = leaf.global_position - ahead * 0.035
+	await step(20)
+	assert_signal_emitted(target, "kicked", "its target is 3 cm under the leaf")

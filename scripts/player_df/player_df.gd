@@ -734,6 +734,10 @@ const DOOR_WIDTH_M: Array[float] = [0.0, -0.3, 0.3, -0.6, 0.6]
 const DOOR_FACING_COS := 0.6
 ## One door is not asked again while it is still swinging.
 const DOOR_AGAIN_S := 1.0
+## How deep in a door's leaf its kick target may lie. Some doors' stand 3 cm inside
+## the hull a body meets. DO NOT raise it to the leaf's own thickness: which side a
+## door opens from is which face its target is at.
+const DOOR_SKIN_M := 0.05
 var _door: Object = null
 var _door_wait := 0.0
 
@@ -746,9 +750,7 @@ func _open_the_door_ahead(delta: float) -> void:
 	var space := get_world_3d().direct_space_state
 	for aside: float in DOOR_WIDTH_M:
 		var from := global_position + ahead.cross(Vector3.UP) * aside
-		var ray := PhysicsRayQueryParameters3D.create(from, from + reach)
-		ray.exclude = [get_rid()]
-		var hit := space.intersect_ray(ray)
+		var hit := _trace_kick(space, from, from + reach)
 		if hit.is_empty() or not hit.collider is KickTarget or -ahead.dot(hit.normal) < DOOR_FACING_COS \
 				or (hit.collider == _door and _door_wait > 0.0):
 			continue
@@ -757,6 +759,18 @@ func _open_the_door_ahead(delta: float) -> void:
 		BargeMove.hit_object(self, hit.collider, hit.position, hit.normal)
 		return
 
+## The first thing on the line, or the door target just under its surface.
+func _trace_kick(space: PhysicsDirectSpaceState3D, from: Vector3, to: Vector3) -> Dictionary:
+	var ray := PhysicsRayQueryParameters3D.create(from, to)
+	ray.exclude = [get_rid()]
+	var hit := space.intersect_ray(ray)
+	if hit.is_empty() or BargeMove.is_interactable(hit.collider):
+		return hit
+	ray.to = hit.position + (to - from).normalized() * DOOR_SKIN_M
+	ray.collision_mask = KickTarget.LAYER
+	var under := space.intersect_ray(ray)
+	return hit if under.is_empty() else under
+
 func _try_kick(delta: float) -> void:
 	if _kick_left <= 0.0:
 		return
@@ -764,9 +778,7 @@ func _try_kick(delta: float) -> void:
 	var ahead := -global_basis.z
 	# What the body covers this tick is added, or a sprint meets the pane first.
 	var reach := KICK_REACH_M + maxf(velocity.dot(ahead), 0.0) * delta
-	var ray := PhysicsRayQueryParameters3D.create(global_position, global_position + ahead * reach)
-	ray.exclude = [get_rid()]
-	var hit := get_world_3d().direct_space_state.intersect_ray(ray)
+	var hit := _trace_kick(get_world_3d().direct_space_state, global_position, global_position + ahead * reach)
 	if hit.is_empty() or not BargeMove.is_interactable(hit.collider):
 		return
 	_kick_left = 0.0

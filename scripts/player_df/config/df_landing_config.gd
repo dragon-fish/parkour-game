@@ -16,5 +16,6 @@ extends Resource
 @export var uncontrolled_height := 10.0
 ## ME: landing from a jump, the horizontal speed is capped at the speed the jump
 ## was taken at less this, m/s. It is what a jump costs: without it, hopping
-## outruns the acceleration curve.
-@export var speed_reduction := 0.65
+## outruns the acceleration curve. ME takes 0.65; less here, so that a jump in
+## the middle of a run does not break its flow. A dial.
+@export var speed_reduction := 0.4
