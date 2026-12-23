@@ -57,3 +57,10 @@ func test_rejects_distant_and_back_facing_surfaces() -> void:
 	_step(hand, _wall(Vector3.BACK, 1.2), Vector3.FORWARD, 1.0)
 	_step(hand, _wall(Vector3.FORWARD, -0.35), Vector3.FORWARD, 1.0)
 	assert_eq(hand.weight, 0.0)
+
+func test_forward_motion_does_not_extend_sideways_reach() -> void:
+	var hand := DfWallTouch.new()
+	# Diagonal rays can hit this wall, but walking parallel never brings it closer.
+	hand.update(_wall(Vector3.LEFT, 0.85), CENTER + Vector3.RIGHT * 0.11, CENTER,
+		Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD * 4.0, 1.0 / 60.0)
+	assert_eq(hand.weight, 0.0)

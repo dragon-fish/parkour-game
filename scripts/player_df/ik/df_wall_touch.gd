@@ -5,8 +5,8 @@ extends RefCounted
 # world frame, independent of the camera and the model's import rotation.
 const FAN := [0.0, 12.0, 22.5, 36.0, 48.0, 60.0, 75.0, 90.0]
 const FRONT := 27.0 * PI / 180.0
-const RAISE := 0.17
-const RELEASE := 0.20
+const RAISE := 0.32
+const RELEASE := 0.45
 
 var weight := 0.0
 var wrist := Vector3.ZERO
@@ -25,7 +25,7 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 	var reach := length * (1.04 if weight > 0.0 else 0.98)
 	# A passing post can be in reach for less than the lift time. Begin
 	# lifting only if this shoulder will actually pass within arm's reach.
-	var lead := (velocity * 0.10).limit_length(length * 0.8)
+	var lead := (velocity * (RAISE * 0.75)).limit_length(length * 1.7)
 	var best := INF
 	var point := Vector3.ZERO
 	var face := Vector3.ZERO
@@ -47,8 +47,10 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 		if (target - center).dot(out) < length * 0.15:
 			continue
 		var distance := target.distance_to(shoulder)
-		if distance > length * 0.98 and target.distance_to(shoulder + lead) > length * 0.94:
-			continue
+		if distance > length * 0.98:
+			var closest := Geometry3D.get_closest_point_to_segment(target, shoulder, shoulder + lead)
+			if target.distance_to(closest) > length * 0.94:
+				continue
 		# Slightly wide in front, slightly ahead when walking alongside.
 		var score := distance + length * absf(degrees - (22.5 if frontal else 60.0)) / 105.0
 		if score < best:
