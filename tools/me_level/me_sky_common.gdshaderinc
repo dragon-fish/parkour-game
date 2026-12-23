@@ -64,7 +64,10 @@ vec3 me_sky_color(vec3 dir, vec3 sun_dir, bool with_disc) {
 	if (up > -0.02 && cloud_amount > 0.0) {
 		vec2 uv = me_sky_uv(dir);
 		uv.x = fract(uv.x + cloud_yaw / (2.0 * PI));
-		vec3 pano = texture(cloud_panorama, uv).rgb;
+		// The top mip, never one chosen by derivatives: u jumps from 1 to 0 behind
+		// the panorama, which reads as a texture shrunk to nothing, and its last mip
+		// draws a line up the sky. 2k round the horizon is magnified on any screen.
+		vec3 pano = textureLod(cloud_panorama, uv, 0.0).rgb;
 		float lum = dot(pano, vec3(0.2126, 0.7152, 0.0722));
 		float mask = smoothstep(cloud_low, cloud_high, lum) * cloud_amount;
 		mask *= smoothstep(0.0, cloud_horizon_fade, up);
