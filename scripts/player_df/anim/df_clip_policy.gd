@@ -201,6 +201,7 @@ func candidates(state: BodyState) -> Array:
 				return ["ClimbUp_1m", "ClimbUp_2m", "ClimbLedge", "Idle"]
 			if state.variant == "up":
 				return ["Climb_Up", "Climb_Idle", "Idle"]
+			# Nothing moves on the body: "slide" is held, like a still hang.
 			if state.variant == "down":
 				return ["Climb_Down", "Climb_Idle", "Idle"]
 			return ["Climb_Idle", "Idle"]

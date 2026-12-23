@@ -759,3 +759,59 @@ func test_a_pipe_that_ends_over_the_head_is_not_caught_by_a_jump_from_under_it()
 			w.input.release_jump()
 			caught = caught or c.moves.current_name == MoveNames.LADDER
 		assert_eq(caught, case[2], "a pipe from %.1f, its volume %.1f lower" % [case[0], case[1]])
+
+func test_a_pipe_that_ends_in_the_air_is_climbed_down_until_the_feet_are_at_its_end_and_held() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 6, -4), Vector3(0, 12, -4)], pipe = true, drop = 0.0}])
+	w.place(Vector3(0, 8, -3.55))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.input.set_move(0, -1)
+	w.step(240)
+	assert_eq(c.moves.current_name, MoveNames.LADDER, "let go by itself at the end of the pipe")
+	assert_almost_eq(c.footing.y, 6.0, 0.01)
+	w.input.press_crouch()
+	_until(MoveNames.FALLING)
+
+func test_down_held_slides_down_a_ladder_and_is_stopped_at_its_end() -> void:
+	for released: bool in [false, true]:
+		_fresh()
+		var c := w.character
+		_install([{kind = "ladder", points = [Vector3(0, 6, -4), Vector3(0, 20, -4)], drop = 0.0}])
+		w.place(Vector3(0, 16, -3.55))
+		w.input.set_move(0, 1)
+		_until(MoveNames.LADDER)
+		w.input.set_move(0, -1)
+		var fastest := 0.0
+		for i in 240:
+			if released and i == 30:
+				w.input.set_move(0, 0)
+			w.step(1)
+			fastest = maxf(fastest, -c.velocity.y)
+		assert_gt(fastest, 4.0, "climbed down, not slid")
+		assert_eq(c.moves.current_name, MoveNames.LADDER)
+		assert_almost_eq(c.velocity.length(), 0.0, 1e-3)
+		if released:
+			assert_gt(c.footing.y, 7.0, "went on down without the key")
+		else:
+			assert_almost_eq(c.footing.y, 6.0, 0.02)
+
+func test_the_hands_keep_their_hold_down_a_slide_and_come_back_to_the_rungs() -> void:
+	var gait := DfLinePose.LadderGait.new()
+	var pose := DfMovePose.of("down")
+	pose.ladder = {bottom = 0.0, top = 30.0, spacing = 0.32, pipe = false, depth = 0.0}
+	var hand := func(g: Dictionary) -> float:
+		return DfLinePose._rung(Vector3.ZERO, pose.ladder, 0, Vector3.FORWARD, g.height, g.stride, g.hand).y + g.slip
+	var height := 20.0
+	var before: float = hand.call(gait.update(pose, height, 1.0, 1.0 / 60.0)) - height
+	for i in 100:
+		pose.variant = "slide" if i < 80 else "idle"
+		if i < 80:
+			height -= 0.13
+		var g: Dictionary = gait.update(pose, height, 1.0, 1.0 / 60.0)
+		var now: float = hand.call(g) - height
+		assert_lt(absf(now - before), 0.1, "the hand jumped on the body at tick %d" % i)
+		before = now
+		if i == 99:
+			assert_almost_eq(float(g.slip), 0.0, 1e-4, "the hands stayed between the rungs")

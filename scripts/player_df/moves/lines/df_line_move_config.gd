@@ -29,6 +29,12 @@ func body_lengths() -> PackedStringArray:
 @export var deck_time := 1.0
 ## m/s along a ladder at full stick.
 @export var climb_speed := 1.8
+## Down held all the way slides, from this far over the end of the ladder:
+## [ME:CONFIRMED TdMove_Climb] four steps, and half of gravity to pick up speed by.
+@export var slide_from := 1.2
+@export var slide_accel := 8.0
+## What it is stopped by, at the end or on letting go of the key, m/s^2.
+@export var slide_brake := 20.0
 ## m/s along a beam at full stick.
 @export var balance_speed := 1.7
 ## m/s along a ledge at full stick.

@@ -11,6 +11,8 @@ extends RefCounted
 ## are all this one, and its pipes all this thick.
 const RAIL := 0.22
 const RAIL_HALF := 0.02
+## Where a foot clasps an upright from outside, sliding.
+const RAIL_OUT := 0.27
 const PIPE_HALF := 0.075
 ## How far round a pipe's near side from its flank a palm lies, radians, and
 ## degrees each finger joint is bent on it.
@@ -58,29 +60,67 @@ static func _candidates(height: float, pitch: float) -> Array[int]:
 ## dfgk LadderGait: carries a step through to double support on a stop. Only the
 ## offset from the travel phase is stored, so resuming or reversing never
 ## resets the cycle.
+##
+## A SLIDE is not a gait: the hands and feet keep the hold they had and go down
+## with the body (`slip`). DO NOT let them follow the rungs then, they paw at the
+## ladder ten times a second. Stopped, they are eased onto the nearest rungs.
 class LadderGait:
 	var _offset := 0.0
+	var _slip := 0.0
+	## The height the hold was taken at while sliding, else NAN, and the body's last.
+	var _held := NAN
+	var _height := 0.0
+	var _sliding := 0.0
 	var _pitch := 0.0
 	var _scale := 0.0
 	var _contacts := {}
 
-	## {stride, hand, foot, height} or null.
+	## {stride, hand, foot, height, slip, sliding} or null.
 	func update(pose: DfMovePose, height: float, scale: float, seconds: float) -> Variant:
 		var grid: Variant = pose.ladder
 		if grid == null or pose.variant == "exit":
 			_offset = 0.0
+			_height = height
+			_slip = 0.0
+			_held = NAN
+			_sliding = 0.0
 			return null
 		if float(grid.spacing) != _pitch or scale != _scale:
 			_pitch = grid.spacing
 			_scale = scale
 			_contacts = DfLinePose.ladder_stride(_pitch, scale)
 		var length := _pitch * float(_contacts.stride)
+		var travel := seconds * length / 0.24
+		var slides := pose.variant == "slide"
+		_sliding = move_toward(_sliding, 1.0 if slides else 0.0, seconds / 0.15)
+		if slides:
+			if is_nan(_held):
+				_held = _height + _offset
+			_slip += height - _height
+			_height = height
+			var into := (_held - float(grid.bottom)) / length
+			_held += clampf((floorf(into) + 0.5 - into) * length, -travel, travel)
+			var hold := _contacts.duplicate()
+			hold.height = _held
+			hold.slip = _slip
+			hold.sliding = _sliding
+			return hold
+		if not is_nan(_held):
+			# The hold repeats every two strides: the same one, from where the body
+			# is now, and what is left over to the nearest is eased away.
+			var strides := roundf(_slip / (2.0 * length)) * 2.0 * length
+			_slip -= strides
+			_offset = _held + strides - height
+			_held = NAN
+		_height = height
+		_slip = move_toward(_slip, 0.0, travel)
 		var phase := (height - float(grid.bottom)) / length
 		var settle := (floorf(phase) + 0.5 - phase) * length if pose.variant == "idle" else 0.0
-		var travel := seconds * length / 0.24
 		_offset += clampf(settle - _offset, -travel, travel)
 		var out := _contacts.duplicate()
 		out.height = height + _offset
+		out.slip = _slip
+		out.sliding = _sliding
 		return out
 
 static func _rung(origin: Vector3, grid: Dictionary, side: int, forward: Vector3, height: float, stride: int, offset: int) -> Vector3:
@@ -134,11 +174,12 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 			target.y -= 0.05 * scale
 		elif move == "Ladder" and anchor != null and pose.ladder != null and gait != null:
 			var foot := _rung(feet, pose.ladder, 1 - side, forward, gait.height, gait.stride, gait.foot)
-			foot += right * (sign * (0.1 if pose.ladder.pipe else 0.16) * scale) + forward * (0.21 * scale)
-			foot.y += 0.09 * scale
+			foot += right * (sign * (0.1 if pose.ladder.pipe else lerpf(0.16, RAIL_OUT, gait.sliding)) * scale) + forward * (0.21 * scale)
+			foot.y += 0.09 * scale + gait.slip
 			if foot.y - feet.y <= 0.85 * scale:
 				legs.reach(side, foot, forward, true)
 			target = _rung(anchor, pose.ladder, side, forward, gait.height, gait.stride, gait.hand)
+			target.y += gait.slip
 			if pose.ladder.pipe:
 				# Too thick to close a fist on: the palm on its near outer quarter, one
 				# hand over the other, the fingers laid on round the back of it.

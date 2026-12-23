@@ -28,6 +28,13 @@ const LEAVING := 0.5
 const OUT_OVER := 0.85
 ## How far to either side of the ladder's middle it may do so, metres.
 const DECK_SIDE := 0.45
+## A floor no further under a ladder's foot than this is climbed down to, metres.
+const FLOOR_UNDER := 0.5
+## One no further than this is let go for at the end of the ladder. Over more, or
+## over nothing, the body holds on.
+const HOP_DOWN := 1.2
+## How fast a body caught with its feet under the ladder's foot is brought up, m/s.
+const RISE_SPEED := 4.0
 
 ## Whether the ladder was caught from the deck over it, and until when the body is
 ## still on its way down onto it.
@@ -43,6 +50,10 @@ var _deck := Vector3.ZERO
 ## How far off the ladder the body's axis hangs.
 var _stand := 0.0
 var _bottom_offset := 0.0
+## Whether that is a floor to step off onto, and not the end of the ladder in the air.
+var _to_floor := false
+## m/s down the ladder while the body slides; 0 while it climbs.
+var _slide := 0.0
 var _grip: DfGrabMoveConfig
 
 func _init(p_character, p_paths: Array) -> void:
@@ -270,12 +281,19 @@ func _attach() -> void:
 	_exit_start = null
 	_exit_time = 0.0
 	_stand = _stand_off(path, offset)
-	# A suspended ladder ends at the hands. Only a floor can stop the feet sooner.
+	# [ME:DERIVED 15 §15.12] the original's lowest step but one, where climbing down
+	# ends, leaves the feet level with the ladder's foot, give or take 0.3 m. DO NOT
+	# go on until the hands are there: the body then hangs under a pipe by one hand.
 	var body = character.body
 	var bottom: Vector3 = path.at(0.0).position + path.front * _stand
 	var height := minf(line_cfg.ladder_hands, path.length)
-	var floor_hit: DfShapeSweeper.Hit = body.sweeper.raycast(bottom + Vector3(0.0, 0.1, 0.0), bottom - Vector3(0.0, height, 0.0))
-	_bottom_offset = clampf(height + floor_hit.point.y - bottom.y, 0.0, height) if floor_hit.hit else 0.0
+	var floor_hit: DfShapeSweeper.Hit = body.sweeper.raycast(bottom + Vector3(0.0, 0.1, 0.0), bottom - Vector3(0.0, HOP_DOWN, 0.0))
+	_to_floor = floor_hit.hit
+	_bottom_offset = height
+	if _to_floor and bottom.y - floor_hit.point.y <= FLOOR_UNDER:
+		_bottom_offset = clampf(height + floor_hit.point.y - bottom.y, 0.0, height)
+	_slide = 0.0
+	_attach_time = maxf(ATTACH_TIME, (_bottom_offset - offset) / RISE_SPEED)
 
 ## Puts into `out` what a figure's hands and feet need to hold `p_path`.
 func show_hold(out: DfMovePose, p_path: DfLinePath, p_offset: float) -> void:
@@ -287,7 +305,7 @@ func show_hold(out: DfMovePose, p_path: DfLinePath, p_offset: float) -> void:
 func pose() -> DfMovePose:
 	var front := path.front
 	var v: float = character.velocity.y
-	var variant := "exit" if _exit_start != null else "down" if _entering else ("idle" if absf(v) < 0.05 else ("up" if v > 0.0 else "down"))
+	var variant := "exit" if _exit_start != null else "down" if _entering else "slide" if _slide > 0.0 else ("idle" if absf(v) < 0.05 else ("up" if v > 0.0 else "down"))
 	var lip := path.at(path.length).position
 	if _exit_start != null:
 		lip.y = _deck.y
@@ -297,6 +315,16 @@ func pose() -> DfMovePose:
 	if _exit_start != null:
 		out.ledge = {lip = lip, face_normal = front}
 	return out
+
+## [ME:CONFIRMED TdMove_Climb] a ladder is slid down, not climbed: with the key all
+## the way down and `left` metres to go, half of gravity takes the body.
+func _slide_speed(left: float, dt: float) -> float:
+	var held := _push() < -0.95
+	if _slide <= 0.0:
+		return line_cfg.climb_speed if held and _climbing() and left > line_cfg.slide_from else 0.0
+	var v := _slide + (line_cfg.slide_accel if held else -line_cfg.slide_brake) * dt
+	v = minf(v, sqrt(2.0 * line_cfg.slide_brake * maxf(left, 0.0)))
+	return v if v > line_cfg.climb_speed else 0.0
 
 ## The body `share` of the way between the ladder and its deck, on one curve that
 ## goes up and down at `out`, clear of the deck's edge, and level over it. Placed,
@@ -340,12 +368,16 @@ func tick(dt: float) -> StringName:
 	if not _climbing():
 		_grip.look_behind(c, DfLinePath.yaw_of(-front))
 	var low := _bottom_offset
+	_slide = _slide_speed(offset - low, dt)
+	if _slide > 0.0:
+		speed = -_slide
 	offset = clampf(offset + speed * dt, low, path.length)
 	var feet: Vector3 = path.at(offset).position + front * _stand
 	feet.y -= minf(line_cfg.ladder_hands, path.length)
 	if not _place(feet, dt):
 		return MoveNames.FALLING
-	if speed < 0.0 and offset == low:
+	# In the air it holds on, as the original does: only the down key lets go.
+	if speed < 0.0 and offset == low and _to_floor:
 		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
 	if speed > 0.0 and offset == path.length and c.moves.time >= ATTACH_TIME:
 		var deck: Variant = _deck_behind()

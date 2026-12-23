@@ -214,6 +214,7 @@ Every line move agrees to under a millimetre. Past a limit:
 - `swing_gap_release`, `swing_pump_release`, `swing_turn_180`, `triple_bars`
   and `bar_to_ladder`: on purpose, from the release on. The bar is left at one
   speed and angle here, and at the arc's own in dfgk.
+- `ladder_up_down`: on purpose. Down held all the way slides, as in ME.
 - `ladder_top_out`: on purpose. The deck is looked for, and climbing onto it
   takes a fixed second.
 - `zipline_drop`: the stopped-against-a-wall creep described above, after
