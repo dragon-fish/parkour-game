@@ -551,3 +551,31 @@ func test_a_cutscene_is_played_through_in_a_frame_and_its_keys_fire_in_order() -
 	await step(3)
 	assert_eq(_reached(runner, "end"), 1, "eighteen seconds of nothing are not sat through")
 	assert_eq(_reached(runner, "through"), 1, "and the key at 3 s came before the key at 12 s, whatever order they are listed in")
+
+
+func test_a_touch_volume_barely_proud_of_its_floor_is_felt_by_a_body_hovering_on_it() -> void:
+	var rig := await _runner({"hit": _n("SeqEvent_Touch", [["Touched", []]], {originator = "p.Plate"})})
+	var plate := Area3D.new()
+	plate.set_meta(KismetRunner.ACTOR_META, "p.Plate")
+	plate.collision_mask = 1
+	var felt := CollisionShape3D.new()
+	var slab := BoxShape3D.new()
+	slab.size = Vector3(4.0, 0.2, 4.0)
+	felt.shape = slab
+	plate.add_child(felt)
+	rig.root.add_child(plate)
+	# Its top 13 mm over a floor at 0, and a body 20 mm over it.
+	plate.position.y = 0.013 - 0.1
+	var body := CharacterBody3D.new()
+	var stood := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.6, 1.8, 0.6)
+	stood.shape = box
+	body.add_child(stood)
+	rig.root.add_child(body)
+	body.position.y = 0.02 + 0.9
+	await step(3)
+	assert_false(plate.overlaps_body(body), "the rig does not leave the gap it is about")
+	rig.runner.bind(rig.root)
+	await step(3)
+	assert_true(plate.overlaps_body(body), "standing on the plate does not touch it")

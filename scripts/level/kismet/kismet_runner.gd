@@ -42,6 +42,11 @@ const MATINEE_META := &"me_matinee"
 const MAX_ACTIVATIONS_PER_TICK := 20000
 
 const TOUCH := ["SeqEvent_Touch", "SeqEvent_TdTouch"]
+## Metres a touch volume is felt above its own top. The player's body rides up to
+## 28 mm over the floor it stands on, and the original has volumes whose top is
+## barely a centimetre proud of theirs: Stormdrain's, on the hanging slab, 13 mm.
+## DO NOT close the gap from the player's side: its moves rely on it.
+const TOUCH_REACH := 0.03
 const USED := ["SeqEvent_Used", "SeqEvent_TdUsed"]
 const DAMAGED := ["SeqEvent_TakeDamage"]
 ## Event classes whose MaxTriggerCount defaults to 0, unlimited, where every
@@ -194,6 +199,8 @@ func bind(level: Node) -> void:
 		for node: Node in _actors.get(actor, []).duplicate():
 			if touched and not node is Area3D and node.get_node_or_null("Mesh") is MeshInstance3D:
 				node = _touch_area_of(node as Node3D)
+			elif touched and node is Area3D:
+				_reach_up(node as Area3D)
 			_listen(actor, node)
 	for actor: String in _actors:
 		if graph.actors.get(actor, {}).get("starts_off", false):
@@ -231,6 +238,18 @@ func _shape_touch_area(area: Area3D, picture: MeshInstance3D) -> void:
 		collision.shape = shape
 		collision.transform = picture.transform
 		area.add_child(collision)
+
+
+## The volume felt TOUCH_REACH higher: each of its shapes once more, raised.
+func _reach_up(area: Area3D) -> void:
+	if area.has_meta(&"kismet_reach"):
+		return
+	area.set_meta(&"kismet_reach", true)
+	for child in area.get_children():
+		if child is CollisionShape3D:
+			var raised := child.duplicate() as CollisionShape3D
+			area.add_child(raised)
+			raised.global_position += Vector3.UP * TOUCH_REACH
 
 
 func _listen(actor: String, node: Node) -> void:
