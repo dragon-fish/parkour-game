@@ -44,22 +44,22 @@ func _on_tree_changed(node: Node) -> void:
 
 ## The first point the world has on the segment `from` to `to`, or null.
 func ray(from: Vector3, to: Vector3) -> Variant:
-	var hit := _first(from, to)
+	var hit := surface(from, to)
 	return hit[0] if not hit.is_empty() else null
 
 ## The surface under (x, z), looking down from `top` to `bottom`: {y, normal},
 ## or null. A ray straight down the seam between two touching steps passes
 ## between them: tried again a hair aside.
 func ground(x: float, z: float, top: float, bottom: float) -> Variant:
-	var hit := _first(Vector3(x, top, z), Vector3(x, bottom, z))
+	var hit := surface(Vector3(x, top, z), Vector3(x, bottom, z))
 	if hit.is_empty():
-		hit = _first(Vector3(x + 0.003, top, z + 0.003), Vector3(x + 0.003, bottom, z + 0.003))
+		hit = surface(Vector3(x + 0.003, top, z + 0.003), Vector3(x + 0.003, bottom, z + 0.003))
 	if hit.is_empty():
 		return null
 	return {y = (hit[0] as Vector3).y, normal = hit[1]}
 
 ## [point, normal] of the nearest hit, or empty.
-func _first(from: Vector3, to: Vector3) -> Array:
+func surface(from: Vector3, to: Vector3) -> Array:
 	if _dirty:
 		_rebuild()
 	var best := []

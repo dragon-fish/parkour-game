@@ -415,6 +415,7 @@ func hold_eyes(closed: bool) -> void:
 
 ## Forgets motion, as after a teleport.
 func reset() -> void:
+	ik.reset_wall_touch()
 	worn.reset()
 
 # --- the frame ---------------------------------------------------------------
