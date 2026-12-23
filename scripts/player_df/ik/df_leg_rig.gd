@@ -151,7 +151,7 @@ func sink_to_reach(side: int, target: Vector3) -> float:
 ## clip has it, which a leg must not (see below) and an arm brought in to a
 ## ledge must. `anchor` (a LimbAnchor) floats the chain: its root is moved by
 ## the shortfall instead of the limb straightening.
-func reach(side: int, target: Vector3, forward: Vector3, bends_more: bool = false, anchor: LimbAnchor = null) -> void:
+func reach(side: int, target: Vector3, forward: Vector3, bends_more: bool = false, anchor: LimbAnchor = null, soft_reach := SOFT_REACH) -> void:
 	var leg := legs[side]
 	reached[side] = true
 	anchors[side] = anchor
@@ -165,7 +165,7 @@ func reach(side: int, target: Vector3, forward: Vector3, bends_more: bool = fals
 	var lower := b.distance_to(c)
 	var to_target := target - (anchor.origin if anchor != null else a)
 	var full := upper + lower
-	var soft := full * SOFT_REACH
+	var soft := full * soft_reach
 	var distance := to_target.length()
 	var span := distance
 	if span > full - soft:

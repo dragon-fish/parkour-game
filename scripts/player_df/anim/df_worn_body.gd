@@ -383,6 +383,10 @@ func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, 
 		var k := 1.0 - exp(-seconds / DfStrideWarp.EASE_TIME) if DfStrideWarp.EASE_TIME > 0.0 else 1.0
 		_sink += (minf(needed, DfStrideWarp.PELVIS_DROP * float(figure.scale_factor)) - _sink) * k
 		mine.move_pelvis(-_sink)
+	var on_bar := not sinks and theirs.line_contact == "Swing"
+	var straight := DfFigureIk.SWING_STRAIGHT if on_bar else DfFigureIk.HANG_STRAIGHT
+	# Start easing only beyond the loaded span so the wrist stays on the bar.
+	var soft := 1.0 - DfFigureIk.SWING_STRAIGHT if on_bar else DfLegRig.SOFT_REACH
 	for side in 2:
 		if targets[side] == null:
 			continue
@@ -397,9 +401,9 @@ func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, 
 			var own := pose.world_position(arm.thigh) + rest * mine.length(side)
 			target += (own - (hang.at as Vector3)) * float(hang.free)
 		if not sinks and ik.hanging:
-			slack = maxf(slack, mine.length(side) * DfFigureIk.HANG_STRAIGHT - pose.world_position(mine.legs[side].thigh).distance_to(target))
+			slack = maxf(slack, mine.length(side) * straight - pose.world_position(mine.legs[side].thigh).distance_to(target))
 		mine.ways[side] = theirs.ways[side]
-		mine.reach(side, target, forward, true, theirs.anchors[side])
+		mine.reach(side, target, forward, true, theirs.anchors[side], soft)
 
 ## The neck and head joints in the world, this frame: what the first-person eye
 ## keeps clear of looking down.

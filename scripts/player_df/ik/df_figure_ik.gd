@@ -28,8 +28,9 @@ const H := preload("res://scripts/player_df/ik/df_hands.gd")
 ## The hang's hand-over-hand clips, whose cycle the hands' steps keep to (TRAIL_UNTIL).
 const SHIMMY_CLIPS: Array[String] = ["Climb_Left", "Climb_Right"]
 
-## The share of its length an arm is straightened to hanging from a bar.
+## Loaded reach as a share of arm length. The cable keeps its staggered grip.
 const HANG_STRAIGHT := 0.94
+const SWING_STRAIGHT := 0.985
 ## Degrees each finger joint closes about what the hand holds, and seconds to do it.
 const GRIP_CURL := 55.0
 const GRIP_TIME := 0.1

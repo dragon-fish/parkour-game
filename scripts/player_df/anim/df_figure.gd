@@ -708,12 +708,16 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	else:
 		_swing_offset *= maxf(0.0, 1.0 - step)
 	root_position += _swing_offset
-	# Let down until the arms are all but straight: a body hung by its hands with
+	# Settle until the arms are all but straight: a body hung by its hands with
 	# arm to spare folds its elbows behind its head. Asked of the worn body, whose
 	# arms are the ones seen, on the frame before.
 	if ik.hanging:
 		if worn.slack > -INF and is_nan(move_pose.swing_turn):
-			_hang_drop = clampf(_hang_drop + worn.slack * _ease(p_seconds, HANG_TIME), 0.0, HANG_MOST * mannequin_scale)
+			# Let the smaller chase model rise to the bar only once the root
+			# has swung into place. During the catch the wrists are still blending.
+			var limit := HANG_MOST * mannequin_scale
+			var rise := limit if pivot_arm != null and c.moves.time >= BLEND_TIME else 0.0
+			_hang_drop = clampf(_hang_drop + worn.slack * _ease(p_seconds, HANG_TIME), -rise, limit)
 	else:
 		_hang_drop *= maxf(0.0, 1.0 - step)
 	root_position -= _up * _hang_drop

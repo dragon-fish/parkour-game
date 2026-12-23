@@ -186,7 +186,8 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 				target = (anchor as Vector3) + across * (sign * 0.23 * scale) - fingers * (0.07 * scale)
 				target -= (palm - fingers * palm.dot(fingers)).normalized() * (0.03 * scale)
 			grips[side] = {fingers = fingers, palm = palm}
-			arms.ways[side] = right * sign + forward * 0.5
+			# Keep the elbows behind the load line even at the top of the arc.
+			arms.ways[side] = right * sign * 0.65 + right.cross(fingers)
 		else:
 			return grips
 		arms.reach(side, target, forward, true)
