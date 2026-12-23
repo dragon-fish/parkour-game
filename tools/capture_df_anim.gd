@@ -701,8 +701,7 @@ func _hang_block() -> void:
 	await _until(func() -> bool: return _player.character.moves.pose.variant == "hang", 120)
 	await _ticks(30)
 
-## Where the hands are against their targets and the ledge: the figure's and
-## the worn body's wrists.
+## Grip targets and final wrist positions.
 func _print_hands() -> void:
 	var f = _player.figure
 	var ik = f.ik
@@ -710,8 +709,8 @@ func _print_hands() -> void:
 	print("ledge ", ledge, " grip weight %.2f" % ik.hands.weight)
 	for side in 2:
 		var name := "LeftHand" if side == 0 else "RightHand"
-		print("  hand %d target %s figure %s worn %s" % [side, ik.hands.targets[side],
-			f.pose.world_position(f.bone(name)), f.worn.pose.world_position(f.worn.skeleton.find_bone(name))])
+		print("  hand %d target %s wrist %s" % [side, ik.hands.targets[side],
+			f.bone_world_position(f.bone(name))])
 
 ## Turns the view by `yaw_deg` (positive left) in one tick.
 func _yaw_by(yaw_deg: float) -> void:

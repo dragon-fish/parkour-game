@@ -51,10 +51,10 @@ var legs: Array[Limb] = []
 ## Per limb, the anchor of the reach that bent it this frame, or null.
 var anchors: Array = [null, null]
 ## Per limb, the way reach() is to bend it, a world direction, in place of the
-## clip's; null for the clip's. Of the frame, like the anchors: a worn body bends
-## its own limbs the same way.
+## clip's. Cleared each frame.
 var ways: Array = [null, null]
-## Per limb, whether reach() has brought its end to a target since restore().
+## Requested world positions before soft reach. Only valid where reached is true.
+var targets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var reached: Array[bool] = [false, false]
 ## The figure's scale: what a length on the figure as modelled is multiplied by.
 var size := 1.0
@@ -153,6 +153,7 @@ func sink_to_reach(side: int, target: Vector3) -> float:
 ## the shortfall instead of the limb straightening.
 func reach(side: int, target: Vector3, forward: Vector3, bends_more: bool = false, anchor: LimbAnchor = null, soft_reach := SOFT_REACH) -> void:
 	var leg := legs[side]
+	targets[side] = target
 	reached[side] = true
 	anchors[side] = anchor
 	var a := pose.world_position(leg.thigh)

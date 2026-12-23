@@ -81,10 +81,9 @@ func pose_legs(rig: DfLegRig, spine: int, angle: float, forward: Vector3, size: 
 	var pose := rig.pose
 	var right := forward.cross(Vector3.UP).normalized()
 	var chest := pose.world_rotation(spine)
-	var hips := Quaternion(right, bend * CURL) * pose.world_rotation(rig.pelvis)
-	var above := pose.parent[rig.pelvis]
-	pose.set_rotation(rig.pelvis, ((pose.world_rotation(above).inverse() * hips) if above >= 0 else hips).normalized())
-	pose.set_rotation(spine, (hips.inverse() * chest).normalized())
+	pose.turn_in_world(rig.pelvis, Quaternion(right, bend * CURL))
+	var parent := pose.world_rotation(pose.parent[spine])
+	pose.set_rotation(spine, (parent.inverse() * chest).normalized())
 
 	var ahead := smoothstep(-deg_to_rad(BACK), deg_to_rad(FRONT) * 0.6, bend)
 	var straight := lerpf(BACK_STRAIGHT, FRONT_STRAIGHT, ahead)

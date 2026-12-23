@@ -1,7 +1,7 @@
 class_name DfFigureIk
 extends RefCounted
 
-# The IK parts of dfgk body/mannequin.ts, run on the figure's pose buffer once a
+# The IK parts of dfgk body/mannequin.ts, run on the retargeted pose buffer once a
 # frame after the clips, the head's turn and the corrections:
 #   _bend_legs()   the stride stretched to the ground speed (DfStrideWarp), the
 #                  feet put on the ground under them (DfFootPlacement), the hips
@@ -49,11 +49,8 @@ var placement: DfFootPlacement = null
 var hands: DfHandGrip = null
 var plant: DfHandPlant = null
 
-## Per hand, this frame: a hand let go in the hang turn, {free, at, out, back}:
-## how far, the point below its shoulder it hangs toward, and the body's outward
-## (that hand's side) and backward ways; null for a hand holding. A worn body
-## hangs its own hand from its own shoulder by its own measures.
-var hangs: Array = [null, null]
+## Signed distance the body must descend to load both arms.
+var slack := -INF
 
 ## The switches. Off, a part leaves the figure exactly as the clips pose it.
 var hand_grip := true:
@@ -82,6 +79,7 @@ var _fingers: Array = [[], []]
 var _curl := 0.0
 ## Where the ankle rests over the floor, at the body's size.
 var _ankle_rest := 0.0
+var _shoulder_width := 0.0
 ## The hips sunk so a leg reaches its target, eased.
 var _sink := 0.0
 ## Lying on the back: how far the palms are propped on the floor, 0 to 1, and
@@ -107,34 +105,24 @@ var _shoulders: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 func _init(p_figure: DfFigure) -> void:
 	figure = p_figure
 	pose = figure.pose
-	var b := figure.bone
-	var legs: Array[DfLegRig.Limb] = []
-	var arms: Array[DfLegRig.Limb] = []
+	rig = figure.worn._legs
+	arm_rig = figure.worn._arms
 	for s in ["Left", "Right"]:
-		legs.append(DfLegRig.Limb.new(b.call(s + "UpperLeg"), b.call(s + "LowerLeg"), b.call(s + "Foot"), b.call(s + "Toes")))
-		arms.append(DfLegRig.Limb.new(b.call(s + "UpperArm"), b.call(s + "LowerArm"), b.call(s + "Hand"), b.call(s + "MiddleProximal")))
-		_palm_edges.append([b.call(s + "IndexProximal"), b.call(s + "LittleProximal")])
+		_palm_edges.append([figure.bone(s + "IndexProximal"), figure.bone(s + "LittleProximal")])
 		for finger in ["Index", "Middle", "Ring", "Little"]:
-			_fingers[_palm_edges.size() - 1].append(PackedInt32Array([b.call(s + finger + "Proximal"),
-				b.call(s + finger + "Intermediate"), b.call(s + finger + "Distal")]))
-	var in_root := figure._skeleton_in_root
-	var hips := figure.bone("Hips")
-	rig = DfLegRig.new(pose, hips, legs, figure.scale_factor, in_root)
-	# An elbow bends back and down, where the clip leaves the arm near straight.
-	var elbow := Vector3(0, -1, -1)
-	arm_rig = DfLegRig.new(pose, hips, arms, figure.scale_factor, in_root, [elbow, elbow])
-	_spine = figure._spine
-	_ankle_rest = (in_root * pose.skeleton.get_bone_global_rest(legs[0].foot).origin).y * figure.scale_factor
-
-## Every bone the IK may write, for the buffer to commit.
-func written_bones() -> PackedInt32Array:
-	var out := PackedInt32Array([rig.pelvis, _spine[0]])
-	for r in [rig, arm_rig]:
-		for limb: DfLegRig.Limb in r.legs:
-			out.append_array([limb.thigh, limb.calf, limb.foot])
-	for limb in arm_rig.legs:
-		out.append_array(pose.descendants(limb.foot))
-	return out
+			var chain := PackedInt32Array([figure.bone(s + finger + "Proximal"),
+				figure.bone(s + finger + "Intermediate"), figure.bone(s + finger + "Distal")])
+			if not chain.has(-1):
+				_fingers[_palm_edges.size() - 1].append(chain)
+	for name in DfFigure.SPINE:
+		var index := figure.bone(name)
+		if index >= 0:
+			_spine.append(index)
+	var body := figure.worn
+	var left := body.skeleton.get_bone_global_rest(arm_rig.legs[0].thigh).origin
+	var right := body.skeleton.get_bone_global_rest(arm_rig.legs[1].thigh).origin
+	_shoulder_width = left.distance_to(right) * body.mount_scale
+	_ankle_rest = (body._skeleton_in_root * body.skeleton.get_bone_global_rest(rig.legs[0].foot).origin).y * body.mount_scale
 
 ## Measures the clips' authored ground speeds (DfStrideWarp.measure), before any
 ## clip plays: it poses the buffer.
@@ -142,8 +130,8 @@ func measure_strides(key: String, clips: Dictionary, sample: Callable) -> void:
 	var family := func(name: String) -> bool:
 		var f := figure.policy.family_of(name)
 		return f != "" and f != "Swim" and not name.ends_with("_Idle")
-	stride.measure(key, clips, family, sample, pose, figure._skeleton_in_root, figure.scale_factor,
-		PackedInt32Array([rig.legs[0].ball, rig.legs[1].ball]))
+	stride.measure(key, clips, family, sample, figure._sampled, figure._skeleton_in_root, figure.scale_factor,
+		PackedInt32Array([figure._bones["LeftToes"], figure._bones["RightToes"]]))
 
 ## Gives the figure the world its feet stand on and its hands find a ledge's
 ## top and face in: `ray` (from, to) -> the first point hit or null; `ground`
@@ -215,12 +203,23 @@ func swing_root(at: Vector3, swing: float) -> Vector3:
 func begin_pose() -> void:
 	rig.restore()
 	arm_rig.restore()
-	for side in 2:
-		_shoulders[side] = pose.world_position(arm_rig.legs[side].thigh)
+	# Sample the unturned shoulder axis, then use the model's own span.
+	if _ledge != null or _corner != null or (hands != null and hands.weight > 1e-3):
+		var left := figure._sampled.world_position(figure.worn._source[arm_rig.legs[0].thigh])
+		var right := figure._sampled.world_position(figure.worn._source[arm_rig.legs[1].thigh])
+		var center := (left + right) * 0.5
+		var half := (right - left).normalized() * (_shoulder_width * figure.worn.view_scale * 0.5)
+		_shoulders[0] = center - half
+		_shoulders[1] = center + half
 
 ## After the head's turn, the corrections and the lift cancel: every bend.
 func bend(move: StringName, move_pose: DfMovePose) -> void:
-	_bend_legs()
+	slack = -INF
+	var contact := String(move) if (move_pose.anchor != null or not is_nan(move_pose.lean)) and move_pose.variant != "exit" else ""
+	if move == &"GrabTransfer":
+		contact = "Ladder" if move_pose.ladder != null else ""
+	if contact not in ["Swing", "Ladder", "Balance"]:
+		_bend_legs()
 	# Before the arms: the curl of the hips carries the shoulders a little.
 	if move == &"Swing" and not is_nan(move_pose.swing_angle):
 		swing_legs.update(move_pose.swing_angle, move_pose.swing_speed, not is_nan(move_pose.swing_turn), figure.seconds)
@@ -232,26 +231,29 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 		swing_legs.reset()
 	_plant_hand()
 	_find_prop()
-	_bend_arms()
 	var anchor: Variant = move_pose.anchor
 	# The handle moves at physics rate. Its offset from the drawn torso is kept
 	# constant between ticks instead of tugging the hands every tick.
 	if move == &"Zipline" and anchor != null:
 		anchor = (anchor as Vector3) + figure.feet - figure.character.footing
-	var contact := String(move) if (anchor != null or not is_nan(move_pose.lean)) and move_pose.variant != "exit" else ""
-	if move == &"GrabTransfer":
-		contact = "Ladder" if move_pose.ladder != null else ""
 	var gait: Variant = _ladder_gait.update(move_pose, figure.feet.y, figure.body_height / 1.8, figure.seconds)
+	_bend_arms(contact in ["Ladder", "Swing", "Zipline", "Balance", "LedgeWalk"])
 	if contact != "":
 		var grips := DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
+		if hanging:
+			var straight := SWING_STRAIGHT if contact == "Swing" else HANG_STRAIGHT
+			for side in 2:
+				if arm_rig.reached[side]:
+					var shoulder := pose.world_position(arm_rig.legs[side].thigh)
+					slack = maxf(slack, arm_rig.length(side) * straight - shoulder.distance_to(arm_rig.targets[side]))
 		_curl = minf(1.0, _curl + figure.seconds / GRIP_TIME)
 		for side in 2:
 			if grips[side] != null:
 				_hold_with(side, grips[side].fingers, grips[side].palm, deg_to_rad(grips[side].get("curl", GRIP_CURL)) * _curl)
 	else:
 		_curl = 0.0
-	arm_rig.blend_contact(contact, figure.seconds)
-	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds)
+	arm_rig.blend_contact(contact, figure.seconds, 0.11)
+	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds, 0.11)
 
 ## The legs bent after every other turn of the bones: the stride stretched to
 ## the ground speed, the feet put on the ground under them, the hips lowered for
@@ -261,6 +263,7 @@ func _bend_legs() -> void:
 	var v := f.velocity
 	var speed := Vector2(v.x, v.z).length()
 	stride.legs = f.worn.stride_share
+	stride.drawn_stride = f.worn.leg_ratio * f.worn.view_scale
 	var ratio := stride.stretch(f._active, speed, f.grounded, f.seconds)
 	var floor_y := f.global_position.y
 	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
@@ -274,6 +277,7 @@ func _bend_legs() -> void:
 		var reach := (ball.x - clip_hips.x) * along.x + (ball.z - clip_hips.z) * along.z
 		stretched.append(along * (reach * (ratio - 1.0)))
 	if placement != null:
+		placement.ankle_height = _ankle_rest * f.worn.view_scale
 		placement.update(rig, floor_y, f.on_foot, speed, f.seconds, stretched)
 	var placing := placement != null and placement.active
 	if ratio == 1.0 and not placing and _sink < 1e-4:
@@ -403,6 +407,9 @@ func _flatten_palm(side: int, ahead: Vector3, weight: float, facing := Vector3.D
 	var wrist := pose.world_position(arm.foot)
 	var fingers := (pose.world_position(arm.ball) - wrist).normalized()
 	var edges: Array = _palm_edges[side]
+	if -1 in edges:
+		arm_rig.turn_foot(side, Quaternion.IDENTITY.slerp(DfLegRig._arc(fingers, ahead), weight))
+		return
 	var across := pose.world_position(edges[0]) - pose.world_position(edges[1])
 	# The palm's outward side: index-to-little crossed with the fingers turns
 	# opposite ways on the two hands.
@@ -440,8 +447,7 @@ func _prop_hands(forward: Vector3) -> void:
 ## The hands brought onto the ledge the body hangs from, after every other turn
 ## of the bones: the chest turned to the view still leaves them where they hold.
 ## Or the propped palms, or the planted hand.
-func _bend_arms() -> void:
-	hangs = [null, null]
+func _bend_arms(line_owns_arms: bool) -> void:
 	if hands == null:
 		return
 	var f := figure
@@ -454,6 +460,8 @@ func _bend_arms() -> void:
 		hands.update_corner(_corner.ledge, _corner.next, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, _corner.progress)
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
+	if line_owns_arms:
+		return
 	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
 	if _prop > 1e-3:
 		_prop_hands(forward)
@@ -492,9 +500,10 @@ func _bend_arms() -> void:
 		if free > 0.0:
 			var length := arm_rig.length(side)
 			var out := across * (1.0 if side == 0 else -1.0)
-			var down := (Vector3.DOWN + out * H.HANG_OUT + forward * -H.HANG_BACK).normalized()
-			var hang := _shoulders[side] + down * (length * H.HANG_REACH)
-			hangs[side] = {free = free, at = hang, out = out, back = -forward}
+			var down := (Vector3.DOWN + out * H.HANG_OUT + forward * -H.HANG_BACK).normalized() * H.HANG_REACH
+			if f.worn._own_hang:
+				down = Vector3.DOWN * DfWornBody.HANG_DOWN + out * DfWornBody.HANG_OUT + forward * DfWornBody.HANG_FORWARD
+			var hang := pose.world_position(arm.thigh) + down * length
 			target = target.lerp(hang, free)
 		arm_rig.reach(side, target, forward, true)
 	if (_ledge if _ledge != null else hands.last_ledge) == null:

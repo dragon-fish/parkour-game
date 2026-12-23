@@ -42,7 +42,8 @@ var _valid := PackedByteArray()
 ## Bones commit() writes: every bone a clip or a correction may set.
 var _written := PackedByteArray()
 
-func _init(p_skeleton: Skeleton3D) -> void:
+## Sampling buffers keep only rest data. Their source scene is released at mount.
+func _init(p_skeleton: Skeleton3D, writable := true) -> void:
 	skeleton = p_skeleton
 	count = skeleton.get_bone_count()
 	parent.resize(count)
@@ -75,6 +76,8 @@ func _init(p_skeleton: Skeleton3D) -> void:
 	# Depth-first: the order, and each subtree's extent in it.
 	for r in roots:
 		_visit(r, children)
+	if not writable:
+		skeleton = null
 	reset()
 
 func _visit(bone: int, children: Dictionary) -> void:
