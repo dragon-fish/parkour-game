@@ -18,7 +18,7 @@ import packages as pk
 import skeletal_anim
 import skeletal_glb
 import skeletal_mesh
-from common import ExtractError, actor_scale, godot_basis, import_root_package, point, ref_export
+from common import ExtractError, actor_scale, godot_basis, import_root_package, name_key, point, ref_export
 from streaming import package_key
 from matinee import _int_array, _props, _struct_array, _value
 
@@ -122,13 +122,13 @@ def collect(packages, mr, report, left_out=()):
                         gp = _props(mr, g)
                         for t in _int_array(mr, gp.get('InterpTracks')):
                             if pkg.class_of(pkg.exports[t - 1]) == 'InterpTrackAnimControl':
-                                groups.append((gp.get('GroupName') or 'InterpGroup', g, t))
+                                groups.append((name_key(gp.get('GroupName') or 'InterpGroup'), g, t))
                 elif cls in PLAYER_VARIABLES:
-                    played_on_player.add(link.get('LinkDesc') or 'None')
+                    played_on_player.add(name_key(link.get('LinkDesc') or 'None'))
                 elif cls.startswith('SeqVar_Object'):
                     obj = _props(mr, var).get('ObjValue')
                     if isinstance(obj, tuple) and obj[0] == 'obj' and obj[1] > 0:
-                        variables.setdefault(link.get('LinkDesc') or 'None', []).append(obj[1])
+                        variables.setdefault(name_key(link.get('LinkDesc') or 'None'), []).append(obj[1])
         for group_name, group_idx, track_idx in groups:
             for obj in variables.get(group_name, []):
                 if pkg.class_of(pkg.exports[obj - 1]) not in PUPPET_CLASSES:

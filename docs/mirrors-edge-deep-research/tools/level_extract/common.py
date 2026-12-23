@@ -68,6 +68,14 @@ def finite(v):
     return all(c == c and abs(c) < 1e30 for c in v)
 
 
+def name_key(name):
+    """An object name to compare or look up by. [ME:CONFIRMED] the engine's
+    names ignore case and the levels lean on it: the Drains' group `swat1`
+    drives the variable link `Swat1`, the Subway's `door1` its `Door1`. Compared
+    as written, 28 groups in the game had nobody to move."""
+    return str(name).lower()
+
+
 def ref_export(v):
     """1-based export index of an object property, or None."""
     return v[1] if isinstance(v, tuple) and len(v) == 2 and v[0] == 'obj' and v[1] > 0 else None

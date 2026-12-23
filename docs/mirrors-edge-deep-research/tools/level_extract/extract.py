@@ -131,10 +131,7 @@ class MeshTable:
         for surface in record['surfaces']:
             ref = surface.pop('material_ref')
             surface.update(self._material(mr, ref))
-            material_name = surface['material']
-            if material_name and material_name not in self.bakes:
-                rr, ri = self.baker.resolve(mr, ref)
-                self.bakes[material_name] = self.baker.bake(rr, ri) if rr else None
+            surface['material'] = self._bake(mr, ref)
         known = self.records.get(name)
         if known is None:
             self.records[name] = record
@@ -167,13 +164,26 @@ class MeshTable:
     def override(self, mr, reference):
         """A component's per-placement material: its name and how it draws,
         baked like any mesh material."""
-        name = mr.pkg.resolve(reference)
-        entry = {'material': name}
+        entry = {'material': self._bake(mr, reference)}
         entry.update(self._material(mr, reference))
-        if name and name not in self.bakes:
-            rr, ri = self.baker.resolve(mr, reference)
-            self.bakes[name] = self.baker.bake(rr, ri) if rr else None
         return entry
+
+    def _bake(self, mr, reference):
+        """The key a material is baked and drawn under, baking it once.
+
+        DO NOT key by the object name alone. Every vehicle package has its own
+        M_Outside, M_Tyre and M_Windows, and up to 29 names a chapter stand for
+        materials that look different: by name, the first one read paints all.
+        Always the path, not only on a clash: the library is shared by every
+        chapter, and which names clash differs between them.
+        """
+        rr, ri = self.baker.resolve(mr, reference) if reference else (None, None)
+        if rr is None:
+            return mr.pkg.resolve(reference)
+        name = material_path(rr, ri)
+        if name not in self.bakes:
+            self.bakes[name] = self.baker.bake(rr, ri)
+        return name
 
     def resolve(self, mr, reference):
         """(record) for a StaticMesh object property, local or imported."""
@@ -297,6 +307,24 @@ class MeshTable:
                 values.update({k: props[k] for k in values if isinstance(props.get(k), float)})
             self._phys_values[material] = values
         return self._phys_values[material]
+
+
+def material_path(mr, idx):
+    """'VH_Sedan_01.M_Outside': package and groups, the same whether the
+    material was cooked into a map or read from its shared package.
+
+    A map holds the package itself as an export, so the path already starts
+    with it; a shared package leaves its own name out. DO NOT tell the two
+    apart by the outermost export's class: a group is a Package export too.
+    """
+    path = mr.pkg.full_name(idx)
+    outer = idx
+    while mr.pkg.exports[outer - 1]['outer_idx'] > 0:
+        outer = mr.pkg.exports[outer - 1]['outer_idx']
+    stem, extension = os.path.splitext(mr.label)
+    if extension.lower() == '.me1' and mr.pkg.class_of(mr.pkg.exports[outer - 1]) == 'Package':
+        return path
+    return '%s.%s' % (stem, path)
 
 
 def _same_mesh(a, b):

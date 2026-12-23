@@ -184,7 +184,16 @@ static func output_paths(config: Dictionary) -> Dictionary:
 	}
 
 
-static func material_family(material_name: String, mesh_name: String) -> String:
+## A material goes by its whole path (extract.py, material_path): every vehicle
+## has an M_Outside of its own. Its own name is what comes after the last dot,
+## and the only part to judge it by: the package it sits in says "glass" or
+## "metal" of materials that are neither.
+static func material_own_name(material_path: String) -> String:
+	return material_path.substr(material_path.rfind(".") + 1)
+
+
+static func material_family(material_path: String, mesh_name: String) -> String:
+	var material_name := material_own_name(material_path)
 	for candidate in [material_name.to_lower(), mesh_name.to_lower()]:
 		if candidate.is_empty():
 			continue

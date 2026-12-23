@@ -18,7 +18,7 @@ tunnel a kilometre down the line.
 import struct
 
 from annotations import brush_hulls
-from common import UU, godot_basis, outer_class, pivot_offset, point, ref_export
+from common import UU, godot_basis, name_key, outer_class, pivot_offset, point, ref_export
 import packages as pk
 
 TOUCH_EVENTS = ('SeqEvent_Touch', 'SeqEvent_TdTouch')
@@ -322,7 +322,7 @@ def collect(packages, mr, report, keep_driving=frozenset(), keep_all=False, flig
                     obj = ref_export(_props(mr, var).get('ObjValue'))
                     if obj:
                         actor_id = '%s.%s' % (mr.label, pkg.exports[obj - 1]['name'])
-                        variables.setdefault(link.get('LinkDesc') or 'None', []).append(actor_id)
+                        variables.setdefault(name_key(link.get('LinkDesc') or 'None'), []).append(actor_id)
                         exports[actor_id] = obj
                         # Where every driven actor starts, meshless or not: the
                         # builder pivots anything hard-attached to it about this.
@@ -335,7 +335,7 @@ def collect(packages, mr, report, keep_driving=frozenset(), keep_all=False, flig
                             frames[actor_id] = {'position': point(actor['Location']),
                                                 'basis': godot_basis(actor.get('Rotation') or (0, 0, 0), (1.0, 1.0, 1.0))}
         for g in groups:
-            g['actors'] = variables.get(g['group'], [])
+            g['actors'] = variables.get(name_key(g['group']), [])
             animated = g.pop('_animated')
             if animated and flight_of and g['actors'] and len(g['keys']['position']) < 2 and len(g['keys']['euler']) < 2:
                 flown = flight_of(mr, exports[g['actors'][0]], animated[0], animated[1],

@@ -980,11 +980,12 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 			uvs.append(Vector2(raw[0], raw[1]))
 		var normal := Common.v3(face["normal"]).normalized()
 		var material_name: String = str(face.get("material", ""))
+		var drawn := Common.material_own_name(material_name) != BSP_UNDRAWN_MATERIAL
 		# The original's mark for a face it never draws. It still blocks, so it
 		# joins the collision and not the mesh.
 		var tool: SurfaceTool = null
 		var shadow_uvs: Array = face.get("lightmap_uvs", [])
-		if material_name != BSP_UNDRAWN_MATERIAL and lightmaps != null and face.has("lightmap"):
+		if drawn and lightmaps != null and face.has("lightmap"):
 			var group: Dictionary = lit.get_or_add(JSON.stringify(face["lightmap"]),
 					{lightmap = face["lightmap"], tools = {}, entries = {}, order = []})
 			if not group.tools.has(material_name):
@@ -994,7 +995,7 @@ func _build_bsp(faces: Array) -> StaticBody3D:
 				group.entries[material_name] = face
 				group.order.append(material_name)
 			tool = group.tools[material_name]
-		elif material_name != BSP_UNDRAWN_MATERIAL:
+		elif drawn:
 			if not tools.has(material_name):
 				var made := SurfaceTool.new()
 				made.begin(Mesh.PRIMITIVE_TRIANGLES)
