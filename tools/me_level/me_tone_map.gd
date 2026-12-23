@@ -50,6 +50,10 @@ var contrast := 1.0
 ## original's is the render thread's lag behind the game thread, about a
 ## frame; the frame's own delta stands in for it.
 var delta := 1.0 / 60.0
+## me_environment.gd's exposure_darken_s and exposure_brighten_s: at the capped
+## speeds. A place whose own speed is below the cap adapts that much slower.
+var darken_s := 0.6
+var brighten_s := 1.2
 
 var _rd: RenderingDevice
 var _sampler: RID
@@ -173,9 +177,9 @@ func _advance_average(color: RID, size: Vector2i) -> void:
 		_rd.compute_list_end()
 
 
-## [ME:CONFIRMED TM1 0x012d37e0] ExposureSettings = (Manual, dt * min(SpeedUp,
-## 2.5), Low, High), MaxDeltaDown = dt * min(SpeedDown, 3); the pass reads one
-## ping-pong buffer and writes the other, which the tone mapping then reads.
+## [ME:CONFIRMED TM1 0x012d37e0] the pass reads one ping-pong buffer and writes
+## the other, which the tone mapping then reads. On a reset it takes the target
+## whole: there is no earlier frame to adapt from.
 func _adapt() -> void:
 	var previous: RID = _exposure[_flip]
 	_flip = 1 - _flip
@@ -184,12 +188,19 @@ func _adapt() -> void:
 	var list := _rd.compute_list_begin()
 	_rd.compute_list_bind_compute_pipeline(list, _pipelines["exposure"])
 	_rd.compute_list_bind_uniform_set(list, set, 0)
-	var push := PackedFloat32Array([exposure_manual, delta * minf(exposure_speed_up, SPEED_UP_CAP),
-			exposure_low, exposure_high, delta * minf(exposure_speed_down, SPEED_DOWN_CAP), 0.0, 0.0, 0.0]).to_byte_array()
+	var brighten := 1.0 if _reset else _share(exposure_speed_up / SPEED_UP_CAP, brighten_s)
+	var darken := 1.0 if _reset else _share(exposure_speed_down / SPEED_DOWN_CAP, darken_s)
+	var push := PackedFloat32Array([exposure_manual, brighten, exposure_low, exposure_high,
+			darken, 0.0, 0.0, 0.0]).to_byte_array()
 	_rd.compute_list_set_push_constant(list, push, push.size())
 	_rd.compute_list_dispatch(list, 1, 1, 1)
 	_rd.compute_list_end()
 	_reset = false
+
+
+## The share of the way to its target the exposure covers this frame.
+func _share(speed: float, seconds: float) -> float:
+	return 1.0 - exp(-delta * minf(speed, 1.0) / maxf(seconds, 0.001))
 
 
 func _parameter_bytes() -> PackedByteArray:

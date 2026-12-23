@@ -193,6 +193,13 @@ const NOMINAL_SUN_BRIGHTNESS := 2.0
 ## Only a lightmapped level has more than one.
 var lighting := "classic"
 
+## Seconds the exposure takes to close about two thirds of the way to a brighter
+## or a darker view. DO NOT put the mod's own speeds back: they cover 98% of a
+## darkening in ONE frame, and a lamp crossing the edge of the screen made the
+## whole frame jump in brightness and in tint with every turn of the head.
+@export var exposure_darken_s := 0.6
+@export var exposure_brighten_s := 1.2
+
 var _dome: MeshInstance3D
 var _env: Environment
 var _sun: DirectionalLight3D
@@ -202,6 +209,7 @@ var _tone_target: Resource
 var _volumes: Array[Node] = []
 var _blend_start := 0.0
 var _blend_last := 0.0
+var _packages_changed := false
 
 
 func _ready() -> void:
@@ -228,6 +236,37 @@ func _ready() -> void:
 	_add_dome()
 	if lightmapped:
 		SettingsStore.follow_lighting(self)
+	# Deferred: it stands beside this level's sections and joins its group in
+	# its own _ready().
+	_follow_streaming.call_deferred()
+
+
+## SDFGI reads the static world only where a cascade moves into it. A package
+## streamed in around a player who is already there is never read: the pillar
+## hall, walked into, was lit by the sky through a ceiling that had arrived
+## after the scan -- twenty times too bright, and right again on a jump to the
+## checkpoint. So the world is read afresh once a change of packages is through.
+func _follow_streaming() -> void:
+	var presence := get_tree().get_first_node_in_group(&"package_presence") if is_inside_tree() else null
+	if presence == null:
+		return
+	presence.connect(&"changed", func(_loaded: Array[String], _unloaded: Array[String]) -> void: _packages_changed = true)
+	presence.connect(&"settled", _rescan_light)
+
+
+func _rescan_light() -> void:
+	if not _packages_changed:
+		return
+	_packages_changed = false
+	if _env == null or not _env.sdfgi_enabled:
+		return
+	# Off for a drawn frame is what throws the cascades away. The bounce is
+	# back within some forty frames, a few percent down meanwhile.
+	_env.sdfgi_enabled = false
+	await RenderingServer.frame_post_draw
+	await RenderingServer.frame_post_draw
+	if is_inside_tree():
+		_apply_light(_env)
 
 
 func use_lighting(mode: String) -> void:
@@ -443,6 +482,8 @@ func _update_tone(at: Vector3, delta: float) -> void:
 	_tone_now.blend_toward(wanted, fade)
 	_tone_now.apply(_tone_effect)
 	_tone_effect.set("delta", delta)
+	_tone_effect.set("darken_s", exposure_darken_s)
+	_tone_effect.set("brighten_s", exposure_brighten_s)
 
 
 ## The haze as Arena's FogConfig, which Arena writes into the Environment

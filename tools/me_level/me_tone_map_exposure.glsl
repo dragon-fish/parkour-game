@@ -2,7 +2,8 @@
 #version 450
 
 // The original's eye adaptation, as the speedrun community's graphics mod
-// computes it: Engine/Shaders/TdToneMapExposurePixelShader.usf, line by line.
+// computes its target: Engine/Shaders/TdToneMapExposurePixelShader.usf. How fast
+// it gets there is this project's (me_tone_map.gd, darken_s and brighten_s).
 // One invocation; it reads the luminance average and last frame's exposure
 // and writes this frame's, which the tone mapping reads.
 // [ME:CONFIRMED TM1 0x012d37e0] the exposure buffers are 1x1 16-bit UNORM
@@ -15,8 +16,8 @@ layout(r16, set = 0, binding = 1) uniform readonly image2D previous_exposure;
 layout(r16, set = 0, binding = 2) uniform writeonly image2D new_exposure;
 
 layout(push_constant, std430) uniform Settings {
-	vec4 exposure_settings;   // (Manual, dt * min(SpeedUp, 2.5), Low, High)
-	float max_delta_down;     // dt * min(SpeedDown, 3)
+	vec4 exposure_settings;   // (Manual, share covered brightening, Low, High)
+	float darken;             // share covered darkening
 	float pad0;
 	float pad1;
 	float pad2;
@@ -41,9 +42,9 @@ void main() {
 
 	float adaptation_alpha;
 	if (target_exposure < current_exposure) {
-		adaptation_alpha = clamp(s.max_delta_down * (9.3 / 0.475), 0.0, 1.0);
+		adaptation_alpha = clamp(s.darken, 0.0, 1.0);
 	} else {
-		adaptation_alpha = clamp(s.exposure_settings.g * (1.24 / 0.275), 0.0, 1.0);
+		adaptation_alpha = clamp(s.exposure_settings.g, 0.0, 1.0);
 	}
 	float exposure = mix(current_exposure, target_exposure, adaptation_alpha);
 	exposure = clamp(exposure, s.exposure_settings.b, max_exposure);
