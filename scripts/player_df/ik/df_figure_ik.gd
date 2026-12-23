@@ -456,13 +456,15 @@ func _touch_wall(forward: Vector3) -> void:
 		var arm := arm_rig.legs[side]
 		var out := across * (-1.0 if side == 0 else 1.0)
 		var touch := _touch[side]
-		touch.update(_surface, left if side == 0 else right, center, forward, out, arm_rig.length(side), figure.velocity, figure.seconds)
+		var shoulder := left if side == 0 else right
+		touch.update(_surface, shoulder, center, forward, out, arm_rig.length(side), figure.velocity, figure.seconds)
 		var w := touch.weight
 		if w <= 0.0:
 			continue
 		var wrist := pose.world_position(arm.foot)
-		arm_rig.ways[side] = Vector3.DOWN + out * 0.45
-		arm_rig.reach(side, wrist.lerp(touch.wrist, w), forward, true)
+		var target := wrist.lerp(touch.wrist, w)
+		arm_rig.ways[side] = touch.elbow_direction(shoulder, pose.world_position(arm.calf), wrist, target, out)
+		arm_rig.reach(side, target, forward, true)
 		var up := Vector3.UP + out * 0.15 + forward * 0.32
 		var fingers := (up - touch.normal * up.dot(touch.normal)).normalized()
 		_flatten_palm(side, fingers, w, -touch.normal)
@@ -498,7 +500,7 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
 	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
-	if hand_grip and f.on_foot and f.character.moves.current_name == &"Walking" and not line_owns_arms \
+	if hand_grip and f.on_foot and not line_owns_arms \
 			and hands.weight < 1e-3 and _prop < 1e-3 and plant.weights[0] < 1e-3 and plant.weights[1] < 1e-3:
 		_touch_wall(forward)
 		return

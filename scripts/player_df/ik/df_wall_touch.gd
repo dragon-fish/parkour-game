@@ -75,3 +75,19 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 	if weight > 0.0:
 		wrist = shoulder + (wrist - shoulder).limit_length(length * 0.98)
 		wrist += out * maxf(0.0, length * 0.15 - (wrist - center).dot(out))
+
+## Carry both bend directions onto the current reach axis before blending.
+## Projecting a downward pole onto a still-dangling arm can flip the elbow
+## as the wrist passes directly below the shoulder.
+func elbow_direction(shoulder: Vector3, elbow: Vector3, start: Vector3, target: Vector3, out: Vector3) -> Vector3:
+	var pole := Vector3.DOWN + out * 0.45
+	if weight >= 1.0:
+		return pole
+	var line := (target - shoulder).normalized()
+	var carry := DfLegRig._arc((start - shoulder).normalized(), line)
+	var from := (carry * (elbow - shoulder)).slide(line).normalized()
+	var end := (wrist - shoulder).normalized()
+	var to := DfLegRig._arc(end, line) * pole.slide(end).normalized()
+	if from.is_zero_approx():
+		return to
+	return from.rotated(line, from.signed_angle_to(to, line) * weight)

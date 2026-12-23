@@ -64,3 +64,14 @@ func test_forward_motion_does_not_extend_sideways_reach() -> void:
 	hand.update(_wall(Vector3.LEFT, 0.85), CENTER + Vector3.RIGHT * 0.11, CENTER,
 		Vector3.FORWARD, Vector3.RIGHT, ARM, Vector3.FORWARD * 4.0, 1.0 / 60.0)
 	assert_eq(hand.weight, 0.0)
+
+func test_a_dangling_arm_keeps_its_bend_as_the_reach_begins() -> void:
+	var hand := DfWallTouch.new()
+	hand.wrist = Vector3.FORWARD * 0.5
+	var start := Vector3.DOWN * 0.5
+	var elbow := start * 0.5 + Vector3.BACK * 0.1
+	hand.weight = 0.01
+	var target := start.lerp(hand.wrist, hand.weight)
+	var bend := hand.elbow_direction(Vector3.ZERO, elbow, start, target, Vector3.RIGHT)
+	assert_gt(bend.dot(Vector3.BACK), 0.99)
+	assert_almost_eq(bend.dot(target), 0.0, 0.0001)
