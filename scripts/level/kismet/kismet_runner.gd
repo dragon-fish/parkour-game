@@ -41,6 +41,9 @@ const MATINEE_META := &"me_matinee"
 ## A tick that fires this many activations is a loop in the data, not a level.
 const MAX_ACTIVATIONS_PER_TICK := 20000
 
+## How near its checkpoint a player has to be for a fight nobody had to reach it.
+const UNFOUGHT_CHECKPOINT_REACH := 10.0
+
 const TOUCH := ["SeqEvent_Touch", "SeqEvent_TdTouch"]
 ## Metres a touch volume is felt above its own top. The player's body rides up to
 ## 28 mm over the floor it stands on, and the original has volumes whose top is
@@ -163,6 +166,10 @@ var _playing: Dictionary = {}
 ## Streaming actions waiting for the level to settle, in order.
 var _loading: Array[String] = []
 var _queue: Array[Array] = []
+## Whether what runs now follows from a fight that was over because nobody came.
+var _unfought := false
+## While a level starts the body still lies where the last life ended.
+var _opening := false
 var _clock: float = 0.0
 var _presence: PackagePresence = null
 var _running := false
@@ -440,7 +447,9 @@ func _start_level(label: String) -> void:
 	# every load. The openings of the Cranes, the Mall and the Scraper hang off
 	# Activated alone, and the Mall's room has no other way out.
 	_fire_checkpoint(actor, ["SeqEvt_TdCheckpointLoaded", "SeqEvt_TdCheckpointActivated"])
+	_opening = true
 	_drain()
+	_opening = false
 
 
 func _fire_checkpoint(actor: String, classes: Array[String]) -> void:
@@ -591,12 +600,13 @@ func _physics_process(delta: float) -> void:
 			(due if timer.at <= _clock else later).append(timer)
 		_timers = later
 		for timer in due:
+			_unfought = timer.get("unfought", false)
 			if timer.has("output"):
 				_fire(timer.node, timer.output, false)
 			elif timer.has("shot"):
 				_fire_event(timer.node, timer.shot)
 			else:
-				_queue.append([timer.node, timer.input])
+				_queue.append([timer.node, timer.input, timer.get("unfought", false)])
 	for id: String in _playing.keys():
 		_advance_interp(id, delta)
 	_drain()
@@ -609,8 +619,11 @@ func _drain() -> void:
 		if _activations > MAX_ACTIVATIONS_PER_TICK:
 			push_error("[kismet] %d activations in one tick: a loop with no delay in it, at %s" % [_activations, next[0]])
 			_queue.clear()
+			_unfought = false
 			return
+		_unfought = next[2]
 		_activate(next[0], next[1])
+	_unfought = false
 
 
 ## Fires one output of a node: every input wired to it is activated, after the
@@ -623,10 +636,10 @@ func _fire(id: String, output: int, honour_delay: bool = true) -> void:
 	if out.get("disabled", false) or _state.get(id, {}).get("off_outs", {}).has(output):
 		return
 	if honour_delay and float(out.get("delay", 0.0)) > 0.0:
-		_timers.append({at = _clock + float(out["delay"]), node = id, output = output})
+		_timers.append({at = _clock + float(out["delay"]), node = id, output = output, unfought = _unfought})
 		return
 	for link: Array in out["to"]:
-		_queue.append([link[0], int(link[1])])
+		_queue.append([link[0], int(link[1]), _unfought])
 
 
 func _fire_named(id: String, names: Array) -> bool:
@@ -684,7 +697,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 					state["waiting"] = true
 					state["serial"] = state.get("serial", 0) + 1
 					_timers.append({at = _clock + _number(node, "Duration", float(_prop(node, "Duration", 1.0))),
-							node = id, input = 100 + int(state["serial"])})
+							node = id, input = 100 + int(state["serial"]), unfought = _unfought})
 			elif input == 1:
 				if state.get("waiting", false):
 					state["waiting"] = false
@@ -785,7 +798,10 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 					_tell("%s blasts the player for %.0f from %.1f m (%s)" % [id, hurt, away, node.get("damage_type", "no type")])
 					victim.take_damage(hurt, PlayerContract.CAUSE_HAZARD)
 					_flinch_left = FLINCH_S
-			_fire(id, 0)
+			# ON THE NEXT TICK, not this one: the Factory's deadly steam wires
+			# this back into itself through a gate, and hurts for as long as the
+			# gate is open. Fired at once that is an endless tick.
+			_timers.append({at = _clock, node = id, output = 0, unfought = _unfought})
 		"SeqAct_TdActorFactory":
 			# THE ORIGINAL'S ENEMIES, and there are none here. A fight nobody
 			# turns up to is over as it begins: everything the spawning would
@@ -801,6 +817,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 				for i in outs.size():
 					if outs[i]["name"] == "Finished" or str(outs[i]["name"]).begins_with("Spawned"):
 						_fire(id, i)
+				_unfought = true
 				_fire_named(id, ["All Dead"])
 		"SeqAct_Teleport":
 			# Only the player is anybody here; the original's other targets
@@ -906,6 +923,13 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 				_fire(id, 0)
 				return
 			var walker: Node = _player()
+			# DO NOT let a fight nobody had hand out a checkpoint far away. The
+			# Storm Drain's two are its snipers' ledges: won as the hall is
+			# entered, they respawn whoever falls at the top of the climb.
+			if _unfought and reached != null and walker is Node3D and not _carried \
+					and (_opening or walker.global_position.distance_to(reached.global_position) > UNFOUGHT_CHECKPOINT_REACH):
+				_fire(id, 0)
+				return
 			if reached != null and walker != null and walker.has_method("touch_checkpoint"):
 				_tell("%s reaches checkpoint %s%s" % [id, reached.name, " and the cutscene leaves the player there" if _carried else ""])
 				walker.touch_checkpoint(reached)

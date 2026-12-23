@@ -851,3 +851,23 @@ func test_a_checkpoint_loaded_is_also_activated() -> void:
 	runner._start_level("Start")
 	assert_eq(_reached(runner, "loaded"), 1)
 	assert_eq(_reached(runner, "activated"), 1)
+
+func test_damage_wired_back_into_itself_lasts_until_its_gate_closes() -> void:
+	var made := await _runner({
+		"on": _n("SeqEvent_LevelBeginning", [["Out", [["gate", 0], ["after", 0]]]]),
+		"gate": _n("SeqAct_Gate", [["Out", [["steam", 0], ["count", 0]]]]),
+		"steam": _n("SeqAct_CauseDamageRadial", [["Out", [["gate", 0]]]]),
+		"off": _n("SeqEvent_Console", [["Out", [["gate", 2]]]]),
+		"count": _probe("count"), "after": _probe("after"),
+	})
+	var runner: KismetRunner = made["runner"]
+	_event(runner, "on")
+	assert_eq(_reached(runner, "after"), 1, "the endless damage starves nothing beside it")
+	for i in 5:
+		runner._physics_process(1.0 / 60.0)
+	var hurt := _reached(runner, "count")
+	assert_between(hurt, 4, 8, "once a tick")
+	_event(runner, "off")
+	for i in 5:
+		runner._physics_process(1.0 / 60.0)
+	assert_lte(_reached(runner, "count"), hurt + 1)
