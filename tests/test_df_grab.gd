@@ -105,6 +105,33 @@ func test_a_ledge_within_reach_is_caught_out_of_a_jump_and_hung_from() -> void:
 	assert_lt(c.footing.y, 2.4 - c.config.body.crouch_height)
 	assert_gt(c.body.position.z, FACE_Z)
 
+## A wall `top` high, met by a body that starts `from` metres along Z pushing
+## forward, jumps `jump_at` from the face and then holds `forward`: the moves it goes
+## through, up to a vault or a hang.
+func _up_a_wall(top: float, from: float, jump_at: float, forward: float) -> Array:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder", {only = [DfWalkingMove, DfJumpMove, DfFallingMove, DfWallClimbMove, DfSpeedVaultMove, DfIntoGrabMove, DfGrabMove]})
+	w.box(Vector3(0, top / 2.0, FACE_Z - 3), Vector3(6, top, 6))
+	w.place(Vector3(0, 0, from))
+	w.input.set_move(0, 1)
+	_run(200, func() -> bool: return w.character.footing.z < FACE_Z + jump_at)
+	if jump_at < 1.0:
+		w.step(30)
+	w.input.set_move(0, forward)
+	w.step(1)
+	w.input.press_jump()
+	return _run(150, func() -> bool: return _current() in [MoveNames.SPEED_VAULT, MoveNames.GRAB])
+
+func test_jumping_beside_a_wall_forward_vaults_onto_it_and_no_direction_hangs_from_it() -> void:
+	assert_eq(_up_a_wall(3.0, -1.6, 0.5, 1.0).back(), MoveNames.SPEED_VAULT)
+	assert_eq(_up_a_wall(3.0, -1.6, 0.5, 0.0).back(), MoveNames.GRAB)
+
+## ME: an air conditioner's edge 3.89 m up (docs/feel-backlog.md 29 and 31). With a run
+## the climb still rises when it gets there; from a standstill it is spent.
+func test_a_climb_with_a_run_behind_it_vaults_the_edge_a_standing_one_hangs_from() -> void:
+	assert_eq(_up_a_wall(3.8, 4.0, 1.4, 1.0).back(), MoveNames.SPEED_VAULT)
+	assert_eq(_up_a_wall(3.8, -1.6, 0.5, 1.0).back(), MoveNames.GRAB)
+
 func test_from_the_hang_pushing_forward_pulls_up_and_ends_standing_on_the_top() -> void:
 	_world(2.4)
 	_jump_at_ledge()

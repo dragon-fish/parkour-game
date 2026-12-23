@@ -131,9 +131,10 @@ func body_lengths() -> PackedStringArray:
 ## pull-up, degrees (a placeholder in PKG too).
 @export var pull_up_look_yaw_deg := 175.0
 
-## PKG, mirrors landing.lockout_time (HardCatch): seconds a catch that stopped a
-## fall of landing.hard_height or more hangs with no input.
-@export var hard_catch_lockout := 2.0
+## ME TdMove_Grab CanPullUp, bGrabFromHighZSpeed: seconds a catch that stopped a fall
+## of landing.hard_height or more hangs with no input. DO NOT take the hard landing's
+## 2 s for it.
+@export var hard_catch_lockout := 1.0
 
 func _init() -> void:
 	# PKG redo_move_time: armed on every exit, and what IntoGrab's offer checks,
