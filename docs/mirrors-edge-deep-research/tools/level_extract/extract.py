@@ -21,10 +21,12 @@ import numpy as np
 from common import (UU, ExtractError, actor_scale, godot_basis, import_root_package, outer_class, pivot_offset,
                     point, ref_export, ref_import)
 import annotations
+import decals
 import lights
 import packages as pk
 import materials as material_bake
 import puppets as puppet_show
+import rotors
 import skeletal_anim
 import skeletal_mesh
 import static_mesh
@@ -98,6 +100,8 @@ class MeshTable:
         # Material name -> (reader, export, UV set) of those painted face by
         # face: MaterialBaker.value_set.
         self.painted = {}
+        # Material name -> radians a second, of the rotor blurs: rotors.split's.
+        self.rotor_speeds = {}
         self.report = report
         self.records = {}
         # Meshes sharing a name with a different one already in `records`.
@@ -193,6 +197,11 @@ class MeshTable:
             painted = self.baker.value_set(rr, ri)
             if painted is not None:
                 self.painted[name] = (rr, ri, painted)
+            if rotors.ROTOR_MATERIAL in name:
+                reader, root = self.baker._collect_params(rr, ri, {})
+                speed = rotors.speed_of(reader, root, material_bake.expression_chain, material_bake._link) if reader else None
+                if speed:
+                    self.rotor_speeds[name] = speed
         return name
 
     def resolve(self, mr, reference):
@@ -985,11 +994,17 @@ def main(config_path):
 
     snap_ladders(placements, notes['annotations'], report)
 
+    # Once the placements are settled: a decal goes with the surface it lies on.
+    painted = decals.Decals(packages, meshes, report, material_path)
+    found_decals = [d for name in packages.names
+                    for d in painted.collect(packages.reader(name), placements, atlases)]
+    meshes.bakes.update(painted.bakes)
+
     if config['split_sections']:
         prefix = packages.persistent[:-len('p.me1')]
         names = [s['name'] for s in config['sections']]
         report['sections'] = {}
-        for record in placements + found_lights + notes['annotations'] + bsp + matinees + list(puppets.values()) + emitters:
+        for record in placements + found_lights + notes['annotations'] + bsp + matinees + list(puppets.values()) + emitters + found_decals:
             record['section'] = pk.section_of(record['package'], prefix, names)
             counts = report['sections'].setdefault(record['section'] or '(chapter)', {'packages': []})
             if record['package'] not in counts['packages']:
@@ -1030,6 +1045,7 @@ def main(config_path):
     report['meshes'] = len(mesh_out)
     report['meshes_without_normals'] = sorted(n for n, r in mesh_out.items() if r['normals'] is None)
     report['kdop_mismatch'] = sorted(n for n, r in mesh_out.items() if r['kdop_triangles'] != r['collide_triangles'])
+    report['rotors'] = {m: len(r) for m, r in rotors.split(placements, mesh_out, meshes.rotor_speeds, meshes.bakes).items()}
     report['lights'] = {}
     for light in found_lights:
         report['lights'][light['class']] = report['lights'].get(light['class'], 0) + 1
@@ -1083,7 +1099,7 @@ def main(config_path):
     os.makedirs(out_dir, exist_ok=True)
     cast = puppet_show.write_bodies(puppets, readers, os.path.join(out_dir, 'puppets'), report)
     manifest = {'puppets': cast, 'config': config, 'streaming': flow, 'environment': look, 'placements': placements, 'bsp': bsp, 'lights': found_lights,
-                'emitters': emitters,
+                'emitters': emitters, 'decals': found_decals,
                 'annotations': notes['annotations'], 'spawns': notes['spawns'],
                 'checkpoints': notes['checkpoints'], 'matinees': matinees, 'report': report}
     with open(os.path.join(out_dir, 'manifest.json'), 'w', encoding='utf-8') as fh:
@@ -1107,8 +1123,12 @@ def main(config_path):
     used_materials |= {o[k] for p in placements for o in p.get('materials', []) if o
                        for k in ('material', 'face_material') if k in o}
     used_materials |= {f['material'] for f in bsp if f.get('material')}
+    used_materials |= {d['material'] for d in found_decals}
     with open(os.path.join(out_dir, 'materials.json'), 'w', encoding='utf-8') as fh:
-        json.dump({n: b for n, b in meshes.bakes.items() if b and n in used_materials}, fh, separators=(',', ':'))
+        baked = {n: b for n, b in meshes.bakes.items() if b and n in used_materials}
+        # Beside the materials, no material's name: the cube maps they reflect, each once.
+        cubes = meshes.baker.cubes({b['cube']['name'] for b in baked.values() if 'cube' in b})
+        json.dump(baked | {material_bake.CUBES_KEY: cubes}, fh, separators=(',', ':'))
     print(json.dumps(report, ensure_ascii=False, indent=1))
     print('-> %s' % out_dir)
 

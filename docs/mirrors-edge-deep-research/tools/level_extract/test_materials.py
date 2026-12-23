@@ -182,5 +182,115 @@ class PaintedFacesTests(unittest.TestCase):
         self.assertIsNone(self.baker(1).value_set(None, 1))
 
 
+
+def lookup_vector():
+    """The generic metals' Coordinates: the reflection vector turned round and
+    its Y and Z exchanged, as nodes 10 to 17."""
+    return [('MaterialExpressionAppendVector', {}, {'A': 11, 'B': 14}),
+            ('MaterialExpressionAppendVector', {}, {'A': 12, 'B': 13}),
+            ('MaterialExpressionComponentMask', {'R': True}, {'Input': 15}),
+            ('MaterialExpressionComponentMask', {'B': True}, {'Input': 15}),
+            ('MaterialExpressionComponentMask', {'G': True}, {'Input': 15}),
+            ('MaterialExpressionMultiply', {}, {'A': 16, 'B': 17}),
+            ('MaterialExpressionReflectionVector', {}, {}),
+            ('MaterialExpressionConstant', {'R': -1.0}, {})]
+
+
+@mock.patch.object(materials.Evaluator, 'props', _props)
+@mock.patch.object(materials.Evaluator, 'inputs', _inputs)
+@mock.patch.object(materials.Evaluator, 'coordinate', lambda self, link: (0, 1.0, 1.0))
+@mock.patch.object(materials.Evaluator, '_is_cube_sample', lambda self, idx, cls, props: 'Cube' in cls)
+class ReflectionTests(unittest.TestCase):
+    """Which part of a surface is its cube map's, and which way it is looked up."""
+
+    def reflection(self, inputs, *nodes, cubes):
+        """_reflection of a root whose `inputs` name exports; `cubes` maps a
+        texture reference to six faces."""
+        reader = graph({}, 0, *nodes)
+        reader.nodes[1] = ('Material', {}, inputs)
+        reader.label = 'Level.me1'
+        reader.pkg.full_name = lambda idx: 'M'
+        baker = materials.MaterialBaker.__new__(materials.MaterialBaker)
+        baker.stats = collections.Counter()
+        baker.cube_faces = lambda mr, ref: cubes.get(ref)
+        baker.cube_name = lambda mr, ref: 'cube%d' % ref
+        baker.kept = {}
+        baker._keep_cube = baker.kept.__setitem__
+        found = baker._reflection(reader, 1, {}, None, (4, 4))
+        return found, baker
+
+    @staticmethod
+    def flat(*colour):
+        return np.broadcast_to(np.array(colour, dtype=float), (6, 4, 4, 3))
+
+    def test_the_cubes_share_and_the_surfaces_own_colour_come_apart(self):
+        (diffuse, level, cube, maps), _ = self.reflection(
+            {'DiffuseColor': 2},
+            ('MaterialExpressionAdd', {}, {'A': 3, 'B': 4}),
+            ('MaterialExpressionConstant', {'R': 0.25}, {}),
+            ('MaterialExpressionMultiply', {}, {'A': 5, 'B': 6}),
+            ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 9)}, {}),
+            ('MaterialExpressionConstant', {'R': 35.0}, {}),
+            cubes={9: self.flat(0.01, 0.02, 0.04)})
+        np.testing.assert_allclose(diffuse * level, 0.25)
+        np.testing.assert_allclose(cube['diffuse'], [35.0] * 3)
+        self.assertNotIn('emissive', cube, 'the cube reaches no EmissiveColor')
+        self.assertEqual((maps, cube['space'], cube['fresnel'][:2]), ({}, 'tangent', [1.0, 1.0]))
+
+    def test_a_fresnel_factor_is_carried_and_not_baked(self):
+        (_, _, cube, _), _ = self.reflection(
+            {'EmissiveColor': 2},
+            ('MaterialExpressionMultiply', {}, {'A': 3, 'B': 4}),
+            ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 9)}, {}),
+            ('MaterialExpressionLinearInterpolate', {}, {'A': 5, 'B': 6, 'Alpha': 7}),
+            ('MaterialExpressionConstant', {'R': 0.5}, {}),
+            ('MaterialExpressionConstant', {'R': 2.0}, {}),
+            ('MaterialExpressionFresnel', {}, {}),
+            cubes={9: self.flat(0.1, 0.2, 0.3)})
+        np.testing.assert_allclose(cube['emissive'], [2.0] * 3)
+        self.assertEqual(cube['fresnel'], [0.25, 1.0, materials.FRESNEL_EXPONENT, False])
+
+    def test_a_cube_multiplied_away_is_no_reflection(self):
+        found, baker = self.reflection(
+            {'EmissiveColor': 2},
+            ('MaterialExpressionMultiply', {}, {'A': 3, 'B': 4}),
+            ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 9)}, {}),
+            ('MaterialExpressionConstant', {}, {}),
+            cubes={9: self.flat(1.0, 1.0, 1.0)})
+        self.assertIsNone(found)
+        self.assertEqual(baker.kept, {})
+
+    def test_two_cubes_multiplied_become_one_cube_of_the_product(self):
+        lamp = np.zeros((6, 4, 4, 3))
+        lamp[4] = 0.5
+        (_, _, cube, _), baker = self.reflection(
+            {'EmissiveColor': 2},
+            ('MaterialExpressionMultiply', {}, {'A': 3, 'B': 4}),
+            ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 8)}, {}),
+            ('MaterialExpressionTextureSampleParameterCube', {'Texture': ('obj', 9)}, {}),
+            cubes={8: lamp, 9: self.flat(0.2, 0.4, 0.8)})
+        drawn = baker.kept[cube['name']] * np.array(cube['emissive'])
+        np.testing.assert_allclose(drawn[4], np.broadcast_to([0.1, 0.2, 0.4], drawn[4].shape), atol=1e-3)
+        np.testing.assert_allclose(drawn[[0, 1, 2, 3, 5]], 0.0, atol=1e-9)
+
+    def test_the_lookup_is_the_one_the_graph_makes_of_the_vector(self):
+        reader = FakeReader(dict(enumerate([('Material', {}, {})] * 9 + lookup_vector(), 1)))
+        ev = materials.Evaluator(FakeBaker({}), reader, {})
+        by, space, basis = ev.cube_lookup_of({'expr': 10, 'mask': None})
+        self.assertEqual((by, space), ('reflection', 'tangent'))
+        np.testing.assert_allclose(np.reshape(basis, (3, 3)) @ [1.0, 2.0, 3.0], [-1.0, -3.0, -2.0])
+
+    def test_only_a_transform_takes_the_lookup_to_the_world(self):
+        reader = FakeReader({1: ('MaterialExpressionTransform', {}, {'Input': 2}),
+                             2: ('MaterialExpressionReflectionVector', {}, {})})
+        ev = materials.Evaluator(FakeBaker({}), reader, {})
+        self.assertEqual(ev.cube_lookup_of({'expr': 1, 'mask': None})[1], 'world')
+
+    def test_every_texel_is_the_one_its_direction_meets(self):
+        faces = np.arange(6 * 8 * 8, dtype=float).reshape(6, 8, 8, 1).repeat(3, -1)
+        for face, directions in zip(faces, materials.cube_directions(8)):
+            np.testing.assert_array_equal(materials.cube_lookup(faces, directions), face)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -10,7 +10,8 @@ never left the origin.
 
 So the animation is read for exactly that: the path of the one bone the mesh
 is bound to, sampled into the keys a move track would have had. The rest of
-the skeleton -- the rotors -- stays in its reference pose.
+the skeleton stays in its reference pose; what turns a rotor is its material
+(rotors.py).
 
 The compressed data, package version 536, walked on AS_SP01_Helicopter01:
 

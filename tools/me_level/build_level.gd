@@ -15,6 +15,7 @@ const GeometryBuilder := preload("res://tools/me_level/geometry_builder.gd")
 const ShellBuilder := preload("res://tools/me_level/shell_builder.gd")
 const MeParticles := preload("res://tools/me_level/me_particles.gd")
 const MeLightmaps := preload("res://tools/me_level/me_lightmaps.gd")
+const MeDecals := preload("res://tools/me_level/me_decals.gd")
 const SectionLoaderScript := preload("res://scripts/level/section_loader.gd")
 
 
@@ -70,7 +71,7 @@ func _build(config_path: String, rebuild_interactions: bool) -> bool:
 	# by every chapter, the baked light is not.
 	_lightmaps = MeLightmaps.new(dir.path_join("lightmaps"),
 			Common.LEVEL_DIR.path_join(str(config["id"]) + "_lightmaps"), _library)
-	if not _lightmaps.prepare_vertex_samples(manifest["placements"]):
+	if not _lightmaps.prepare_vertex_samples(manifest["placements"] + MeDecals.vertex_lit(manifest)):
 		return false
 	# Optional: an extract made before emitters were read has none.
 	var particles_path := dir.path_join("particles.json")
@@ -82,6 +83,7 @@ func _build(config_path: String, rebuild_interactions: bool) -> bool:
 				GeometryBuilder.has_lightmaps(manifest))
 		_particles.exposure = environment.exposure()
 		environment.free()
+	MeParticles.mark_dangers(manifest)
 	manifest["puppet_bodies"] = _puppet_bodies(manifest, dir.path_join("puppets"), (paths.shell as String).get_basename() + "_puppets")
 
 	if config.get("split_sections", false):
@@ -245,7 +247,7 @@ func _build_split(config: Dictionary, manifest: Dictionary, paths: Dictionary, r
 ## The manifest restricted to one section; "" is the chapter-wide layer.
 static func _section_of(manifest: Dictionary, section: String) -> Dictionary:
 	var part := manifest.duplicate()
-	for key in ["placements", "lights", "annotations", "bsp", "checkpoints", "puppets", "emitters"]:
+	for key in ["placements", "lights", "annotations", "bsp", "checkpoints", "puppets", "emitters", "decals"]:
 		if not manifest.has(key):
 			continue
 		part[key] = (manifest[key] as Array).filter(func(r: Dictionary) -> bool: return r.get("section", "") == section)

@@ -48,6 +48,20 @@ MIRROR_AMBIENT_SHARE = 0.9
 EMISSION_MIN = 0.05
 # What a Fresnel term bakes to: see Evaluator.node().
 FRESNEL_FACING = 0.2
+# [ME:CONFIRMED CompilingShader-Material.usf] a Fresnel node's Exponent when it
+# writes none.
+FRESNEL_EXPONENT = 3.0
+# Largest side of a cube map's face as the builder gets it.
+CUBE_FACE_MAX = 128
+# Where materials.json holds the cube maps its materials name.
+CUBES_KEY = '#cubes'
+# A cube's colour channel darker than this cannot say what share of a surface it is.
+CUBE_MIN_LEVEL = 1e-3
+# The most a cube's average may add to a surface, in linear colour, and still not
+# be worth sampling: LOI's emissive term is one at LOI_Strength 0.
+REFLECTION_MIN = 0.004
+# A share map this close to one colour everywhere is carried as the colour.
+UNIFORM_SHARE = 0.02
 # Size of a coordinate gradient baked on its own, with no texture to set one.
 COORDINATE_GRID = (64, 64)
 # What a coverage input may reach and still be one number on every pixel of
@@ -151,6 +165,16 @@ def to_srgb(c):
     return np.where(c <= 0.0031308, c * 12.92, 1.055 * np.maximum(c, 1e-9) ** (1.0 / 2.4) - 0.055)
 
 
+def _write_whole(path, data):
+    """JSON written whole and moved into place: chapters extract in parallel and
+    two of them reaching the same shared material is the common case."""
+    temporary = '%s.%d' % (path, os.getpid())
+    with open(temporary, 'w', encoding='utf-8') as fh:
+        json.dump(data, fh)
+    os.replace(temporary, path)
+
+
+IDENTITY = (1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
 CUBE_FACES = ('FacePosX', 'FaceNegX', 'FacePosY', 'FaceNegY', 'FacePosZ', 'FaceNegZ')
 
 
@@ -165,6 +189,7 @@ class MaterialBaker:
         # (u, v) a coordinate read as a value stands at, instead of the baked
         # tile's gradient: see face_colours.
         self._at = None
+        self._cubes = {}
         self._cache_dir = os.path.join(packages.cache_dir, 'bakes')
         os.makedirs(self._cache_dir, exist_ok=True)
 
@@ -224,21 +249,69 @@ class MaterialBaker:
             self._sampled[key] = pixels
         return self._sampled[key]
 
-    def cube_colour(self, mr, ref):
-        """The average colour, linear, of what a cube map reflects, or None.
-        Whether it is stored encoded is the cube's own flag, not its faces'."""
+    def is_normal_map(self, mr, ref):
+        """Whether the original unpacks a texture's samples from 0..1 to -1..1."""
+        tr, ti = self.resolve(mr, ref)
+        props = (tr.props(ti)[0] or {}) if tr else {}
+        return 'UnpackMin' in props or 'Normalmap' in str(props.get('CompressionSettings'))
+
+    def cube_name(self, mr, ref):
+        """A cube map's path, package first, or None. Two chapters may spell one
+        cube differently; they then carry it twice."""
         tr, ti = self.resolve(mr, ref)
         if not tr or tr.pkg.class_of(tr.pkg.exports[ti - 1]) != 'TextureCube':
             return None
-        props = tr.props(ti)[0] or {}
-        means = []
-        for face in CUBE_FACES:
-            link = props.get(face)
-            pixels = self.texture(tr, link[1]) if isinstance(link, tuple) and link[0] == 'obj' else None
-            if pixels is not None:
-                colour = pixels[..., :3] if props.get('SRGB', True) is False else to_linear(pixels[..., :3])
-                means.append(colour.mean(axis=(0, 1)))
-        return np.append(np.mean(means, axis=0), 1.0) if means else None
+        path = tr.pkg.full_name(ti)
+        stem, extension = os.path.splitext(tr.label)
+        return path if extension.lower() == '.me1' else '%s.%s' % (stem, path)
+
+    def cube_faces(self, mr, ref):
+        """The six faces of a cube map in CUBE_FACES order, linear HxWx3 of one
+        size, or None. Whether they are stored encoded is the cube's own flag,
+        not its faces'."""
+        tr, ti = self.resolve(mr, ref)
+        if not tr or tr.pkg.class_of(tr.pkg.exports[ti - 1]) != 'TextureCube':
+            return None
+        key = (tr.label, ti)
+        if key not in self._cubes:
+            props = tr.props(ti)[0] or {}
+            faces = []
+            for face in CUBE_FACES:
+                link = props.get(face)
+                pixels = self.texture(tr, link[1]) if isinstance(link, tuple) and link[0] == 'obj' else None
+                if pixels is None:
+                    break
+                faces.append(pixels[..., :3] if props.get('SRGB', True) is False else to_linear(pixels[..., :3]))
+            whole = len(faces) == len(CUBE_FACES)
+            if whole:
+                side = min(CUBE_FACE_MAX, *(max(f.shape[:2]) for f in faces))
+                faces = [repeated(f, (side, side), (1, 1)) for f in faces]
+            self._cubes[key] = np.stack(faces) if whole else None
+        return self._cubes[key]
+
+    def cube_colour(self, mr, ref):
+        """The average colour, linear, of what a cube map reflects, or None."""
+        faces = self.cube_faces(mr, ref)
+        return None if faces is None else np.append(faces.mean(axis=(0, 1, 2)), 1.0)
+
+    def _cube_path(self, name):
+        key = '%s:cube:%s:%d' % (_SOURCE_HASH, name, self.max_px)
+        return os.path.join(self._cache_dir, hashlib.sha1(key.encode('utf-8')).hexdigest() + '.json')
+
+    def _keep_cube(self, name, faces):
+        """Writes a cube where cubes() finds it: a bake read from the cache has
+        only its name."""
+        path = self._cube_path(name)
+        if not os.path.exists(path):
+            _write_whole(path, {'size': faces.shape[1], 'faces': [png_base64(to_srgb(f)) for f in faces]})
+
+    def cubes(self, names):
+        """{name: {'size', 'faces': six base64 PNGs, sRGB, in CUBE_FACES order}}."""
+        out = {}
+        for name in sorted(names):
+            with open(self._cube_path(name), encoding='utf-8') as fh:
+                out[name] = json.load(fh)
+        return out
 
     def _decode(self, tr, ti, follow=True):
         props, native = tr.props(ti)
@@ -340,12 +413,7 @@ class MaterialBaker:
             baked = self._bake(mr, idx)
         finally:
             self._at = None
-        # Written whole and moved into place: chapters extract in parallel and
-        # two of them reaching the same shared material is the common case.
-        temporary = '%s.%d' % (path, os.getpid())
-        with open(temporary, 'w', encoding='utf-8') as fh:
-            json.dump({'bake': baked}, fh)
-        os.replace(temporary, path)
+        _write_whole(path, {'bake': baked})
         return baked
 
     def _bake(self, mr, idx):
@@ -368,10 +436,20 @@ class MaterialBaker:
         # Opacity. An unconnected input still comes back as a link (expr 0),
         # so `OpacityMask or Opacity` took the office glass's empty mask and
         # baked it fully opaque.
+        # Nothing but its own light, whatever stands around it: the night sea. Its
+        # picture is what it shows without its cube, so it is baked in that one's
+        # coordinate and not in the glints' multiplied into the cube.
+        ev = Evaluator(self, root_reader, params)
+        ins = ev.inputs(root)
+        fed = {n for n, link in ins.items() if link and link['expr'] > 0}
+        self_lit = not unlit and 'EmissiveColor' in fed and not fed & {'DiffuseColor', 'SpecularColor'} \
+            and ev.reaches_cube(ins['EmissiveColor']['expr'])
+        cube = 0.0 if self_lit else None
         opacity_input = 'OpacityMask' if root_props.get('BlendMode') == 'BLEND_Masked' else 'Opacity'
         coord = None
         for _ in range(2):
             ev = Evaluator(self, root_reader, params, coord)
+            ev.cube = cube
             ins = ev.inputs(root)
             if unlit:
                 diffuse = ins.get('EmissiveColor') or ins.get('DiffuseColor')
@@ -392,7 +470,7 @@ class MaterialBaker:
             chosen = explicit[0] if explicit else (ev.coords[0][1] if ev.coords else PLAIN_COORDINATE)
             if len({c for _, c in ev.coords}) <= 1:
                 break
-            chosen = self._tile(root_reader, params, diffuse, ev.coords, chosen)
+            chosen = self._tile(root_reader, params, diffuse, ev.coords, chosen, cube)
             coord = chosen
             self.stats['mixed_coordinates'] += 1
         for cls, n in ev.unsupported.items():
@@ -452,10 +530,9 @@ class MaterialBaker:
             if mirror is not None:
                 albedo, share, emissive_sheen, diffuse = mirror
                 # The colour without the sky in it, for a surface the
-                # original's lightmap lights: it multiplies DiffuseColor,
-                # cube sample included, and the white of a cube at 1 turned
-                # every lit window white. [ME:INFERRED] the towers' cubes
-                # reflect a dark city; the cube's own texture is not read.
+                # original's lightmap lights: the white of a cube at 1 turned
+                # every lit window white. The cube comes back per pixel: see
+                # _reflection().
                 out['diffuse_png'] = png_base64(np.concatenate([to_srgb(diffuse), rgba[..., 3:]], -1))
                 rgba = np.concatenate([to_srgb(albedo), rgba[..., 3:]], -1)
                 out['png'] = png_base64(rgba)
@@ -468,6 +545,32 @@ class MaterialBaker:
                 if metallic.max() >= 0.05:
                     out['metallic_png'] = png_base64(metallic[..., None])
                 self.stats['mirrored'] += 1
+            cube = self._reflection(root_reader, root, params, ev.coordinate_filter, shape)
+            if cube is not None:
+                diffuse, level, out['cube'], shares = cube
+                out['diffuse_png'] = png_base64(np.concatenate([to_srgb(diffuse), rgba[..., 3:]], -1))
+                out['diffuse_level'] = round(level, 4)
+                for kind, share in shares.items():
+                    out['cube_%s_png' % kind] = png_base64(to_srgb(share))
+                # Nothing but its own light, whatever stands around it: the sea.
+                if self_lit:
+                    out['self_lit'] = True
+                    out.pop('normal_png', None)
+                    ripples = self._ripples(root_reader, root, params)
+                    if ripples is not None:
+                        # The mesh is drawn on the ripples' set; the picture is on
+                        # the one the builder has beside it, the lightmap's.
+                        out['picture_uv_set'], out['picture_tiling'] = out['uv_set'], out['tiling']
+                        normal, (uv_set, *tiling) = ripples
+                        out['normal_png'], out['uv_set'] = png_base64(normal), int(uv_set)
+                        out['tiling'] = [float(t) for t in tiling]
+                self.stats['cube_reflection'] += 1
+                if 'sheen' not in out and not self_lit:
+                    # All cube (see _mirror): the live-lit picture is its average,
+                    # one flat colour. What brought that under white, for a
+                    # shader that looks the cube up instead.
+                    shown = ev.value(ins.get('DiffuseColor'), np.zeros(3))
+                    out['cube_only'] = round(max(1.0, float(np.percentile(shown[..., :3], 99.5))), 4)
         for key, name in (('specular', 'SpecularColor'), ('specular_power', 'SpecularPower')):
             link = ins.get(name)
             if link and link['expr'] > 0:
@@ -480,7 +583,7 @@ class MaterialBaker:
             out['roughness'] = round(math.sqrt(2.0 / (max(out['specular_power'], 0.0) + 2.0)), 4)
         return out
 
-    def _tile(self, mr, params, diffuse, coords, fallback):
+    def _tile(self, mr, params, diffuse, coords, fallback, cube=None):
         """The coordinate whose one tile the image is baked in.
 
         DO NOT take the first a graph mentions. That is often the faintest: the
@@ -491,6 +594,7 @@ class MaterialBaker:
             if not c[1] or not c[2]:
                 continue
             ev = Evaluator(self, mr, params, c, alone=True)
+            ev.cube = cube
             try:
                 v = ev.value(diffuse, np.full(3, 0.5))
             except (IndexError, ValueError):
@@ -565,12 +669,13 @@ class MaterialBaker:
     def _normal(self, ev, ins, shape):
         """The root's Normal input as a tangent-space map, or None.
 
-        Evaluated like the diffuse, so a sample arrives in the 0..1 the texture
-        stores and needs no decoding. Two things are not maps and must not
-        become one: a Normal that evaluates to a constant, and a Normal whose
-        graph this baker cannot follow -- an unsupported node contributes a
-        flat 0.5, which read as a normal tilts every pixel of the surface
-        sideways.
+        Evaluated in the -1..1 the original's shader works in, and stored back in
+        0..1: DO NOT evaluate on the stored values, or every graph that adds two
+        maps, or blends one with a constant (0, 0, 1), comes out as no normal.
+        Two things are not maps and must not become one: a Normal that evaluates
+        to a constant, and a Normal whose graph this baker cannot follow -- an
+        unsupported node contributes a flat 0.5, which read as a normal tilts
+        every pixel of the surface sideways.
 
         Green is left as the original stores it, NORMAL_FLIP_GREEN off: the
         two engines turn out to agree, and inverting it lit every bevel from
@@ -579,13 +684,18 @@ class MaterialBaker:
         link = ins.get('Normal')
         if not link or link['expr'] <= 0:
             return None
+        ev.unpack = True
         try:
             value = ev.value(link, np.zeros(3))
         except (IndexError, ValueError):
             return None
+        finally:
+            ev.unpack = False
         if value.ndim < 2 or value.shape[-1] < 3:
             return None
-        rgb = np.clip(resize(value[..., :3], shape), 0.0, 1.0)
+        shape = shape or value.shape[:2]
+        vector = resize(value[..., :3], shape)
+        rgb = vector / np.maximum(np.linalg.norm(vector, axis=-1, keepdims=True), 1e-6) * 0.5 + 0.5
         if float(rgb[..., 2].mean()) < NORMAL_MIN_BLUE:
             return None
         if max(abs(float(rgb[..., c].mean()) - 0.5) for c in (0, 1)) > NORMAL_MAX_TANGENT_BIAS:
@@ -606,11 +716,18 @@ class MaterialBaker:
         drawn metallic, the airlock floor was a mirror showing the sky indoors.
         A surface whose diffuse comes from the cube almost everywhere is using
         it as ambient light, not as a mirror: no mirror there, and the colour
-        is the one the cube really has. The Shard's towers are nothing else."""
+        is the one the cube really has. The Shard's towers are nothing else.
+
+        What a Fresnel node lets through only at a grazing angle is a sheen as
+        well. DO NOT draw it metallic: the helipad's cube is multiplied by 25
+        there, and its painted deck was a mirror of the crates on it."""
         colours = {}
-        for cube in (0.0, 1.0, None):
+        fresnel_seen = False
+        for cube in (0.0, 1.0, None, 'facing'):
             ev = Evaluator(self, mr, params, coordinate)
             ev.cube = cube
+            if cube == 'facing':
+                ev.cube, ev.fresnel = 1.0, 0.0
             ins = ev.inputs(root)
             for key in ('DiffuseColor', 'EmissiveColor'):
                 link = ins.get(key)
@@ -622,6 +739,7 @@ class MaterialBaker:
                         return None
                 v = v[..., :3] if v.shape[-1] >= 3 else np.repeat(v[..., :1], 3, -1)
                 colours[(key, cube)] = np.broadcast_to(v, shape + (3,)) if v.ndim == 1 else resize(v, shape)
+            fresnel_seen = fresnel_seen or ev._fresnel_seen
         diffuse = colours[('DiffuseColor', 0.0)]
         mirror_sky = colours[('DiffuseColor', 1.0)] - diffuse
         sheen_sky = colours[('EmissiveColor', 1.0)] - colours[('EmissiveColor', 0.0)]
@@ -632,10 +750,141 @@ class MaterialBaker:
         if mirror.mean() > MIRROR_AMBIENT_SHARE:
             mirror = np.zeros_like(mirror)
             albedo = diffuse = actual
-        sheen = float(np.clip(np.abs(sheen_sky).mean(-1) / brightness, 0.0, 1.0).mean())
+        grazing = 0.0
+        if fresnel_seen and mirror.max() > 0.0:
+            whole = float(mirror.mean())
+            facing = np.maximum(colours[('DiffuseColor', 'facing')] - diffuse, 0.0)
+            albedo = np.clip(within_white(diffuse + facing), 0.0, 1.0)
+            mirror = np.clip(facing.mean(-1) / np.maximum(albedo.mean(-1), 1e-3), 0.0, 1.0)
+            grazing = max(whole - float(mirror.mean()), 0.0)
+        sheen = max(grazing, float(np.clip(np.abs(sheen_sky).mean(-1) / brightness, 0.0, 1.0).mean()))
         if mirror.max() < 0.05 and sheen < 0.01:
             return None
         return albedo, mirror, sheen, diffuse
+
+    def _ripples(self, mr, root, params):
+        """(normal map, the coordinate it is baked in) of a Normal made of panned
+        layers, or None: as they lie at time 0, in one tile of the coarsest."""
+        coordinate = None
+        for _ in range(2):
+            ev = Evaluator(self, mr, params, coordinate)
+            ev.follow_panners = True
+            ins = ev.inputs(root)
+            normal = self._normal(ev, ins, None)
+            layers = [c for _, c in ev.coords if c[0] != 'computed' and c[1] and c[2]]
+            if normal is None or not layers:
+                return None
+            coordinate = min(layers, key=lambda c: abs(c[1] * c[2]))
+        return normal, coordinate
+
+    def _reflection(self, mr, root, params, coordinate, shape):
+        """What the original adds to a surface out of its cube map:
+        (diffuse HxWx3 without the cube, the factor taken out of it to keep it
+        under white, description, {'diffuse' | 'emissive': share HxWx3}), or
+        None where that is nothing.
+
+            DiffuseColor  = diffuse * level  + cube(R) * share_d * fresnel
+            EmissiveColor = emissive         + cube(R) * share_e * fresnel
+
+        `description` holds the rest, for the shader: the cube's name, `basis`
+        (rows) and `space` and `by` taking the reflection vector to the
+        direction the graph looks the cube up by, and `fresnel` (factor facing
+        the surface, factor along it, exponent, whether the graph gives the node
+        the surface's own normal). A share is a map, or `diffuse` / `emissive`
+        in the description: a colour the map is multiplied by, or the whole
+        share where there is no map.
+
+        A graph is close to linear in its cube, so the share is taken through
+        the cube's own average: a desaturated, powered or one-channel cube keeps
+        its level at the cost of some contrast. A graph of two cubes is not
+        linear in either (the sea multiplies them), so it gets one cube of its
+        own, the graph evaluated in every direction: _composite_cube()."""
+        def colours(cube, fresnel, at=coordinate, directions=None):
+            ev = Evaluator(self, mr, params, at)
+            ev.cube, ev.fresnel, ev.directions = cube, fresnel, directions
+            ins = ev.inputs(root)
+            out = {}
+            for kind, name in (('diffuse', 'DiffuseColor'), ('emissive', 'EmissiveColor')):
+                link = ins.get(name)
+                v = ev.value(link, np.zeros(3)) if link and link['expr'] > 0 else np.zeros(3)
+                out[kind] = v[..., :3] if v.shape[-1] >= 3 else np.repeat(v[..., :1], 3, -1)
+            return out, ev
+
+        try:
+            _, seen = colours(None, None)
+            if not seen.cubes:
+                return None
+            lookups = {}
+            for reader, ref, link in seen.cubes:
+                name = self.cube_name(reader, ref)
+                if name is None or self.cube_faces(reader, ref) is None:
+                    self.stats['cube_not_read'] += 1
+                    return None
+                lookups[(name,) + seen.cube_lookup_of(link)] = (reader, ref)
+            if len({k[0] for k in lookups}) == 1:
+                (name, by, space, basis), (reader, ref) = next(iter(lookups.items()))
+                faces = self.cube_faces(reader, ref)
+                average = faces.mean(axis=(0, 1, 2))
+            else:
+                by, space, basis = 'reflection', next(iter(lookups))[2], IDENTITY
+                if len({k[1:3] for k in lookups}) > 1:
+                    self.stats['cube_lookups_differ'] += 1
+                name, faces, average = self._composite_cube(mr, root, colours)
+            lit = [{k: resize(v, shape) if v.ndim == 3 else np.broadcast_to(v, shape + (3,))
+                    for k, v in colours(cube, fresnel)[0].items()}
+                   for fresnel in (0.0, 1.0) for cube in (0.0, None)]
+            diffuse = colours(0.0, None)[0]['diffuse']
+        except (IndexError, ValueError) as error:
+            self.stats['reflection_error ' + type(error).__name__] += 1
+            return None
+        diffuse = resize(diffuse, shape) if diffuse.ndim == 3 else np.broadcast_to(diffuse, shape + (3,))
+        added = {k: (np.maximum(lit[1][k] - lit[0][k], 0.0), np.maximum(lit[3][k] - lit[2][k], 0.0))
+                 for k in ('diffuse', 'emissive')}
+        if max(float(a.max()) for pair in added.values() for a in pair) < REFLECTION_MIN:
+            return None
+        facing, along = (sum(float(pair[k].sum()) for pair in added.values()) for k in (0, 1))
+        strongest = 0 if facing > along else 1
+        whole = max(facing, along)
+        description = {'name': name, 'by': by, 'space': space, 'basis': [round(float(v), 4) for v in basis],
+                       'fresnel': [round(facing / whole, 4), round(along / whole, 4), seen.fresnel_exponent,
+                                   seen.fresnel_normal]}
+        maps = {}
+        # Where a channel of the cube is black the grey of it says the share.
+        average = np.where(average > CUBE_MIN_LEVEL, average, max(float(average.mean()), CUBE_MIN_LEVEL))
+        for kind, pair in added.items():
+            share = pair[strongest] / average
+            # Under the brightest few: a mask of them alone keeps its own scale.
+            top = float(np.percentile(share, 99.5))
+            top = top if top > 0.0 else float(share.max())
+            if float(pair[strongest].max()) < REFLECTION_MIN:
+                continue
+            if float(np.ptp(share, axis=(0, 1)).max()) <= UNIFORM_SHARE * top:
+                description[kind] = [round(float(v), 4) for v in share.mean(axis=(0, 1))]
+            else:
+                description[kind] = [round(top, 4)] * 3
+                maps[kind] = np.clip(share / top, 0.0, 1.0)
+        self._keep_cube(name, faces)
+        level = max(1.0, float(np.percentile(diffuse, 99.5)))
+        return np.clip(diffuse / level, 0.0, 1.0), level, description, maps
+
+    def _composite_cube(self, mr, root, colours):
+        """(name, faces, average) of what a graph of several cubes adds in every
+        direction, its textures as their averages."""
+        plain = ('none', 1.0, 1.0)
+        directions = cube_directions(CUBE_FACE_MAX)
+
+        def total(cube, looking=None):
+            return sum(colours(cube, None, plain, looking)[0].values())
+
+        faces = np.stack([np.broadcast_to(np.maximum(total(None, d) - total(0.0), 0.0), d.shape) for d in directions])
+        # The shares are taken with every cube at its average, so this is what
+        # one share of the composite stands for.
+        average = np.maximum(total(None) - total(0.0), 0.0)
+        top = max(float(faces.max()), CUBE_MIN_LEVEL)
+        self.stats['composite_cube'] += 1
+        # Encoded to a texture, so brought under white; the shares carry the rest.
+        name = '%s.%s#sky' % (os.path.splitext(mr.label)[0], mr.pkg.full_name(root))
+        return name, faces / top, average / top
 
     def _collect_params(self, mr, idx, params, baker=None, depth=0):
         """Walk MaterialInstanceConstant parents collecting overrides, nearest
@@ -698,6 +947,24 @@ class Evaluator:
         self.unsupported = collections.Counter()
         # A cube map sample's value, or None for the cube's own average colour.
         self.cube = None
+        # HxWx3 reflection vectors to sample the cubes along, instead of either.
+        self.directions = None
+        # What a Fresnel node is, or None for FRESNEL_FACING.
+        self.fresnel = None
+        # The first Fresnel met: its exponent, and whether it is given a normal.
+        self.fresnel_exponent = FRESNEL_EXPONENT
+        self.fresnel_normal = False
+        self._fresnel_seen = False
+        # Every cube sampled: (reader, reference, coordinate link).
+        self.cubes = []
+        # Samples as the original's shader has them: normal maps in -1..1.
+        self.unpack = False
+        # A panned coordinate read as the one it pans, where it stands at time 0.
+        self.follow_panners = False
+        # The vector standing in for the reflection or camera vector while a
+        # cube's lookup is worked out, which of them it met, and its space.
+        self._vector = None
+        self._looks = set()
 
     def inputs(self, idx):
         return {n: _link(self.mr, q, sz) for (n, _typ, extra, q, sz, _arr) in expression_chain(self.mr, idx)
@@ -719,6 +986,35 @@ class Evaluator:
                 return True
         return any(self.reaches_cube(link['expr'], depth + 1, seen)
                    for link in self.inputs(idx).values() if link and link['expr'] > 0)
+
+    def cube_lookup_of(self, link):
+        """('reflection' | 'camera', 'tangent' | 'world', basis as nine numbers, row
+        by row) taking a cube sample's coordinate from the vector it is made of.
+
+        [ME:CONFIRMED CompilingShader-Material.usf] a ReflectionVector is
+        TangentReflectionVector: DO NOT turn it to world space where the graph
+        has no Transform. The original's generic cubes are looked up relative to
+        the surface, a glint that slides over a pipe and not a room."""
+        if not link or link['expr'] <= 0:
+            return 'reflection', 'tangent', IDENTITY
+        self._looks = set()
+        try:
+            columns = []
+            for vector in (np.zeros(3), *np.eye(3)):
+                self._vector = vector
+                columns.append(np.broadcast_to(self.value(link, np.zeros(3))[..., :3], (3,)))
+        except (IndexError, ValueError):
+            return 'reflection', 'tangent', IDENTITY
+        finally:
+            self._vector = None
+        by = 'camera' if self._looks >= {'camera'} and 'reflection' not in self._looks else 'reflection'
+        space = 'world' if 'world' in self._looks else 'tangent'
+        basis = np.stack(columns[1:], -1) - columns[0][:, None]
+        if np.abs(columns[0]).max() > 1e-6 or abs(np.linalg.det(basis)) < 1e-9:
+            # Not a turn of the vector: a bump offset, a constant.
+            self.baker.stats['cube_lookup_not_linear'] += 1
+            return by, space, IDENTITY
+        return by, space, tuple(float(v) for v in basis.ravel())
 
     def _is_cube_sample(self, idx, cls, props):
         if 'Cube' in cls:
@@ -772,11 +1068,17 @@ class Evaluator:
             # DO NOT let it into `coords`: its coordinate is a reflection vector,
             # and chosen as the one the image is baked in, every real texture of
             # the facade is reduced to its average and the tower comes out flat.
-            if self.cube is not None:
-                return np.full(4, self.cube)
             reader, ref = mr, (props.get('Texture') or (None, 0))[1]
             if isinstance(self.params.get(name), tuple):
                 reader, ref = self.params[name]
+            self.cubes.append((reader, ref, ins.get('Coordinates')))
+            if self.cube is not None:
+                return np.full(4, self.cube)
+            faces = self.baker.cube_faces(reader, ref) if self.directions is not None and ref else None
+            if faces is not None:
+                _, _, basis = self.cube_lookup_of(ins.get('Coordinates'))
+                colour = cube_lookup(faces, self.directions @ np.reshape(basis, (3, 3)).T)
+                return np.concatenate([colour, np.ones(colour.shape[:2] + (1,))], -1)
             colour = self.baker.cube_colour(reader, ref) if ref else None
             if colour is None:
                 self.unsupported['cube map'] += 1
@@ -790,7 +1092,9 @@ class Evaluator:
             self.coords.append((bool(link and link['expr'] > 0), self.coordinate(link)))
             pixels = self.baker.sampled(reader, ref)
             if pixels is None:
-                return np.full(4, 0.5)
+                return np.array([0.0, 0.0, 1.0, 1.0]) if self.unpack else np.full(4, 0.5)
+            if self.unpack and self.baker.is_normal_map(reader, ref):
+                pixels = np.concatenate([pixels[..., :3] * 2.0 - 1.0, pixels[..., 3:]], -1)
             repeats = self.repeats(self.coords[-1][1])
             if repeats is None:
                 return pixels.mean(axis=(0, 1))
@@ -906,7 +1210,24 @@ class Evaluator:
             # View-dependent: 0 head-on, 1 at a grazing angle. A bake has no
             # camera, and most of a surface is seen closer to head-on than to
             # its silhouette. A dial.
-            return np.array([FRESNEL_FACING])
+            if not self._fresnel_seen:
+                self._fresnel_seen = True
+                exponent = self.value(ins.get('Exponent'), None) if ins.get('Exponent') else None
+                self.fresnel_exponent = float(np.mean(exponent)) if exponent is not None \
+                    else float(props.get('Exponent', FRESNEL_EXPONENT))
+                self.fresnel_normal = bool(ins.get('Normal') and ins['Normal']['expr'] > 0)
+            return np.array([FRESNEL_FACING if self.fresnel is None else self.fresnel])
+        if cls in ('MaterialExpressionReflectionVector', 'MaterialExpressionCameraVector') and self._vector is not None:
+            self._looks.add('camera' if 'Camera' in cls else 'reflection')
+            return self._vector
+        if cls == 'MaterialExpressionTransform' and self._vector is not None:
+            # World is the default and is not written.
+            if 'TransformType' not in props:
+                self._looks.add('world')
+            return self.value(ins.get('Input'), np.zeros(3))
+        if cls == 'MaterialExpressionNormalize':
+            v = self.value(ins.get('VectorInput'), np.zeros(3))
+            return v / np.maximum(np.linalg.norm(v, axis=-1, keepdims=True), 1e-6)
         if cls in ('MaterialExpressionStaticSwitchParameter', 'MaterialExpressionStaticSwitch'):
             on = props.get('DefaultValue', False)
             return self.value(ins.get('A') if on else ins.get('B'), zero)
@@ -936,6 +1257,13 @@ class Evaluator:
             props = self.props(idx)
             if cls == 'MaterialExpressionTextureCoordinate':
                 return (props.get('CoordinateIndex', 0), props.get('UTiling', 1.0), props.get('VTiling', 1.0))
+            moved = {'MaterialExpressionPanner': 'Coordinate', 'MaterialExpressionAdd': 'A'}.get(cls)
+            if self.follow_panners and moved:
+                nxt = self.inputs(idx).get(moved)
+                if not nxt or nxt['expr'] <= 0:
+                    return PLAIN_COORDINATE
+                idx = nxt['expr']
+                continue
             if not cls.startswith('MaterialExpressionStaticSwitch'):
                 return ('computed', 1.0, 1.0)
             nxt = self.inputs(idx).get('A' if props.get('DefaultValue', False) else 'B')
@@ -1005,6 +1333,33 @@ def broadcast_space(a, b):
     if a.ndim == 3:
         return a, np.broadcast_to(b, a.shape[:2] + b.shape[-1:])
     return np.broadcast_to(a, b.shape[:2] + a.shape[-1:]), b
+
+
+def cube_directions(side):
+    """6 x side x side x 3: the direction each texel of a cube map is looked up
+    by, faces in CUBE_FACES order. The original's axes; Direct3D's layout."""
+    at = (np.arange(side) + 0.5) / side * 2.0 - 1.0
+    s, t = np.meshgrid(at, at)
+    one = np.ones_like(s)
+    faces = [(one, -t, -s), (-one, -t, s), (s, one, t), (s, -one, -t), (s, -t, one), (-s, -t, -one)]
+    return np.stack([np.stack(f, -1) for f in faces])
+
+
+def cube_lookup(faces, directions):
+    """The texel of `faces` each of `directions` (..., 3) meets: cube_directions
+    the other way round."""
+    d = np.asarray(directions, dtype=float)
+    size = np.abs(d)
+    axis = size.argmax(-1)
+    major = np.take_along_axis(d, axis[..., None], -1)[..., 0]
+    x, y, z = d[..., 0], d[..., 1], d[..., 2]
+    sign = np.where(major < 0, -1.0, 1.0)
+    s = np.choose(axis, [-sign * z, x, sign * x])
+    t = np.choose(axis, [-y, sign * z, -y])
+    scale = np.maximum(np.abs(major), 1e-9)
+    side = faces.shape[1]
+    column, row = (np.clip(((v / scale + 1.0) * 0.5 * side).astype(int), 0, side - 1) for v in (s, t))
+    return faces[axis * 2 + (major < 0), row, column]
 
 
 def png_base64(pixels):

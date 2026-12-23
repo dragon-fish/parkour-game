@@ -3,7 +3,8 @@
 Read for the SCENERY that happens to be skinned -- the helicopters two chapters
 end on -- and returned in static_mesh.parse_render()'s shape, so everything
 downstream draws it as the rigid thing it is here. Nothing of the skeleton
-survives: no bones, no weights, no animation (a rotor stands still).
+survives: no bones, no weights, no animation. A rotor needs none of it: see
+rotors.py.
 
 [ME:CONFIRMED] the layout, walked on SK_SWAT_Blackhawk_01_exterior and
 SK_VH_Helicopter_01 and checked against the data at every step:

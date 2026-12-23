@@ -408,6 +408,29 @@ textures their materials sample baked like any material's. The builder
 - **Static arrays** (`MirrorFlags[3]`) come back element by element; a struct
   that is natively serialised (Guid, Matrix) is carried raw, never parsed.
 
+## Decals: signs, arrows, lines and dirt
+
+`decals.py` reads every placed `DecalActor` into the manifest's `decals`: the
+polygons the cooked DecalComponent carries for each surface it falls on
+(StaticReceivers, laid out in the module's header), in world space, with the
+decal's own UVs. `tools/me_level/me_decals.gd` builds them as meshes a few
+millimetres off the surface, merged by package, material, lightmap and 32 m
+cell. `report.decals` counts what was read, drawn and left out, and why.
+
+- **Two frames.** On a static mesh the positions are in the receiver's space;
+  on the BSP they are in the decal's, built from HitNormal, HitTangent and
+  HitBinormal. `Orientation` misses the roll.
+- **Colours pass 1.** White paint is a *modulate* decal of 2 to 5: clipped to
+  an image it becomes white, which multiplies by nothing and is invisible. The
+  bake is stored divided by its `level`, and white must come back as exactly 1.
+- **A DecalMaterial is a root material** under another class name, and one with
+  no emissive input is black, not unbaked.
+- **A decal with no receivers has no geometry in the package.** Nearly all of
+  them lie on a surface of another package. They are counted and not drawn.
+- Lit ones (drains, posters, leaves) carry no lightmap of their own but the
+  coordinate into their receiver's. The painted lines are lit materials with
+  only an emissive colour: flat, and as bright in the dark as in the sun.
+
 ## Skinned scenery: the helicopters
 
 Two chapters end on a helicopter, and neither is a static mesh or flies on a
@@ -417,8 +440,14 @@ names in `SKELETAL_SCENERY` and no others (the rest of the game's skinned
 actors are people, animals, flags and cloth). `skeletal_anim.py` reads the
 AnimSequences their Matinee groups play -- the flight IS the animation of the
 root and `VH_Main` bones -- and writes the path of the bone the hull is skinned
-to as ABSOLUTE move-track keys, ten a second. Rotors stand still; the
-Blackhawk's cabin, a second actor hung on a bone, is left out.
+to as ABSOLUTE move-track keys, ten a second. The Blackhawk's cabin, a second
+actor hung on a bone, is left out.
+
+A rotor is turned by its MATERIAL, a Rotator node on the blurred disc's
+picture, on the static helicopters as much as on the skinned ones. `rotors.py`
+gives each disc a mesh of its own (`<mesh>@Rotor0` the main one, `@Rotor1` the
+tail's) and each placement its `rotors`: hub, axis and speed, which the level
+stands under the helicopter as a `Rotor` node.
 
 The Edge's helicopter is two actors at the world's origin: `_0` is animated
 and never shown, `_1` is based on it and is what Kismet unhides. A skinned

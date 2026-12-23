@@ -42,6 +42,8 @@
 //
 // Colour uniforms are LINEAR: no source_color on a value the builder computes.
 
+#include "res://tools/me_level/me_lightmap_reflection.gdshaderinc"
+
 uniform sampler2D albedo_texture : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform bool use_albedo_texture = false;
 uniform vec3 albedo_color = vec3(1.0);
@@ -146,14 +148,24 @@ void fragment() {
 	if (use_albedo_texture) {
 		albedo *= texture(albedo_texture, uv);
 	}
-	// The paint replaces the diffuse and leaves the lighting alone, as the
-	// flat coat on a live-lit level does (shaders/runner_vision.gdshader).
-	albedo.rgb = mix(albedo.rgb, paint, strength);
 	vec3 n = vec3(0.0, 0.0, 1.0);
 	if (use_normal_texture) {
 		vec2 xy = (texture(normal_texture, uv).xy * 2.0 - 1.0) * normal_scale;
 		n = normalize(vec3(xy.x, -xy.y, sqrt(max(1.0 - dot(xy, xy), 0.0))));
 	}
+	vec3 v = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
+	vec3 glow = vec3(0.0);
+	if (use_emissive_texture) {
+		glow = texture(emissive_texture, uv).rgb;
+	}
+	if (use_cube) {
+		vec3 sky = reflected(n, v, mat3(INV_VIEW_MATRIX) * mat3(TANGENT, BINORMAL, NORMAL));
+		albedo.rgb += sky * cube_diffuse * texture(cube_diffuse_texture, uv).rgb;
+		glow += sky * cube_emissive * texture(cube_emissive_texture, uv).rgb;
+	}
+	// The paint replaces the diffuse and leaves the lighting alone, as the
+	// flat coat on a live-lit level does (shaders/runner_vision.gdshader).
+	albedo.rgb = mix(albedo.rgb, paint, strength);
 	vec3 lm0, lm1, lm2;
 	if (vertex_lightmap) {
 		lm0 = vertex_light_0;
@@ -200,16 +212,12 @@ void fragment() {
 		vec3 w = d * d;
 		light = lm0 * w.x + lm1 * w.y + lm2 * w.z;
 		if (specular > 0.0) {
-			vec3 v = vec3(dot(VIEW, TANGENT), dot(VIEW, BINORMAL), dot(VIEW, NORMAL));
 			vec3 r = -v + n * dot(n, v) * 2.0;
 			vec3 s = pow(clamp(r * LIGHTMAP_BASIS, 0.0, 1.0), vec3(specular_power + 1.0));
 			shine = (lm0 * s.x + lm1 * s.y + lm2 * s.z) * specular;
 		}
 	}
-	vec3 color = albedo.rgb * light + shine + paint * (strength * RUNNER_VISION_GLOW);
-	if (use_emissive_texture) {
-		color += texture(emissive_texture, uv).rgb;
-	}
+	vec3 color = albedo.rgb * light + shine + glow + paint * (strength * RUNNER_VISION_GLOW);
 	// Classic: light() scales the whole bake by the shadow light. Hybrid: the
 	// live sun lights the surface's own albedo.
 	ALBEDO = hybrid ? albedo.rgb : color;

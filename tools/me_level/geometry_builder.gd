@@ -8,6 +8,7 @@ extends RefCounted
 
 const Common := preload("res://tools/me_level/me_level_common.gd")
 const MeLibrary := preload("res://tools/me_level/mesh_library.gd")
+const MeDecals := preload("res://tools/me_level/me_decals.gd")
 const ENVIRONMENT_SCRIPT := preload("res://tools/me_level/me_environment.gd")
 const LIGHTS_SCRIPT := preload("res://tools/me_level/me_lights.gd")
 const TONE_SETTINGS := preload("res://tools/me_level/me_tone_settings.gd")
@@ -75,6 +76,7 @@ const OCCLUDER_MIN_EXTENT := 40.0
 const RUNNER_VISION_SCRIPT := preload("res://scripts/level/runner_vision_target.gd")
 const CLOTH_SCRIPT := preload("res://scripts/level/simulated_cloth.gd")
 const PROP_SCRIPT := preload("res://scripts/level/physics_prop.gd")
+const ROTOR_SCRIPT := preload("res://scripts/level/rotor.gd")
 const FALL_HEIGHT_SCRIPT := preload("res://scripts/level/fall_height_volume.gd")
 
 ## Metres from the camera past which an extracted light fades out, and over
@@ -178,6 +180,7 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 		# drew the whole chapter from inside a corridor.
 		var extent: float = (Common.transform_of(placement).basis * mesh.get_aabb().size).abs().length()
 		instance.visibility_range_end = clampf(extent * VISIBLE_RANGE_PER_METRE, VISIBLE_RANGE_MIN, VISIBLE_RANGE_MAX)
+		_add_rotors(instance, placement)
 		node.add_child(instance)
 		if rest != null:
 			rest.visibility_range_end = instance.visibility_range_end
@@ -284,6 +287,8 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 		var effects: Node3D = particles.build(manifest["emitters"])
 		if effects != null:
 			root.add_child(effects)
+	if self.library != null and not manifest.get("decals", []).is_empty():
+		root.add_child(MeDecals.new(self.library, lightmaps).build(manifest["decals"]))
 	return root
 
 
@@ -912,6 +917,29 @@ func _apply_overrides(instance: MeshInstance3D, placement: Dictionary) -> void:
 		var material: Material = library.override_material(entry)
 		if material != null:
 			instance.set_surface_override_material(surface, material)
+
+
+## A helicopter's rotor discs (the extractor's rotors.py) as children of its
+## picture, and the surface that draws them standing still hidden under them.
+## Hidden here and not cut from the mesh: the library is shared by every chapter,
+## and the hull's collision counts the discs in.
+func _add_rotors(instance: MeshInstance3D, placement: Dictionary) -> void:
+	var slots: PackedInt32Array = instance.mesh.get_meta("surface_slots", PackedInt32Array())
+	for entry: Dictionary in placement.get("rotors", []):
+		for surface in slots.size():
+			if slots[surface] == int(entry["slot"]):
+				instance.set_surface_override_material(surface, library.override_material({invisible = true}))
+		var rotor: MeshInstance3D = ROTOR_SCRIPT.new()
+		rotor.name = str(entry["mesh"]).get_slice("@", str(entry["mesh"]).get_slice_count("@") - 1)
+		rotor.mesh = load(MeLibrary.path_for(entry["mesh"]))
+		rotor.position = Common.v3(entry["hub"])
+		rotor.set("axis", Common.v3(entry["axis"]).normalized())
+		rotor.set("speed", float(entry["speed"]))
+		rotor.cast_shadow = instance.cast_shadow
+		rotor.layers = instance.layers
+		rotor.visibility_range_end = instance.visibility_range_end
+		_apply_overrides(rotor, placement)
+		instance.add_child(rotor)
 
 
 ## [ME:CONFIRMED] a chute's material carries PM_ConcreteWetSlide, whose property

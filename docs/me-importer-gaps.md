@@ -16,7 +16,8 @@
 
 | 原版内容 | 数量 | 现在的结果 |
 |---|---|---|
-| `DecalActor` | 4016 | 贴花（污渍、标线、涂鸦）全部没有 |
+| 没有几何的 `DecalActor` | 503 | 原版包里没存它们的多边形（多半落在别的包的表面上），多为污渍和裂缝，没有画；其余约 4000 个都已导入 |
+| 会动的贴花材质 | 未清点 | 风扇影子、水面焦散、水沫是静止的 |
 | `SeqAct_SetMaterial`、`SeqAct_SetMatInstScalarParam` | 295、125 | 脚本切换的灯牌、屏幕、信号灯不变 |
 | 过场的 `InterpTrackToggle`、`InterpTrackFloatProp`、`InterpTrackSound` | 172、139、103 | 过场里的粒子开关、灯光明暗变化、声音没有 |
 | `SeqAct_TdFadeEffect`、`SeqAct_TdCameraShake` | 130、28 | 没有黑场过渡和镜头震动 |

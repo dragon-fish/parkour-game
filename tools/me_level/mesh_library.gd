@@ -33,7 +33,9 @@ const SPECULAR_SCALE := 0.5
 const SHEEN_SCALE := 0.5
 ## Part of every mesh's source hash. Bump when what a library file contains or
 ## references changes shape, so no mesh keeps pointing at a file that is gone.
-const LIBRARY_FORMAT := 12
+const LIBRARY_FORMAT := 14
+## Where the extract's materials hold the cube maps they name.
+const CUBES_KEY := "#cubes"
 ## What a lightmapped surface draws with, by the original's blend mode. A blend
 ## that is not here (additive, modulate) is not lit by its lightmap.
 const LIGHTMAP_SHADERS := {
@@ -41,6 +43,9 @@ const LIGHTMAP_SHADERS := {
 	"masked": preload("res://tools/me_level/me_lightmap_masked.gdshader"),
 	"translucent": preload("res://tools/me_level/me_lightmap_translucent.gdshader"),
 }
+## A surface that is all cube map, lit live.
+const CUBE_ONLY_SHADER := preload("res://tools/me_level/me_lightmap_cube_only.gdshader")
+const SELF_LIT_SHADER := preload("res://tools/me_level/me_lightmap_self_lit.gdshader")
 
 ## How strongly the baked normal maps read. The original's are genuinely
 ## subtle -- its tangent channels sit within a couple of percent of flat, which
@@ -56,6 +61,9 @@ var baker_tint_strength := 1.0
 
 var _materials := {}
 var _bakes := {}
+## Cube map name -> its six faces, as the extractor wrote them.
+var _cubes := {}
+var _cube_textures := {}
 var _bake_hashes := {}
 var _textures := {}
 var _lightmapped := {}
@@ -68,6 +76,7 @@ static func path_for(mesh_name: String) -> String:
 ## Builds every mesh in `meshes` whose source changed. Returns false on error.
 func build(meshes: Dictionary, bakes: Dictionary) -> bool:
 	_bakes = bakes
+	_cubes = bakes.get(CUBES_KEY, {})
 	_bake_hashes = {}
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Common.LIBRARY_DIR.path_join("materials")))
 	var built := 0
@@ -192,6 +201,10 @@ func _build_mesh(record: Dictionary) -> ArrayMesh:
 			material = _textured_material(material_name, surface["blend"], surface["unlit"])
 		else:
 			material = _material(Common.material_family(material_name, name), surface["blend"], surface["unlit"])
+		if material is ShaderMaterial and _bakes.get(material_name, {}).get("picture_uv_set", -1) \
+				not in [-1, int(record.get("lightmap_uv_set", -1))]:
+			push_warning("[me_level] %s: %s draws its picture on set %d, which this mesh is not built with"
+					% [name, material_name, _bakes[material_name]["picture_uv_set"]])
 		var described := {material = material_name, blend = surface["blend"], unlit = surface["unlit"],
 				nondirectional = surface.get("nondirectional", false)}
 		_add_surface(mesh, positions, normals, uvs, uv2, tangents, indices, material, material_name)
@@ -506,11 +519,15 @@ static func _uvs(record: Dictionary, uv_set: int, count: int) -> PackedVector2Ar
 
 ## One material per original material and blend mode, carrying its baked
 ## image. Rebuilt when the bake changes.
-func _textured_material(material_name: String, blend: String, unlit: bool) -> StandardMaterial3D:
+func _textured_material(material_name: String, blend: String, unlit: bool) -> Material:
 	var key := "%s_%s%s" % [material_name.validate_filename(), blend, "_unlit" if unlit else ""]
 	if _materials.has(key):
 		return _materials[key]
 	var bake: Dictionary = _bakes[material_name]
+	if bake.get("self_lit", false) and blend == "opaque" and not unlit:
+		return _save_shared(_self_lit_material(material_name), key)
+	if bake.has("cube_only") and bake.has("cube") and blend == "opaque" and not unlit:
+		return _save_shared(_cube_only_material(material_name), key)
 	if material_name.ends_with(RUNNING_CHUTE):
 		bake = bake.duplicate()
 		bake.erase("metallic_png")
@@ -582,9 +599,131 @@ func _textured_material(material_name: String, blend: String, unlit: bool) -> St
 	return _materials[key]
 
 
+func _cube_only_material(material_name: String) -> ShaderMaterial:
+	var bake: Dictionary = _bakes[material_name]
+	var textures := _bake_textures(material_name)
+	var material := ShaderMaterial.new()
+	material.shader = CUBE_ONLY_SHADER
+	material.set_shader_parameter("uv1_scale", Vector2(bake["tiling"][0], bake["tiling"][1]))
+	material.set_shader_parameter("base_texture", textures.get("diffuse"))
+	material.set_shader_parameter("base_level", float(bake["diffuse_level"]))
+	material.set_shader_parameter("white", float(bake["cube_only"]))
+	material.set_shader_parameter("roughness", float(bake.get("roughness", DEFAULT_ROUGHNESS)))
+	if bake.has("specular"):
+		material.set_shader_parameter("specular", clampf(float(bake["specular"]) * SPECULAR_SCALE, 0.0, 1.0))
+	if textures.has("normal"):
+		material.set_shader_parameter("normal_texture", textures["normal"])
+		material.set_shader_parameter("use_normal_texture", true)
+		material.set_shader_parameter("normal_scale", normal_scale)
+	_set_reflection(material, bake, textures)
+	return material
+
+
+func _self_lit_material(material_name: String) -> ShaderMaterial:
+	var bake: Dictionary = _bakes[material_name]
+	var textures := _bake_textures(material_name)
+	var material := ShaderMaterial.new()
+	material.shader = SELF_LIT_SHADER
+	material.set_shader_parameter("uv1_scale", Vector2(bake["tiling"][0], bake["tiling"][1]))
+	if bake.has("picture_uv_set"):
+		material.set_shader_parameter("picture_on_uv2", true)
+		material.set_shader_parameter("uv2_scale", Vector2(bake["picture_tiling"][0], bake["picture_tiling"][1]))
+	if textures.has("emissive"):
+		material.set_shader_parameter("emissive_texture", textures["emissive"])
+	if textures.has("normal"):
+		material.set_shader_parameter("normal_texture", textures["normal"])
+		material.set_shader_parameter("use_normal_texture", true)
+		material.set_shader_parameter("normal_scale", normal_scale)
+	_set_reflection(material, bake, textures)
+	return material
+
+
+## The cube map a surface reflects and how much of it, onto a shader that
+## includes me_lightmap_reflection.gdshaderinc. A material without one keeps
+## the shader's `use_cube` off.
+func _set_reflection(material: ShaderMaterial, bake: Dictionary, textures: Dictionary) -> void:
+	if not bake.has("cube"):
+		return
+	var cube: Dictionary = bake["cube"]
+	var texture := _cube_texture(cube["name"])
+	if texture == null:
+		return
+	material.set_shader_parameter("use_cube", true)
+	material.set_shader_parameter("cube_texture", texture)
+	material.set_shader_parameter("cube_world", cube["space"] == "world")
+	material.set_shader_parameter("cube_by_camera", cube["by"] == "camera")
+	var rows: Array = cube["basis"]
+	material.set_shader_parameter("cube_basis", Basis(Vector3(rows[0], rows[3], rows[6]),
+			Vector3(rows[1], rows[4], rows[7]), Vector3(rows[2], rows[5], rows[8])))
+	var fresnel: Array = cube["fresnel"]
+	material.set_shader_parameter("cube_fresnel", Vector3(fresnel[0], fresnel[1], fresnel[2]))
+	material.set_shader_parameter("cube_fresnel_normal", bool(fresnel[3]))
+	for kind: String in ["diffuse", "emissive"]:
+		if cube.has(kind):
+			material.set_shader_parameter("cube_" + kind, Vector3(cube[kind][0], cube[kind][1], cube[kind][2]))
+		if textures.has("cube_" + kind):
+			material.set_shader_parameter("cube_%s_texture" % kind, textures["cube_" + kind])
+
+
+## A cube map of the chapter as a file of the library, one for every material
+## that reflects it. Faces in Direct3D's order and layout, which are Vulkan's.
+func _cube_texture(cube_name: String) -> Cubemap:
+	if _cube_textures.has(cube_name):
+		return _cube_textures[cube_name]
+	if not _cubes.has(cube_name):
+		push_error("[me_level] cube map %s is not in the extract" % cube_name)
+		return null
+	var hash := JSON.stringify([_cubes[cube_name], LIBRARY_FORMAT]).sha256_text()
+	var dir := Common.LIBRARY_DIR.path_join("materials").path_join("cubes")
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var path := dir.path_join(cube_name.validate_filename() + ".tres")
+	if ResourceLoader.exists(path):
+		var existing: Resource = ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE)
+		if existing != null and existing.get_meta("source_hash", "") == hash:
+			_cube_textures[cube_name] = load(path)
+			return _cube_textures[cube_name]
+	var images: Array[Image] = []
+	for png: String in _cubes[cube_name]["faces"]:
+		var image := Image.new()
+		if image.load_png_from_buffer(Marshalls.base64_to_raw(png)) != OK:
+			push_error("[me_level] cube map %s: unreadable face" % cube_name)
+			return null
+		image.convert(Image.FORMAT_RGBA8)
+		image.generate_mipmaps()
+		image.compress(Image.COMPRESS_BPTC, Image.COMPRESS_SOURCE_SRGB)
+		images.append(image)
+	if not _write_cubemap(path, images, hash):
+		push_error("[me_level] cube map %s: cannot write %s" % [cube_name, path])
+		return null
+	_cube_textures[cube_name] = load(path)
+	return _cube_textures[cube_name]
+
+
+## DO NOT save it through ResourceSaver: a Cubemap reads its faces back from the
+## renderer, and the headless one the build runs under keeps none, so the file
+## comes out empty and every reflection magenta. The faces go in as text.
+static func _write_cubemap(path: String, images: Array[Image], hash: String) -> bool:
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	if file == null:
+		return false
+	file.store_line('[gd_resource type="Cubemap" format=4]\n')
+	var faces := PackedStringArray()
+	for i in images.size():
+		var data: Dictionary = images[i].get("data")
+		file.store_line('[sub_resource type="Image" id="face_%d"]' % i)
+		file.store_line('data = {"data": PackedByteArray("%s"), "format": "%s", "height": %d, "mipmaps": %s, "width": %d}\n' % [
+				Marshalls.raw_to_base64(data["data"]), data["format"], data["height"], data["mipmaps"], data["width"]])
+		faces.append('SubResource("face_%d")' % i)
+	file.store_line("[resource]")
+	file.store_line("_images = [%s]" % ", ".join(faces))
+	file.store_line('metadata/source_hash = "%s"' % hash)
+	return file.get_error() == OK
+
+
 ## The images a material's bake carries, each a texture file of its own in
 ## the library: the plain material and every lightmapped one draw the same
-## file. {albedo, diffuse, normal, emissive}, whichever the bake has.
+## file. {albedo, diffuse, normal, emissive, cube_diffuse, cube_emissive},
+## whichever the bake has.
 func _bake_textures(material_name: String) -> Dictionary:
 	if _textures.has(material_name):
 		return _textures[material_name]
@@ -594,7 +733,9 @@ func _bake_textures(material_name: String) -> Dictionary:
 	for kind: Array in [["albedo", "png", Image.COMPRESS_SOURCE_SRGB],
 			["diffuse", "diffuse_png", Image.COMPRESS_SOURCE_SRGB],
 			["normal", "normal_png", Image.COMPRESS_SOURCE_NORMAL],
-			["emissive", "emissive_png", Image.COMPRESS_SOURCE_SRGB]]:
+			["emissive", "emissive_png", Image.COMPRESS_SOURCE_SRGB],
+			["cube_diffuse", "cube_diffuse_png", Image.COMPRESS_SOURCE_SRGB],
+			["cube_emissive", "cube_emissive_png", Image.COMPRESS_SOURCE_SRGB]]:
 		if bake.has(kind[1]):
 			var texture := _texture_file(material_name, kind[0], bake[kind[1]], kind[2], hash)
 			if texture != null:
@@ -657,6 +798,10 @@ func lightmap_material(entry: Dictionary, atlas: Array, vertex := false) -> Shad
 		if albedo != null:
 			material.set_shader_parameter("albedo_texture", albedo)
 			material.set_shader_parameter("use_albedo_texture", true)
+			# What was taken out of the picture to keep it under white: the cube's
+			# share is not divided by it.
+			var level := float(bake.get("diffuse_level", 1.0))
+			material.set_shader_parameter("albedo_color", Vector3(level, level, level))
 		if textures.has("normal"):
 			material.set_shader_parameter("normal_texture", textures["normal"])
 			material.set_shader_parameter("use_normal_texture", true)
@@ -669,6 +814,7 @@ func lightmap_material(entry: Dictionary, atlas: Array, vertex := false) -> Shad
 			material.set_shader_parameter("specular", maxf(float(bake["specular"]), 0.0))
 		if bake.has("specular_power"):
 			material.set_shader_parameter("specular_power", float(bake["specular_power"]))
+		_set_reflection(material, bake, textures)
 	else:
 		# No bake (DefaultMaterial, or one whose graph did not evaluate): the
 		# family colour, lit by the bake like any other.
