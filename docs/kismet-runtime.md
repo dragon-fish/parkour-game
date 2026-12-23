@@ -96,7 +96,15 @@ Float`, `IncrementInt/Float`, named variables, output `ActivateDelay`.
 Events: `Touch`/`TdTouch` (with `UnTouched`), `Used`/`TdUsed`, `TakeDamage`,
 `LevelLoaded`, `TdCheckpointLoaded`, `SequenceActivated`. This project has no
 use key and no gun: a press is standing in a `UseZone` for its dwell, a
-damaged actor is run into.
+damaged actor is run into. What only a gun can bring about happens by itself:
+at once (`DONE_WITHOUT_A_GUN`), or a set time after the event that brings the
+target on screen (`SHOT_WITHOUT_A_GUN`, the Convoy's prison van).
+
+A checkpoint's event has two outputs. Restoring one fires `Loaded` and
+`Activated`; reaching it in play fires `Activated` alone.
+
+A cutscene whose `Completed` leads nowhere fires `Aborted` when it ends: two
+chapters wire their ending only to the skip.
 
 Effects: `MultiLevelStreaming`/`LevelStreaming` -> `PackagePresence`;
 `Interp` -> the `Matinee` node of the same sequence, with the event track

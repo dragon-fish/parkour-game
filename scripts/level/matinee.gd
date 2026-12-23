@@ -414,6 +414,10 @@ func _apply() -> void:
 			track["pos_leave"], track["pos_modes"], _time)
 		var turn := basis_from_euler(sample(track["rot_times"], track["rot_values"],
 			track["rot_arrive"], track["rot_leave"], track["rot_modes"], _time))
+		if not track.get("absolute", false):
+			var from_first := _since_first_key(track, offset, turn)
+			offset = from_first.origin
+			turn = from_first.basis
 		var scaled: bool = not (track["scl_times"] as PackedFloat32Array).is_empty()
 		var stretch := Vector3.ONE
 		if scaled:
@@ -465,6 +469,24 @@ static func _placed(from: Transform3D, position: Vector3, turn: Basis, track: Di
 	if not (track["rot_times"] as PackedFloat32Array).is_empty():
 		basis = turn * Basis.from_scale(from.basis.get_scale())
 	return Transform3D(basis, origin)
+
+
+## One sample of relative keys, measured from the track's FIRST key: the actor
+## stands where that key says, whatever number is on it.
+##
+## [ME:DERIVED] from where the levels put their actors. The cars of one of
+## Escape's roads all have the same (position - first key), and the Boat's
+## garage door carries its own world position as its first key. DO NOT add the
+## keys to the start as they are: the Mall's glass lift opens at (-418, -12, 77)
+## and left its shaft for the far side of the map with nobody in it.
+static func _since_first_key(track: Dictionary, offset: Vector3, turn: Basis) -> Transform3D:
+	var positions: PackedVector3Array = track["pos_values"]
+	var rotations: PackedVector3Array = track["rot_values"]
+	var moved := offset - (positions[0] if not positions.is_empty() else Vector3.ZERO)
+	var back := basis_from_euler(rotations[0]).inverse() if not rotations.is_empty() else Basis()
+	if track["local"]:
+		return Transform3D(back * turn, back * moved)
+	return Transform3D(turn * back, moved)
 
 
 ## Where `from` is carried by one sample of the keys.

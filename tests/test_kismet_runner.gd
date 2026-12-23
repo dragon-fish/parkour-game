@@ -568,6 +568,20 @@ func test_a_way_that_opens_on_gunfire_is_open_from_the_start() -> void:
 	assert_eq(_reached(made["runner"], "not_yet"), 0)
 
 
+func test_what_has_to_be_shot_on_its_way_past_is_hit_once_it_has_come() -> void:
+	var made := await _runner({
+		"start": _n("SeqEvent_LevelLoaded", [["Out", [["comes", 0]]]]),
+		"comes": _n("SeqAct_ActivateRemoteEvent", [["Out", []]], {props = {EventName = "truckapp"}}),
+		"hit": _n("SeqEvent_TakeDamage", [["Out", [["stopped", 0]]]],
+			{originator = "convoy_chase_spt.DynamicBlockingVolume_0", props = {MaxTriggerCount = 2}}),
+		"stopped": _probe("stopped"),
+	})
+	await wait_physics_frames(30)
+	assert_eq(_reached(made["runner"], "stopped"), 0, "not before it is on screen")
+	await wait_physics_frames(200)
+	assert_eq(_reached(made["runner"], "stopped"), 1)
+
+
 func test_a_cutscene_is_played_through_in_a_frame_and_its_keys_fire_in_order() -> void:
 	var made := await _runner({
 		"e": _n("SeqEvent_LevelBeginning", [["Out", [["cs", 0]]]]),
@@ -697,3 +711,76 @@ func test_a_zone_hung_from_a_train_goes_with_it() -> void:
 	runner.bind(level)
 	train.position.z = -300.0
 	assert_eq(zone.global_position, Vector3(0, 4, -300))
+
+
+## What starts without a body is switched off alone: a volume hung on it that ends
+## the chapter is still felt.
+func test_switching_a_train_off_leaves_the_zone_on_its_roof_on() -> void:
+	var runner := KismetRunner.new()
+	var graph := KismetGraph.new()
+	graph.nodes = {"touch": _n("SeqEvent_Touch", [["Touched", []]], {originator = "p.Zone"})}
+	graph.actors = {"p.Zone": {base = "p.Train"}, "p.Train": {starts_off = true}}
+	runner.graph = graph
+	var level := Node3D.new()
+	var train := AnimatableBody3D.new()
+	train.set_meta(KismetRunner.ACTOR_META, "p.Train")
+	train.collision_layer = 1
+	var zone := Area3D.new()
+	zone.set_meta(KismetRunner.ACTOR_META, "p.Zone")
+	zone.collision_mask = 1
+	level.add_child(train)
+	level.add_child(runner)
+	runner.add_child(zone)
+	add_child_autofree(level)
+	await step(2)
+	runner.bind(level)
+	assert_eq(train.collision_layer, 0, "the train starts solid")
+	assert_eq(zone.collision_mask, 1, "the zone on it was switched off with it")
+
+
+## A box that kills is felt where it is: raised as far as the one that ends the
+## chapter just over it, it takes whoever lands there first.
+func test_a_riding_zone_that_kills_is_not_felt_higher_than_it_is() -> void:
+	var runner := KismetRunner.new()
+	var graph := KismetGraph.new()
+	graph.nodes = {
+		"hit": _n("SeqEvent_Touch", [["Touched", [["gate", 0]]]], {originator = "p.Front"}),
+		"gate": _n("SeqAct_Gate", [["Out", [["fail", 0]]]]),
+		"fail": _n("SeqAct_TdPlayerFail"),
+		"won": _n("SeqEvent_Touch", [["Touched", [["end", 0]]]], {originator = "p.Roof"}),
+		"end": _probe("end"),
+	}
+	runner.graph = graph
+	autofree(runner)
+	runner._nodes = graph.nodes
+	runner._events_of = {"p.Front": ["hit"], "p.Roof": ["won"]}
+	assert_true(runner._kills("p.Front"))
+	assert_false(runner._kills("p.Roof"))
+
+
+## A cutscene that leads on only when it is skipped leads on when it is over too.
+func test_a_cutscene_with_nothing_after_it_but_the_skip_goes_on_from_that() -> void:
+	for plain: bool in [false, true]:
+		var made := await _runner({
+			"e": _n("SeqEvent_LevelBeginning", [["Out", [["cs", 0]]]]),
+			"cs": _n("SeqAct_Interp", [["Completed", [["after", 0]] if plain else []], ["Aborted", [["skipped", 0]]]],
+				{length = 0.05, cutscene = true}),
+			"after": _probe("after"), "skipped": _probe("skipped"),
+		})
+		_event(made["runner"], "e")
+		await step(10)
+		assert_eq(_reached(made["runner"], "skipped"), 0 if plain else 1)
+		assert_eq(_reached(made["runner"], "after"), 1 if plain else 0)
+
+
+func test_a_checkpoint_loaded_is_also_activated() -> void:
+	var made := await _runner({
+		"l": _n("SeqEvt_TdCheckpointLoaded", [["Out", [["loaded", 0]]]], {originator = "p.Start"}),
+		"a": _n("SeqEvt_TdCheckpointActivated", [["Out", [["activated", 0]]]], {originator = "p.Start"}),
+		"loaded": _probe("loaded"), "activated": _probe("activated"),
+	})
+	var runner: KismetRunner = made["runner"]
+	runner.checkpoint_actors = {"Start": "p.Start"}
+	runner._start_level("Start")
+	assert_eq(_reached(runner, "loaded"), 1)
+	assert_eq(_reached(runner, "activated"), 1)

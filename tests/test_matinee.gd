@@ -126,3 +126,19 @@ func test_what_rides_an_absolute_track_is_not_carried_twice_by_the_next_sequence
 	assert_almost_eq(rig.target.global_position.y, built.y + 1.0, 0.01)
 	rig.root.queue_free()
 	await step(1)
+
+
+## A track relative to where its target was built counts from its FIRST key: a lift
+## whose first key is 40 m off its start does not begin by jumping 40 m.
+func test_a_relative_track_counts_from_its_first_key() -> void:
+	var rig := _rig()
+	rig.matinee.tracks[0]["absolute"] = false
+	rig.matinee.tracks[0]["pos_values"] = PackedVector3Array([Vector3(40, 0, 0), Vector3(40, 5, 0)])
+	await step(1)
+	rig.matinee.play()
+	await step(1)
+	assert_almost_eq(rig.target.global_position.x, 1.0, 0.01, "it jumped as it began")
+	await step(12)
+	assert_almost_eq(rig.target.global_position, Vector3(1, 7, 3), Vector3.ONE * 0.01)
+	rig.root.queue_free()
+	await step(1)

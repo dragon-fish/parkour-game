@@ -50,7 +50,7 @@ const TOUCH_REACH := 0.03
 ## The same for a volume that rides something. The one on the Factory's train is
 ## 0.24 m thick on its roof, and the player drops onto it from a height that kills:
 ## it has to be felt before the landing is.
-const RIDING_REACH := 1.0
+const RIDING_REACH := 2.0
 ## Seconds a Gate that is about to load a stretch still lets through a touch it
 ## turned away. The Mall's opens when the door the player barged has shut behind
 ## them, 3.2 s, and at a run they are through both its volumes in 2.3.
@@ -74,6 +74,14 @@ const NOT_PRESSED := ["Unused", "Aborted"]
 ## here has one. The Shard's server hall opens its far doors on four clusters shot
 ## to pieces, and without this the chapter ends in that room.
 const DONE_WITHOUT_A_GUN := ["servers_destroyed"]
+## What has to be shot at a moment of its own: remote event -> the actor hit, and
+## how many seconds after. The Convoy's prison van is stopped from a window with a
+## sniper rifle; missed, the chapter is failed. The hit has to come once the van is
+## on screen and before its scene's PONR, 6.8 s in: it swaps the van for the one
+## that has been skidding along the same path all the while.
+const SHOT_WITHOUT_A_GUN := {
+	"truckapp": {actor = "convoy_chase_spt.DynamicBlockingVolume_0", after = 2.5},
+}
 const LEVEL_START := ["SeqEvent_LevelLoaded", "SeqEvent_LevelStartup", "SeqEvent_LevelBeginning"]
 ## [ME:CONFIRMED] no jump, no crouch and walking pace in a lift car; the
 ## original says so with SeqAct_TdInElevator on the car's button.
@@ -220,7 +228,7 @@ func bind(level: Node) -> void:
 			if touched and not node is Area3D and node.get_node_or_null("Mesh") is MeshInstance3D:
 				node = _touch_area_of(node as Node3D)
 			elif touched and node is Area3D:
-				_reach_up(node as Area3D, RIDING_REACH if graph.actors.get(actor, {}).has("base") else TOUCH_REACH)
+				_reach_up(node as Area3D, RIDING_REACH if graph.actors.get(actor, {}).has("base") and not _kills(actor) else TOUCH_REACH)
 			_listen(actor, node)
 	for id: String in _by_class.get("SeqAct_TdCheckpoint", []):
 		for actor: String in _nodes[id].get("touched_by", []):
@@ -305,6 +313,23 @@ func _hang_on_base(actor: String) -> void:
 	for node: Node in _actors.get(actor, []):
 		if node is Area3D and node.get_parent() == self:
 			node.reparent(bases[0])
+
+
+## Whether touching an actor is what kills. Such a box is NOT felt higher than it
+## is: the Factory's trains carry one just under the roof and the chapter's end
+## just over it, and raised past the roof it took whoever landed there first.
+func _kills(actor: String) -> bool:
+	var todo: Array = _events_of.get(actor, []).duplicate()
+	for step in 3:
+		var next: Array = []
+		for id: String in todo:
+			if _nodes[id]["cls"] in ["SeqAct_TdPlayerFail", "SeqAct_CauseDamage"]:
+				return true
+			for out: Dictionary in _nodes[id]["outs"]:
+				for to: Array in out["to"]:
+					next.append(to[0])
+		todo = next
+	return false
 
 
 ## The volume felt `reach` metres higher: each of its shapes once more, raised.
@@ -404,10 +429,17 @@ func _start_level(label: String) -> void:
 		if (_starts_with_its_package(_nodes[id]) or (cls == "SeqEvent_LevelReset" and _starts > 1)) and _is_loaded(_nodes[id]["package"]):
 			_fire_event(id, ["Loaded and Visible", "Out"])
 	var actor: String = checkpoint_actors.get(label, "")
-	for id: String in _events_of.get(actor, []):
-		if _nodes[id]["cls"] == "SeqEvt_TdCheckpointLoaded":
-			_fire_event(id, [])
+	# [ME:CONFIRMED TdSPStoryGame.TriggerEventsOnLevelReload] BOTH events, on
+	# every load. The openings of the Cranes, the Mall and the Scraper hang off
+	# Activated alone, and the Mall's room has no other way out.
+	_fire_checkpoint(actor, ["SeqEvt_TdCheckpointLoaded", "SeqEvt_TdCheckpointActivated"])
 	_drain()
+
+
+func _fire_checkpoint(actor: String, classes: Array[String]) -> void:
+	for id: String in _events_of.get(actor, []):
+		if _nodes[id]["cls"] in classes:
+			_fire_event(id, [])
 
 
 func _on_packages_changed(loaded: Array[String], unloaded: Array[String]) -> void:
@@ -426,6 +458,13 @@ func _starts_with_its_package(node: Dictionary) -> bool:
 	if node["cls"] in LEVEL_START:
 		return true
 	return node["cls"] == "SeqEvent_RemoteEvent" and str(_prop(node, "EventName", "")) in DONE_WITHOUT_A_GUN
+
+
+func _shoot_for(event: String) -> void:
+	var shot: Dictionary = SHOT_WITHOUT_A_GUN.get(event, {})
+	for id: String in _events_of.get(shot.get("actor", ""), []):
+		if _nodes[id]["cls"] in DAMAGED:
+			_timers.append({at = _clock + float(shot["after"]), node = id, shot = true})
 
 
 func _forget_package(key: String) -> void:
@@ -542,6 +581,8 @@ func _physics_process(delta: float) -> void:
 		for timer in due:
 			if timer.has("output"):
 				_fire(timer.node, timer.output, false)
+			elif timer.has("shot"):
+				_fire_event(timer.node, [])
 			else:
 				_queue.append([timer.node, timer.input])
 	for id: String in _playing.keys():
@@ -648,6 +689,7 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			_tell("remote event '%s' -> %d listening" % [_prop(node, "EventName", ""), heard.size()])
 			for listener: String in heard:
 				_fire_event(listener, [])
+			_shoot_for(str(_prop(node, "EventName", "")).to_lower())
 			_fire(id, 0)
 		"Sequence":
 			# Activated on an input: that input's SequenceActivated, inside.
@@ -844,6 +886,9 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			# swings shut for good, and ends by reaching the checkpoint outside
 			# it; played through in a frame, the body is still inside.
 			var reached := _checkpoint_named(node)
+			# [ME:CONFIRMED TdCheckpoint.OnTdCheckpoint] reaching one says so.
+			for actor: String in _targets(node, "Checkpoint"):
+				_fire_checkpoint(actor, ["SeqEvt_TdCheckpointActivated"])
 			if reached != null and not _carried and node.get("touched_only", false) \
 					and reached.has_meta(Checkpoint.SHAPED_META):
 				_fire(id, 0)
@@ -1028,11 +1073,20 @@ func _run_interp(id: String, node: Dictionary, input: int, state: Dictionary) ->
 			_drive_matinee(id, "play" if state["direction"] > 0 else "reverse")
 	state["at"] = at
 	_playing[id] = true
+	# SAID, not left to the node to work out. It rewinds itself only from its
+	# own idea of the end, and the two lengths are rounded separately: stopped
+	# at 17.3333 of 17.333334 s, the Mall's trains had that last sliver left to
+	# run on their second lap and never came back.
+	_seek_matinee(id, at)
 	_tell("sequence %s %s from %.2f of %.2f s%s  %s" % [id, "plays" if int(state["direction"]) > 0 else "reverses", at, length,
 			"" if _matinees.has(node.get("matinee", "")) else " (nothing of it is built)", node.get("comment", "")])
 	if node.get("cutscene", false) and int(state["direction"]) > 0 and not _has_a_cast(node):
 		_say_cutscene(id, node, length)
 	_interp_events(id, node, at, at, int(state["direction"]), true)
+
+
+func _leads_on(node: Dictionary, output: String) -> bool:
+	return (node["outs"] as Array).any(func(out: Dictionary) -> bool: return out["name"] == output and not (out["to"] as Array).is_empty())
 
 
 ## Whether there is anything of this sequence to WATCH: a cutscene whose
@@ -1131,6 +1185,11 @@ func _advance_interp(id: String, delta: float) -> void:
 		_drive_matinee(id, "stop")
 		_fire_named(id, ["Completed"])
 		if node.get("cutscene", false):
+			# The Factory's two endings go on from nowhere but Aborted, the skip:
+			# played out, the original has the player ride the train to a trigger
+			# 400 m on, and nobody is attached to anything here.
+			if not _leads_on(node, "Completed"):
+				_fire_named(id, ["Aborted"])
 			# THE BODY FOLLOWS THE VIEW OUT. A first-person cutscene's only
 			# player teleport is keyed at 0 -- it puts the body ON the stand-in
 			# -- and the scene then walks the stand-in its whole length. The
@@ -1304,6 +1363,9 @@ const COLLISION_MODES := {
 }
 
 
+## An actor's own bodies, not those of another actor hung on it: the Factory's far
+## train starts as a picture, and the volume on its roof that ends the chapter
+## has to be felt all the same.
 func _set_layers(node: Node, mode: int) -> void:
 	var todo: Array[Node] = [node]
 	while not todo.is_empty():
@@ -1314,7 +1376,9 @@ func _set_layers(node: Node, mode: int) -> void:
 			# Its package has a say too: see PackagePresence.kismet_allows().
 			var present: bool = _presence == null or _presence.is_body_present(body)
 			PackagePresence.set_colliding(body, present and PackagePresence.kismet_allows(body))
-		todo.append_array(at.get_children())
+		for child in at.get_children():
+			if not child.has_meta(ACTOR_META):
+				todo.append(child)
 
 
 ## A placement's mesh AND what it collides with: the subway swaps a clear
