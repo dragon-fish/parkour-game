@@ -49,6 +49,8 @@ class FallReport:
 ## body left touching a surface hits it at time 0 on any later move into it,
 ## and floating-point noise decides which moves those are.
 const SKIN := 0.004
+## A descent may meet two sides before reaching the floor.
+const MAX_DESCENT_CONTACTS := 3
 ## How far in from an edge, and above it, a top's own normal is read; metres.
 const EDGE_INSET := 0.02
 ## A contact this far above the base's plane or lower is on the base, not the
@@ -295,31 +297,60 @@ func _standing_normal(hit: DfShapeSweeper.Hit) -> Vector3:
 	var inward := Vector3(-hit.normal.x, 0.0, -hit.normal.z)
 	if inward.length_squared() < 1e-8:
 		return hit.normal
-	var from := hit.point + inward.normalized() * EDGE_INSET
-	from.y += EDGE_INSET
-	var top := sweeper.raycast(from, Vector3(from.x, from.y - 2.0 * EDGE_INSET, from.z))
+	# Start above the contact, not inside the obstacle. An inset vertical
+	# ray can start behind a wall and read a covered top as a step.
+	var from := hit.point + Vector3.UP * EDGE_INSET
+	var to := hit.point + (inward.normalized() + Vector3.DOWN) * EDGE_INSET
+	var top := sweeper.raycast(from, to)
 	return top.normal if top.hit and top.normal.y >= walkable_floor_y else hit.normal
 
 ## Looks for a walkable floor within one step down. With `settle`, the body is
 ## then put at its hover height above it.
 func probe_floor(settle: bool) -> bool:
 	var reach := max_step_down_height + FLOOR_DIST
-	var hit := sweep(Vector3(0.0, -reach, 0.0))
-	floor_hit = hit if hit.hit else null
-	if hit.hit:
+	var offset := Vector3.ZERO
+	var delta := Vector3.DOWN * reach
+	var hit: DfShapeSweeper.Hit
+	# As in fall(), a side hit can precede the supporting face. Slide
+	# the unspent probe down the obstacle, without moving the body until
+	# a walkable contact is confirmed.
+	for i in MAX_DESCENT_CONTACTS:
+		hit = sweep(delta, position + offset)
+		if not hit.hit:
+			break
+		offset += delta * hit.time
+		var rest := delta * (1.0 - hit.time)
+		if i > 0:
+			hit.time = -offset.y / reach
 		hit.normal = _standing_normal(hit)
-	if not hit.hit or hit.normal.y < walkable_floor_y:
-		on_floor = false
-		floor_distance = reach * hit.time if hit.hit else INF
-		floor_normal = hit.normal if hit.hit else Vector3.UP
-		return false
-	on_floor = true
-	floor_normal = hit.normal
-	floor_distance = reach * hit.time
-	if settle and (floor_distance < FLOOR_DIST_MIN or floor_distance > FLOOR_DIST_MAX):
+		if hit.normal.y >= walkable_floor_y:
+			if i > 0 and not _under_sole(hit, offset):
+				hit = DfShapeSweeper.no_hit()
+			break
+		offset += hit.normal * SKIN
+		delta = rest.slide(hit.normal)
+	floor_hit = hit if hit.hit else null
+	on_floor = hit.hit and hit.normal.y >= walkable_floor_y
+	floor_normal = hit.normal if hit.hit else Vector3.UP
+	floor_distance = reach * hit.time if hit.hit else INF
+	if on_floor and settle and (floor_distance < FLOOR_DIST_MIN or floor_distance > FLOOR_DIST_MAX):
+		position.x += offset.x
+		position.z += offset.z
 		position.y += FLOOR_DIST - floor_distance
 		floor_distance = FLOOR_DIST
-	return true
+	return on_floor
+
+## Sliding the query must not extend the sole across a gap. Jolt may
+## report any point on a broad contact patch, including the far rim of
+## the shifted foot. In that case check the same surface under the foot.
+func _under_sole(hit: DfShapeSweeper.Hit, offset: Vector3) -> bool:
+	var shift := Vector3(offset.x, 0.0, offset.z)
+	var outward := shift.normalized()
+	if (hit.point - position).dot(outward) <= DfShapeSweeper.support(_shape, outward):
+		return true
+	var at := hit.point - shift
+	var top := sweeper.raycast(at + Vector3.UP * EDGE_INSET, at - Vector3.UP * EDGE_INSET)
+	return top.hit and top.body == hit.body and top.normal.y >= walkable_floor_y
 
 ## One tick in the air. The velocity handed in comes back in the report with
 ## what a surface stopped taken out of it; the caller writes it back. dfgk's
@@ -331,7 +362,7 @@ func fall(velocity: Vector3, dt: float) -> FallReport:
 	var report := FallReport.new()
 	var delta := velocity * dt
 	var i := 0
-	while i < 3 and delta.length_squared() > 1e-12:
+	while i < MAX_DESCENT_CONTACTS and delta.length_squared() > 1e-12:
 		i += 1
 		var hit := move(delta)
 		if not hit.hit:
