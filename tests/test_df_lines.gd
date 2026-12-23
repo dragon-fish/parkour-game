@@ -697,3 +697,50 @@ func test_a_cable_with_a_corridor_is_caught_from_well_below_but_not_from_beside(
 				fastest = maxf(fastest, c.velocity.length())
 		assert_eq(caught, case[2], "from %.1f beside, at %.0f" % [case[0], case[1]])
 		assert_lt(fastest, 12.0, "yanked up to the cable")
+
+## The ladder's own model, and a body that is stopped by it as the player's is.
+func _ladder_model() -> void:
+	w.box(Vector3(0, 2.5, -4), Vector3(0.7, 5, 0.08)).collision_layer = DfLevelLines.LADDER_LAYER
+	w.character.body.sweeper.collision_mask |= DfLevelLines.LADDER_LAYER
+
+## A ladder with a model that blocks, its rails on over the deck behind it.
+func _solid_ladder() -> void:
+	_fresh()
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 5, -4)]}])
+	w.box(Vector3(0, 2.015, -7), Vector3(5, 4.03, 5.6))
+	_ladder_model()
+
+func test_a_solid_ladder_is_caught_climbed_and_left_onto_its_deck() -> void:
+	_solid_ladder()
+	var c := w.character
+	w.place(Vector3(0, 0, -3.4))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 4.03, 0.01)
+	assert_lt(c.footing.z, -4.0)
+
+func test_a_solid_ladder_is_not_walked_through_from_behind() -> void:
+	_fresh()
+	var c := w.character
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 5, -4)]}])
+	_ladder_model()
+	w.place(Vector3(0, 0, -6), PI)
+	w.input.set_move(0, 1)
+	w.step(120)
+	assert_eq(c.moves.current_name, MoveNames.WALKING)
+	assert_lt(c.footing.z, -4.0)
+
+func test_walking_out_over_a_ladder_from_its_deck_climbs_down_it() -> void:
+	_solid_ladder()
+	var c := w.character
+	w.place(Vector3(0.1, 4.03, -6), PI)
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.step(150)
+	assert_eq(c.moves.current_name, MoveNames.LADDER, "still held, forward took it back up")
+	assert_gt(c.footing.z, -4.0, "not on the ladder's front")
+	assert_lt(absf(DfCharacter.wrap_angle(c.yaw)), 0.2, "not turned to the ladder")
+	w.input.set_move(0, -1)
+	_until(MoveNames.WALKING)
+	assert_almost_eq(c.footing.y, 0.0, 0.01)

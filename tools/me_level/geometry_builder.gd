@@ -33,8 +33,10 @@ const SHADOW_LIGHT_RANGE_M := 25.0
 ## in most chapters and ZipLinePiece01 in the Mall, and listing them one at a
 ## time meant the Mall's cable kept its per-poly collision -- a body hanging
 ## 0.9 m under it rode two metres before the cable it hung from threw it off.
-const GRIP_MESH_MARKERS: Array[String] = ["LadderSystem", "SwingPole",
-		"ZipLine", "S_Cable_01"]
+## NOT LADDERS: freed, one is walked through from behind. See LADDER_MESH_MARKERS.
+const GRIP_MESH_MARKERS: Array[String] = ["SwingPole", "ZipLine", "S_Cable_01"]
+## Ladders keep the collision the original gave them, on a layer of their own.
+const LADDER_MESH_MARKERS: Array[String] = ["LadderSystem", "SteelLadder"]
 ## Exceptions to the families above, matched whole. The 5.6 m S_ZipLineBase_01
 ## post is the one part of a zipline a runner can collide with and should:
 ## running through the post reads wrong, and only its brackets and its cable
@@ -119,6 +121,8 @@ func build(manifest: Dictionary, root_name: String) -> Node3D:
 			node.name = names.take(mesh_name)
 		else:
 			node = Node3D.new() if collision == "none" else StaticBody3D.new()
+			if node is StaticBody3D and _is_ladder(mesh_name):
+				(node as StaticBody3D).collision_layer = DfLevelLines.LADDER_LAYER
 			node.name = names.take(mesh_name)
 		node.set_meta("me_collision", collision)
 		node.set_meta(Common.PACKAGE_META, Common.package_key(placement["package"]))
@@ -906,6 +910,10 @@ func _add_shape(node: Node3D, shape: Shape3D, name: String, offset := Vector3.ZE
 	collision.shape = shape
 	collision.position = offset
 	node.add_child(collision)
+
+
+static func _is_ladder(mesh_name: String) -> bool:
+	return LADDER_MESH_MARKERS.any(func(marker: String) -> bool: return mesh_name.contains(marker))
 
 
 func _is_grip(mesh_name: String, placement: Dictionary, pipe_line: PackedVector3Array) -> bool:

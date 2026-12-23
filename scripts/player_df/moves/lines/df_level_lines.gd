@@ -6,6 +6,10 @@ extends RefCounted
 ## a line stamped with CORRIDOR_META has its own (0.6 to 2.2, 1.6 to 4.8, 0.1 to
 ## 2.1), which is how a level says a cable is to be jumped for from well below.
 const CABLE_CORRIDOR := Vector3(1.3, 2.9, 1.1)
+## The collision layer of a ladder's own model, which stops a body walking into it
+## and nothing asked by one climbing it: DfLadderMove. The ME port sees no such
+## layer and passes through, as it was built to.
+const LADDER_LAYER := 1 << 23
 ## Set by the ME importer: ShellBuilder.corridor_of().
 const CORRIDOR_META := &"line_corridor"
 

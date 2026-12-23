@@ -32,9 +32,13 @@ func test_the_zipline_post_stays_solid() -> void:
 	assert_false(_is_grip("S_ZipLineBase_01"), "the zipline post lost its collision")
 	assert_false(_is_grip("S_ZipLineBase_01@Mall_R1"), "a variant of the post lost its collision")
 
-func test_the_ladder_and_swing_families_are_passed_into() -> void:
-	for mesh_name in ["S_LadderSystem_01a", "S_LadderSystem_01b", "S_LadderSystem_01c",
-			"S_SwingPole_01b", "S_SwingPole_01c", "S_SwingPole_01d", "S_SwingPole_01e",
+func test_a_ladder_stays_solid_on_a_layer_of_its_own() -> void:
+	for mesh_name in ["S_LadderSystem_01a", "S_LadderSystem_01b", "S_LadderSystem_01c", "S_SteelLadder_01a"]:
+		assert_false(_is_grip(mesh_name), "%s could be walked through from behind" % mesh_name)
+		assert_true(GeometryBuilder._is_ladder(mesh_name), mesh_name)
+
+func test_the_swing_family_is_passed_into() -> void:
+	for mesh_name in ["S_SwingPole_01b", "S_SwingPole_01c", "S_SwingPole_01d", "S_SwingPole_01e",
 			"S_SwingPole_01f", "S_Cable_01"]:
 		assert_true(_is_grip(mesh_name), "%s should be passed into, not collided with" % mesh_name)
 

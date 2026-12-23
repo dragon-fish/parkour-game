@@ -10,6 +10,10 @@ extends DfAlongLineMove
 # metre over its deck. DO NOT climb off at the height the ladder ends: the body
 # is then lifted over the rails and dropped. A pipe up a wall has no deck, and
 # the hands stop at its end.
+#
+# A LADDER IS SOLID (DfLevelLines.LADDER_LAYER), so nobody walks through one from
+# behind. Its rails would then bar the way down it from the deck too: walked at
+# from there, it is climbed onto over the top (_offer_from_deck()).
 
 ## ME IntoClimb.CanDoMove: the facing may point this far off the ladder (cosine)
 ## and still catch it.
@@ -19,7 +23,18 @@ const SIDE_ON := 0.1
 ## SIDE_ON the pipe goes by within a hand's breadth.
 const SIDE_ON_ALONG := 0.77
 const LEAVING := 0.5
+## [ME:CONFIRMED TdMove_IntoClimb] from the deck, how squarely the body walks out
+## over the ladder (cosine).
+const OUT_OVER := 0.85
+## How far to either side of the ladder's middle it may do so, metres.
+const DECK_SIDE := 0.45
 
+## Whether the ladder was caught from the deck over it, and until when the body is
+## still on its way down onto it.
+var _from_deck := false
+var _entering := false
+## Forward took the body off the deck: held on, it would climb straight back up.
+var _forward_spent := false
 var _exit_start: Variant = null
 var _exit_time := 0.0
 var _exit_whole := 0.0
@@ -40,15 +55,59 @@ func _turned() -> float:
 	return absf(DfCharacter.wrap_angle(character.yaw - DfLinePath.yaw_of(-path.front)))
 
 func _climbing() -> bool:
-	return absf(character.input.move.y) > 0.1 and _turned() <= deg_to_rad(_grip.shimmy_assist_angle_deg)
+	return absf(_push()) > 0.1 and _turned() <= deg_to_rad(_grip.shimmy_assist_angle_deg)
+
+func _push() -> float:
+	return minf(character.input.move.y, 0.0) if _forward_spent else character.input.move.y
 
 func look_limits() -> DfLookLimits:
+	if _entering:
+		return null
 	return _grip.grip_limits(DfLinePath.yaw_of(-path.front), _climbing(), _exit_start != null)
 
 func _contact() -> Vector3:
 	var hand: Vector3 = character.footing
 	hand.y += line_cfg.ladder_hands
 	return hand
+
+func offer(from: DfMove) -> bool:
+	_from_deck = false
+	var before := _past_ladders()
+	var taken := super(from) or _offer_from_deck(from)
+	character.body.sweeper.collision_mask = before
+	return taken
+
+## Stops the queries seeing ladders; answers the mask to put back.
+func _past_ladders() -> int:
+	var sweeper = character.body.sweeper
+	var before: int = sweeper.collision_mask
+	sweeper.collision_mask = before & ~DfLevelLines.LADDER_LAYER
+	return before
+
+## [ME:CONFIRMED TdMove_IntoClimb] a body on the deck a ladder leads to, walking
+## out over the ladder, turns and climbs onto it. Not a pipe.
+func _offer_from_deck(from: DfMove) -> bool:
+	var c = character
+	if from.name != MoveNames.WALKING or not c.grounded or c.input.move.y <= 0.0 \
+			or c.input.crouch_held or c.input.jump_pressed or c.body.shape_height < c.standing_height - 0.001:
+		return false
+	for candidate: DfLinePath in paths:
+		if candidate.pipe or candidate.ready_at > c.telemetry.tick or candidate.length < line_cfg.ladder_hands \
+				or c.forward.dot(candidate.front) < OUT_OVER:
+			continue
+		var top := candidate.at(candidate.length).position
+		var off: Vector3 = c.footing - top
+		var behind := -off.dot(candidate.front)
+		if behind < 0.0 or behind > line_cfg.deck_reach or absf(off.dot(DfLinePath.right_of(candidate.front))) > DECK_SIDE \
+				or off.y < -line_cfg.deck_under or off.y > line_cfg.deck_over_rim:
+			continue
+		if not _is_open(candidate, top, c.footing) or not c.fits_standing_at(_footing_on(candidate, candidate.length)):
+			continue
+		path = candidate
+		offset = candidate.length
+		_from_deck = true
+		return true
+	return false
 
 func _accepts(p_path: DfLinePath, point: Vector3, _tangent: Vector3, _offset: float) -> bool:
 	var c = character
@@ -142,7 +201,7 @@ func _deck_behind() -> Variant:
 	var back: float = c.body.shape_half_width + 0.05
 	while back <= line_cfg.deck_reach:
 		var at: Variant = _deck_at(top, back)
-		if at != null and _is_open(top, at):
+		if at != null and _is_open(path, top, at):
 			if at.y - top.y <= line_cfg.deck_over_rim:
 				return at
 			var further: Variant = _deck_at(top, back + 2.0 * c.body.shape_half_width)
@@ -161,14 +220,21 @@ func _deck_at(top: Vector3, back: float) -> Variant:
 		if is_nan(rise):
 			continue
 		var at := base + Vector3.UP * rise
-		return at if rise > 0.0 and c.fits_standing_at(at) else null
+		# Found past the ladder, which a deck level with its top would else be
+		# taken for, but clear of it: the body stands there once it lets go.
+		var sweeper = c.body.sweeper
+		var before: int = sweeper.collision_mask
+		sweeper.collision_mask = before | DfLevelLines.LADDER_LAYER
+		var fits: bool = rise > 0.0 and c.fits_standing_at(at)
+		sweeper.collision_mask = before
+		return at if fits else null
 	return null
 
 ## Whether nothing stands between the ladder and a body on the deck at `at`. Asked
 ## of rays from just behind the ladder: its own rails are no obstacle to it.
-func _is_open(top: Vector3, at: Vector3) -> bool:
+func _is_open(p_path: DfLinePath, top: Vector3, at: Vector3) -> bool:
 	for up: float in [0.5, 1.1]:
-		var from := Vector3(top.x, at.y + up, top.z) - path.front * 0.1
+		var from := Vector3(top.x, at.y + up, top.z) - p_path.front * 0.1
 		if character.probes.buried(from) or character.body.sweeper.raycast(from, Vector3(at.x, from.y, at.z)).hit:
 			return false
 	return true
@@ -178,7 +244,19 @@ func enter(from: StringName, payload: Variant = null) -> void:
 	if payload != null:
 		path = payload.ladder
 		offset = payload.offset
+		_from_deck = false
+	_past_ladders()
 	super.enter(from, payload)
+	_entering = _from_deck
+	_forward_spent = _from_deck
+	if _from_deck:
+		_attach_time = line_cfg.deck_time
+		character.sweep_look(DfCharacter.wrap_angle(DfLinePath.yaw_of(-path.front) - character.yaw), _attach_time)
+
+func exit(to: StringName) -> void:
+	character.body.sweeper.collision_mask |= DfLevelLines.LADDER_LAYER
+	_entering = false
+	super(to)
 
 func _attach() -> void:
 	_exit_start = null
@@ -201,7 +279,7 @@ func show_hold(out: DfMovePose, p_path: DfLinePath, p_offset: float) -> void:
 func pose() -> DfMovePose:
 	var front := path.front
 	var v: float = character.velocity.y
-	var variant := "exit" if _exit_start != null else ("idle" if absf(v) < 0.05 else ("up" if v > 0.0 else "down"))
+	var variant := "exit" if _exit_start != null else "down" if _entering else ("idle" if absf(v) < 0.05 else ("up" if v > 0.0 else "down"))
 	var lip := path.at(path.length).position
 	if _exit_start != null:
 		lip.y = _deck.y
@@ -212,26 +290,36 @@ func pose() -> DfMovePose:
 		out.ledge = {lip = lip, face_normal = front}
 	return out
 
+## The body `share` of the way between the ladder and its deck, on one curve that
+## goes up and down at `out`, clear of the deck's edge, and level over it. Placed,
+## not swept: the way was asked before it began, and the rails stand beside it.
+func _carry(from: Vector3, to: Vector3, out: Vector3, share: float, dt: float) -> void:
+	var c = character
+	var t := clampf(share, 0.0, 1.0)
+	t = t * t * (3.0 - 2.0 * t)
+	var over := Vector3(out.x, maxf(from.y, to.y), out.z)
+	var feet := from.lerp(over, t).lerp(over.lerp(to, t), t)
+	c.velocity = (feet - c.footing) / dt
+	c.place_footing(feet)
+	c.fall.reset(c.body.feet.y)
+
 func tick(dt: float) -> StringName:
 	var c = character
 	var front := path.front
 	var jump: bool = c.consume_buffered_jump()
 	if _exit_start != null:
-		# One curve, up first and then in, level as it arrives. Placed, not swept:
-		# the way was asked before it began, and the rails stand beside it.
 		_exit_time += dt
-		var t := clampf(_exit_time / _exit_whole, 0.0, 1.0)
-		t = t * t * (3.0 - 2.0 * t)
-		var from: Vector3 = _exit_start
-		var over := Vector3(from.x, maxf(from.y, _deck.y), from.z)
-		var feet := from.lerp(over, t).lerp(over.lerp(_deck, t), t)
-		c.velocity = (feet - c.footing) / dt
-		c.place_footing(feet)
-		c.fall.reset(c.body.feet.y)
+		_carry(_exit_start, _deck, _exit_start, _exit_time / _exit_whole, dt)
 		if _exit_time < _exit_whole:
 			return &""
 		c.velocity = c.wish_direction() * _grip.mantle_exit_speed
 		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
+	if _entering:
+		var hang := _footing_on(path, offset)
+		_carry(_entry, hang, hang, c.moves.time / _attach_time, dt)
+		_entering = c.moves.time < _attach_time
+		return &""
+	_forward_spent = _forward_spent and c.input.move.y > 0.1
 	if c.consume_down():
 		return _release(front * 1.0, false)
 	if jump:
@@ -240,7 +328,7 @@ func tick(dt: float) -> StringName:
 			return other
 	if jump and can_enter(MoveNames.JUMP) and _turned() > deg_to_rad(_grip.jump_angle_deg):
 		return _release(_grip.jump_velocity(c.forward, c.pitch), false)
-	var speed: float = c.input.move.y * line_cfg.climb_speed if _climbing() else 0.0
+	var speed: float = _push() * line_cfg.climb_speed if _climbing() else 0.0
 	if not _climbing():
 		_grip.look_behind(c, DfLinePath.yaw_of(-front))
 	var low := _bottom_offset

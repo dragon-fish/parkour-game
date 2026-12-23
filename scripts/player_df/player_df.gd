@@ -195,7 +195,7 @@ func _ready() -> void:
 	_collision.shape = _shape
 	sweeper = DfShapeSweeper.new(get_world_3d())
 	sweeper.exclude = [get_rid()]
-	sweeper.collision_mask = collision_mask
+	sweeper.collision_mask = collision_mask | DfLevelLines.LADDER_LAYER
 	character = DfCharacter.new(sweeper, config, _gate)
 	character.on_move_changed = _on_move_changed
 	rules = DfLevelRules.new(character)
