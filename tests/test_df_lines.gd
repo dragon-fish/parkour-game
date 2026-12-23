@@ -217,6 +217,7 @@ func test_a_ladder_higher_than_its_deck_is_left_onto_the_deck_and_not_over_the_t
 		left = i
 		if topped < 0 and c.moves.pose.variant == "exit":
 			topped = i
+			assert_eq(c.moves.cue, DfCue.Kind.HELD, "carried without a sign of it")
 		highest = maxf(highest, c.footing.y)
 		if seen.is_empty() or seen[-1] != c.moves.current_name:
 			seen.append(c.moves.current_name)
@@ -737,7 +738,9 @@ func test_walking_out_over_a_ladder_from_its_deck_climbs_down_it() -> void:
 	w.place(Vector3(0.1, 4.03, -6), PI)
 	w.input.set_move(0, 1)
 	_until(MoveNames.LADDER)
+	assert_eq(c.moves.cue, DfCue.Kind.HELD, "carried without a sign of it")
 	w.step(150)
+	assert_eq(c.moves.cue, DfCue.Kind.NONE, "still shown as carried once it climbs")
 	assert_eq(c.moves.current_name, MoveNames.LADDER, "still held, forward took it back up")
 	assert_gt(c.footing.z, -4.0, "not on the ladder's front")
 	assert_lt(absf(DfCharacter.wrap_angle(c.yaw)), 0.2, "not turned to the ladder")

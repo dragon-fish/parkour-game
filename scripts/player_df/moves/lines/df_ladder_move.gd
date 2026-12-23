@@ -267,6 +267,8 @@ func enter(from: StringName, payload: Variant = null) -> void:
 	_past_ladders()
 	super.enter(from, payload)
 	_entering = _from_deck
+	# On and off at the top the body is carried and reads no key.
+	cue = DfCue.Kind.HELD if _entering else DfCue.Kind.NONE
 	_forward_spent = _from_deck
 	if _from_deck:
 		_attach_time = line_cfg.deck_time
@@ -354,6 +356,8 @@ func tick(dt: float) -> StringName:
 		var hang := _footing_on(path, offset)
 		_carry(_entry, hang, hang, c.moves.time / _attach_time, dt)
 		_entering = c.moves.time < _attach_time
+		if not _entering:
+			cue = DfCue.Kind.NONE
 		return &""
 	_forward_spent = _forward_spent and c.input.move.y > 0.1
 	if c.consume_down():
@@ -386,4 +390,5 @@ func tick(dt: float) -> StringName:
 			_exit_start = feet
 			_exit_time = 0.0
 			_exit_whole = line_cfg.deck_time
+			cue = DfCue.Kind.HELD
 	return &""
