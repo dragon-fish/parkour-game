@@ -84,6 +84,8 @@ var _own_hang := false
 ## This body's own limbs, bent to the figure's targets.
 var _legs: DfLegRig
 var _arms: DfLegRig
+## Upper arm (x) and forearm (y) roll in radians, per side.
+var _roll: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 ## Metres of arm to spare hanging by the hands, of the arm with more; -INF for
 ## no hang this frame.
 var slack := -INF
@@ -334,6 +336,8 @@ func follow(seconds: float, clip: String) -> void:
 	# switching the line targets on and off snaps the wrists.
 	_arms.blend_contact(ik.arm_rig.line_contact, seconds, 0.11)
 	_legs.blend_contact(ik.rig.line_contact, seconds, 0.11)
+	for side in 2:
+		_share_grip_twist(side, seconds)
 	ik_usec = Time.get_ticks_usec() - ik_from
 	pose.commit()
 
@@ -405,6 +409,42 @@ func _reach(theirs: DfLegRig, mine: DfLegRig, forward: Vector3, seconds: float, 
 		mine.ways[side] = theirs.ways[side]
 		mine.reach(side, target, forward, true, theirs.anchors[side], soft)
 
+## Correct the final blended pose. Cancel each roll at the child so the
+## elbow, wrist and palm stay in place. Solve from the hand back because
+## a two-bone solve can spin the forearm rapidly during a grip change.
+func _share_grip_twist(side: int, seconds: float) -> void:
+	var arm := _arms.legs[side]
+	var hand := arm.foot
+	var forearm := arm.calf
+	var roll := _roll[side]
+	if _arms.reached[side]:
+		var wrist := _axial_twist(hand, pose.rotation[hand])
+		# Taper the remaining wrist roll to zero where +PI meets -PI.
+		var keep := deg_to_rad(24.0) * (1.0 - smoothstep(deg_to_rad(135.0), PI, absf(wrist)))
+		roll.y = move_toward(wrist, 0.0, keep)
+		var corrected := pose.rotation[forearm] * Quaternion(pose.position[hand].normalized(), roll.y)
+		var elbow := _axial_twist(forearm, corrected)
+		# Keep the upper arm on the same side of the half-turn cut.
+		if absf(elbow) > deg_to_rad(150.0) and elbow * roll.x < 0.0:
+			elbow -= signf(elbow) * TAU
+		var target := move_toward(elbow, 0.0, deg_to_rad(60.0)) * 0.6
+		roll.x = move_toward(roll.x, target, deg_to_rad(1200.0) * seconds)
+	else:
+		roll = roll.move_toward(Vector2.ZERO, deg_to_rad(1200.0) * seconds)
+	_roll[side] = roll
+	if roll.is_zero_approx():
+		return
+	var upper := Quaternion(pose.position[forearm].normalized(), roll.x)
+	var lower := Quaternion(pose.position[hand].normalized(), roll.y)
+	pose.set_rotation(arm.thigh, (pose.rotation[arm.thigh] * upper).normalized())
+	pose.set_rotation(forearm, (upper.inverse() * pose.rotation[forearm] * lower).normalized())
+	pose.set_rotation(hand, (lower.inverse() * pose.rotation[hand]).normalized())
+
+func _axial_twist(bone: int, rotation: Quaternion) -> float:
+	var delta := rotation * pose.rest_rotation[bone].inverse()
+	var along := Vector3(delta.x, delta.y, delta.z).dot(pose.position[bone].normalized())
+	return wrapf(2.0 * atan2(along, delta.w), -PI, PI)
+
 ## The neck and head joints in the world, this frame: what the first-person eye
 ## keeps clear of looking down.
 func collar() -> Array[Vector3]:
@@ -424,3 +464,4 @@ func hold_eyes(closed: bool) -> void:
 ## Forgets motion, as after a teleport.
 func reset() -> void:
 	springs.reset()
+	_roll.fill(Vector2.ZERO)
