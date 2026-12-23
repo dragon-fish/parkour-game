@@ -134,3 +134,47 @@ func test_a_button_is_pressed_facing_it_and_not_with_the_back_to_it() -> void:
 	zone.global_basis = Basis(-p.global_basis.z, Vector3.UP, (-p.global_basis.z).cross(Vector3.UP))
 	assert_false(p.use_trigger(zone), "it was pressed by a back turned to it")
 	assert_eq(pressed.size(), 1)
+
+## A door's target across the way, `ahead` metres off.
+func _door_target(ahead: float) -> KickTarget:
+	var p := _player()
+	var target := KickTarget.new()
+	var collision := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.6, 2.0, 0.04)
+	collision.shape = shape
+	target.add_child(collision)
+	arena.add_child(target)
+	target.global_transform = Transform3D(p.global_basis, p.global_position - p.global_basis.z * ahead)
+	return target
+
+func test_a_door_opens_for_whoever_runs_at_it_before_they_are_there() -> void:
+	await step(30)
+	var p := _player()
+	var input := DfScriptedInputSource.new()
+	p.use_input_source(input)
+	var target := _door_target(6.0)
+	# At the half of the door the target does not cover.
+	target.global_position += p.global_basis.x * 0.7
+	var opened_at: Array[float] = []
+	target.kicked.connect(func() -> void: opened_at.append(p.global_position.distance_to(target.global_position)))
+	await step(30)
+	assert_eq(opened_at.size(), 0, "it opened with nobody near")
+	input.set_move(0.0, 1.0)
+	await step(100)
+	assert_eq(opened_at.size(), 1, "a run at it opened it %d times" % opened_at.size())
+	if not opened_at.is_empty():
+		assert_gt(opened_at[0], 1.2, "it waited until the runner was against it")
+
+func test_a_door_run_past_stays_shut() -> void:
+	await step(30)
+	var p := _player()
+	var input := DfScriptedInputSource.new()
+	p.use_input_source(input)
+	var target := _door_target(3.0)
+	target.global_position += p.global_basis.x * 0.5
+	target.global_basis = target.global_basis.rotated(Vector3.UP, PI * 0.5)
+	watch_signals(target)
+	input.set_move(0.0, 1.0)
+	await step(60)
+	assert_signal_not_emitted(target, "kicked")

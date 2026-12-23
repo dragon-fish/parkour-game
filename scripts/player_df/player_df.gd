@@ -721,6 +721,42 @@ var _kick_left := 0.0
 func kick() -> void:
 	_kick_left = KICK_WAIT_S
 
+## A door opens for whoever runs at the side it can be kicked from: there is no kick
+## to see, so nothing would tell the player to press one. Asked this far ahead, in
+## seconds, so that a door is out of the way by the time a sprint is at it.
+const DOOR_LEAD_S := 0.4
+## And from this close, standing against it. From the body's centre.
+const DOOR_TOUCH_M := 0.7
+## Looked for this far to either side: what the original has kicked is on some doors
+## no more than half as wide as the door, and nothing shows which half.
+const DOOR_WIDTH_M: Array[float] = [0.0, -0.3, 0.3, -0.6, 0.6]
+## A door run past is not run at.
+const DOOR_FACING_COS := 0.6
+## One door is not asked again while it is still swinging.
+const DOOR_AGAIN_S := 1.0
+var _door: Object = null
+var _door_wait := 0.0
+
+func _open_the_door_ahead(delta: float) -> void:
+	_door_wait = maxf(_door_wait - delta, 0.0)
+	var going := Vector3(velocity.x, 0.0, velocity.z)
+	var speed := going.length()
+	var ahead := going / speed if speed > 1.0 else -global_basis.z
+	var reach := ahead * maxf(speed * DOOR_LEAD_S, DOOR_TOUCH_M)
+	var space := get_world_3d().direct_space_state
+	for aside: float in DOOR_WIDTH_M:
+		var from := global_position + ahead.cross(Vector3.UP) * aside
+		var ray := PhysicsRayQueryParameters3D.create(from, from + reach)
+		ray.exclude = [get_rid()]
+		var hit := space.intersect_ray(ray)
+		if hit.is_empty() or not hit.collider is KickTarget or -ahead.dot(hit.normal) < DOOR_FACING_COS \
+				or (hit.collider == _door and _door_wait > 0.0):
+			continue
+		_door = hit.collider
+		_door_wait = DOOR_AGAIN_S
+		BargeMove.hit_object(self, hit.collider, hit.position, hit.normal)
+		return
+
 func _try_kick(delta: float) -> void:
 	if _kick_left <= 0.0:
 		return
@@ -781,6 +817,7 @@ func _physics_process(delta: float) -> void:
 		death_time += delta
 	else:
 		_try_kick(delta)
+		_open_the_door_ahead(delta)
 		character.tick(delta)
 		rules.tick(delta)
 		begin_death()

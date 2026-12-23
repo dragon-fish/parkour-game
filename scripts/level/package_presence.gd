@@ -368,7 +368,9 @@ func adopt(body: CollisionObject3D, placed: Node) -> void:
 	body.disable_mode = CollisionObject3D.DISABLE_MODE_KEEP_ACTIVE
 	_bodies_of.get_or_add(placed, []).append(body)
 	_owner_of[body] = key
-	set_colliding(body, is_body_present(body) and kismet_allows(body))
+	# Until the first snapshot is applied everything is in the level, and applying it
+	# only takes away: a body left off here for want of it was never put back on.
+	set_colliding(body, (not _applied or is_body_present(body)) and kismet_allows(body))
 
 
 func _index(node: Node) -> void:

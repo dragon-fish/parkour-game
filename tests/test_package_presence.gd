@@ -127,3 +127,18 @@ func test_a_package_arriving_does_not_show_what_the_level_starts_hidden() -> voi
 	assert_true(actor.visible, "back, and Kismet's word still stands")
 	VisibilityVotes.reset_shown(actor)
 	assert_false(actor.visible, "a respawn starts it hidden again")
+
+
+## The Kismet stands its kick targets before the first snapshot is applied, and applying
+## it only takes away what is not named: every door near a level's start stayed shut.
+func test_a_body_adopted_before_the_level_opens_is_in_it_with_its_package() -> void:
+	var rig := _rig()
+	var late := {}
+	for on: String in ["roof", "hall"]:
+		var body := StaticBody3D.new()
+		rig[on].add_child(body)
+		rig.presence.adopt(body, rig[on])
+		late[on] = body
+	await step(2)
+	assert_ne(late.roof.collision_layer, 0, "its package is in the level and it is not")
+	assert_eq(late.hall.collision_layer, 0, "its package is not in the level and it is")
