@@ -40,8 +40,10 @@ var _indices := PackedInt32Array()
 var _used := PackedInt32Array()
 ## One visual vertex per simulated point. A soft body welds vertices sharing a
 ## position into one point, so pushing every copy would push a seam twice.
+var _points := PackedInt32Array()
+## Those of _points the wind may push: see _drop_refused_points().
 var _pushed := PackedInt32Array()
-## Whether _drop_refused_points() has run: the body is only made after _ready().
+## Whether _pushed was worked out for the body as it is now built.
 var _guard_asked := false
 var _rest := PackedVector3Array()
 ## The same bounds as a box, for distance.
@@ -90,7 +92,7 @@ func _ready() -> void:
 		if pinned.has(vertices[i]) or seen.has(vertices[i]):
 			continue
 		seen[vertices[i]] = true
-		_pushed.append(i)
+		_points.append(i)
 	if blend_weight < 1.0:
 		_start_drawing(arrays, frame)
 	var bounds := mesh.get_aabb().grow(SWING_M)
@@ -99,6 +101,11 @@ func _ready() -> void:
 	_bounds = AABB(_corners[0], Vector3.ZERO)
 	for corner in _corners:
 		_bounds = _bounds.expand(corner)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_ENABLED or what == NOTIFICATION_ENTER_TREE:
+		_guard_asked = false
 
 
 func _physics_process(delta: float) -> void:
@@ -149,9 +156,13 @@ func _camera_distance() -> float:
 ## pin reads as pinned: 50 errors a tick from two curtains in the Boat, enough to
 ## stall the game. The order the builder lays them in cannot foresee it, since it
 ## depends on where the cloth hangs. A few points without wind do not show.
+##
+## The body is built anew, and numbered anew, each time its package streams back
+## in, from the vertices as they then hang. DO NOT keep the answer across that:
+## the errors come back.
 func _drop_refused_points() -> void:
 	var free := PackedInt32Array()
-	for i in _pushed:
+	for i in _points:
 		if not PhysicsServer3D.soft_body_is_point_pinned(get_physics_rid(), i):
 			free.append(i)
 	_pushed = free
