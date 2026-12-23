@@ -527,7 +527,7 @@ func test_the_player_model_steps_between_me_and_df_and_saves() -> void:
 	page.show_player_model = true
 	add_child_autofree(page)
 	await step(1)
-	assert_eq(page._working.player_model, "me", "the default is not ME")
+	page._working.player_model = "me"
 	page._on_stepper_step("player_model", 1)
 	assert_eq(page._working.player_model, "df")
 	assert_eq((page._stepper_value_labels["player_model"] as Label).text, "DF")

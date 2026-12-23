@@ -39,8 +39,8 @@ class Follower extends Node:
 		modes.append(mode)
 
 
-func test_classic_is_the_default_and_the_setting_round_trips() -> void:
-	assert_eq(SettingsStore.defaults().lighting, "classic")
+func test_the_setting_round_trips() -> void:
+	assert_has(SettingsStore.LIGHTING_MODES, SettingsStore.defaults().lighting)
 	assert_eq(SettingsStore.LIGHTING_MODES[0], "classic", "an unknown mode falls back to the first")
 	for mode in ["hybrid", "modern"]:
 		assert_has(SettingsStore.LIGHTING_MODES, mode)

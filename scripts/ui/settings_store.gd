@@ -89,15 +89,15 @@ static func defaults() -> Dictionary:
 		# 5: the owner plays at 2, and his screenshots are the reference.
 		brightness = 2,
 		contrast = 5,
-		# Classic: the original's look, and the cheaper of the two.
-		lighting = "classic",
+		# The dearest of the three; classic is the original's look, and the cheapest.
+		lighting = "modern",
 		# action -> its two bindings. See InputBindings for the shape; the
 		# defaults are the keys this project read before bindings existed.
 		bindings = InputBindings.defaults(),
 		# Which player levels run with: "me", the port of the original, or
 		# "df", the port of dfish-game-kit. Chosen in the main menu only; see
 		# PlayerSwap (scripts/player_shared/player_swap.gd).
-		player_model = "me",
+		player_model = "df",
 	}
 
 
@@ -161,7 +161,7 @@ static func apply_global(s: Dictionary) -> void:
 	(Engine.get_main_loop() as SceneTree).call_group(LIGHTING_GROUP, "use_lighting", lighting_mode)
 	# For the next level loaded, never the one running: the settings page
 	# shows the row only from the main menu.
-	PlayerSwap.use_model(StringName(s.get("player_model", "me")))
+	PlayerSwap.use_model(StringName(s.player_model))
 
 	# Headless has no window; the editor-embedded game has one it is not
 	# allowed to touch ("Embedded window can't be resized"). Same guard as

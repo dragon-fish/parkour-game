@@ -45,7 +45,7 @@ var _df_scene: PackedScene = null
 
 func _ready() -> void:
 	_forced = StringName(OS.get_environment(OVERRIDE_ENV))
-	use_model(StringName(SettingsStore.load_settings().get("player_model", "me")))
+	use_model(StringName(SettingsStore.load_settings().player_model))
 
 ## Which player levels get from now on. A level already loaded keeps the one it
 ## has: the model is chosen in the main menu, never mid-level.
