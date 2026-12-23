@@ -48,7 +48,7 @@ const WIRE_STAGGER_S := 0.1
 const ELECTRIC_TINT := Color(0.35, 0.65, 1.0, 0.5)
 ## Chapter checkpoints come without a trigger shape (Kismet decides when they
 ## fire in the original). A starting size for a person to adjust.
-const CHAPTER_CHECKPOINT_BOX_M := 4.0
+const CHAPTER_CHECKPOINT_BOX_M := Checkpoint.STAND_IN_M
 const INTERIOR_SDFGI_ENERGY := 4.0
 
 
@@ -1260,8 +1260,8 @@ func build_streaming(manifest: Dictionary, kismet: Dictionary, graph_path: Strin
 	for actor: String in kismet["actors"]:
 		var entry: Dictionary = kismet["actors"][actor]
 		# Only where a touch or a press can lead to something that has an
-		# effect here (kismet.py, mark_useful): the rest set checkpoints, move
-		# the look-at hint and steer AI, and were two hundred zones of nothing.
+		# effect here (kismet.py, mark_useful): the rest move the look-at hint and
+		# steer AI, and were zones of nothing.
 		if not originates.has(actor) or not entry.has("trigger") or not entry.get("useful", false):
 			continue
 		var zone := _matinee_trigger(entry["trigger"], pressed.has(actor))

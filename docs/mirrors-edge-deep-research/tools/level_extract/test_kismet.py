@@ -82,5 +82,22 @@ class CutsceneTests(unittest.TestCase):
         self.assertFalse(graph['nodes']['p#1'].get('cutscene'))
 
 
+class CheckpointTriggerTests(unittest.TestCase):
+    def reached(self, middle):
+        def node(cls, to, **more):
+            return dict({'cls': cls, 'outs': [{'name': 'Touched', 'to': [[t, 0] for t in to]}]}, **more)
+        graph = {'actors': {'p.Trigger': {'trigger': {}}}, 'vars': {}, 'nodes': {
+            'touch': node('SeqEvent_Touch', ['middle'], originator='p.Trigger'),
+            'middle': node(middle, ['point']), 'point': node('SeqAct_TdCheckpoint', [])}}
+        kismet.mark_checkpoint_triggers(graph)
+        return graph['nodes']['point'].get('touched_by', [])
+
+    def test_a_touch_that_leads_straight_to_a_checkpoint_stands_in_for_its_box(self):
+        self.assertEqual(self.reached('SeqAct_Delay'), ['p.Trigger'])
+
+    def test_one_behind_a_condition_does_not(self):
+        self.assertEqual(self.reached('SeqAct_Gate'), [])
+
+
 if __name__ == '__main__':
     unittest.main()

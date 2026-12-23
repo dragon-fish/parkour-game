@@ -634,3 +634,17 @@ func test_a_door_opens_to_a_kick_on_its_target_and_not_to_a_touch() -> void:
 	assert_true(placed.get_world_3d().direct_space_state.intersect_ray(ray).is_empty(), "it stands in the way of a body")
 	BargeMove.hit_object(kicker, hit.collider, hit.position, hit.normal)
 	assert_eq(_reached(rig.runner, "door"), 1, "the kick did not open it")
+
+
+func test_only_an_untouched_stand_in_box_gives_way_to_the_trigger() -> void:
+	for moved: bool in [false, true]:
+		var checkpoint: Checkpoint = autofree(Checkpoint.new())
+		var collision := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3.ONE * Checkpoint.STAND_IN_M
+		collision.shape = box
+		if moved:
+			collision.position.y = 1.0
+		checkpoint.add_child(collision)
+		KismetRunner.retire_stand_in(checkpoint)
+		assert_eq(collision.disabled, not moved, "placed by hand: %s" % moved)

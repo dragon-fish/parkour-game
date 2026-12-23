@@ -308,13 +308,13 @@ def read_package(packages, mr, actors, variables, mesh_of=None):
 
 
 # What a node has to be for the level to be any different for its running.
-# Everything else -- a checkpoint being set, the look-at hint being moved, an
-# AI being told where to walk, music -- changes nothing this project has.
+# Everything else -- the look-at hint being moved, an AI being told where to
+# walk, music -- changes nothing this project has.
 SPAWNS_SCENERY = 'SeqAct_ActorFactory'
 EFFECTS_ON_ACTORS = ('SeqAct_Toggle', 'SeqAct_ToggleHidden', 'SeqAct_ChangeCollision', 'SeqAct_Destroy',
                      'SeqAct_SetStaticMesh')
 EFFECTS = ('SeqAct_MultiLevelStreaming', 'SeqAct_LevelStreaming', 'SeqAct_TdInElevator', 'SeqAct_Teleport',
-           'SeqAct_TdPlayerFail', 'SeqAct_TdFallOnBack')
+           'SeqAct_TdPlayerFail', 'SeqAct_TdFallOnBack', 'SeqAct_TdCheckpoint')
 
 
 def _track_position(keys, frame, time):
@@ -426,7 +426,7 @@ def mark_useful(graph, built_actors, built_matinees, handled_elsewhere=frozenset
     has an effect here; the builder makes a zone for those and no others.
 
     A chapter has some two hundred and thirty actors that originate events and
-    most lead only to a checkpoint, a look-at point or an AI: built, they were
+    many lead only to a look-at point or an AI: built, they were
     a wall of zones in the debug overlay and a touch event fired for nothing.
 
     REACHABILITY, generously: from an event, along every output of every node
@@ -528,6 +528,43 @@ def mark_useful(graph, built_actors, built_matinees, handled_elsewhere=frozenset
     return len(useful), len(events_of)
 
 
+# What a touch passes straight through on its way to a checkpoint: no condition,
+# nothing that waits on a fight or a cutscene.
+UNCONDITIONAL = ('SeqAct_Delay', 'SeqAct_ActivateRemoteEvent', 'SeqEvent_RemoteEvent',
+                 'SeqAct_DisableLoadFromLastCheckpoint', 'SeqAct_TdCheckpoint')
+
+
+def mark_checkpoint_triggers(graph):
+    """Lists on each SeqAct_TdCheckpoint the triggers whose touch alone reaches it.
+
+    A TdCheckpoint has no shape, so the shell hangs a stand-in box on each; one
+    listed here has the original's own trigger instead, and the level retires
+    the box. One reached only past a condition is not listed and keeps it: the
+    condition may be a fight or a cutscene this project has not got."""
+    nodes, actors = graph['nodes'], graph['actors']
+    listeners = {}
+    for nid, node in nodes.items():
+        if node['cls'] == 'SeqEvent_RemoteEvent':
+            listeners.setdefault(str(node.get('props', {}).get('EventName', '')).lower(), []).append(nid)
+    for nid, node in nodes.items():
+        actor = node.get('originator')
+        if node['cls'] not in ('SeqEvent_Touch', 'SeqEvent_TdTouch') or 'trigger' not in actors.get(actor, {}) \
+                or actors[actor].get('starts_off') or (node.get('props') or {}).get('bEnabled') is False:
+            continue
+        todo = [t[0] for out in node['outs'] if out['name'] == 'Touched' for t in out['to']]
+        seen = set()
+        while todo:
+            at = todo.pop()
+            if at in seen or at not in nodes or nodes[at]['cls'] not in UNCONDITIONAL:
+                continue
+            seen.add(at)
+            if nodes[at]['cls'] == 'SeqAct_TdCheckpoint' and actor not in nodes[at].setdefault('touched_by', []):
+                nodes[at]['touched_by'].append(actor)
+            todo += [t[0] for out in nodes[at]['outs'] for t in out['to']]
+            if nodes[at]['cls'] == 'SeqAct_ActivateRemoteEvent':
+                todo += listeners.get(str((nodes[at].get('props') or {}).get('EventName', '')).lower(), [])
+
+
 def collect(packages, report, built_actors=frozenset(), built_matinees=frozenset(), handled_elsewhere=frozenset(),
             mesh_of=None, overrides=None):
     """manifest['kismet'] for a chapter. `built_actors` are the actors the
@@ -576,5 +613,6 @@ def collect(packages, report, built_actors=frozenset(), built_matinees=frozenset
     report['kismet']['overridden'] = sorted((overrides or {}).keys())
     graph = {'persistent': package_key(packages.persistent), 'nodes': nodes, 'vars': variables, 'actors': actors}
     kept, originating = mark_useful(graph, built_actors, built_matinees, handled_elsewhere)
+    mark_checkpoint_triggers(graph)
     report['kismet']['event_zones'] = {'useful': kept, 'of': originating}
     return graph

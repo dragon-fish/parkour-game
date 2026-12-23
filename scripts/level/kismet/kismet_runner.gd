@@ -209,12 +209,30 @@ func bind(level: Node) -> void:
 			elif touched and node is Area3D:
 				_reach_up(node as Area3D)
 			_listen(actor, node)
+	for id: String in _by_class.get("SeqAct_TdCheckpoint", []):
+		for actor: String in _nodes[id].get("touched_by", []):
+			if _actors.has(actor):
+				retire_stand_in(_checkpoint_named(_nodes[id]))
 	for actor: String in _actors:
 		if graph.actors.get(actor, {}).get("starts_off", false):
 			for node: Node in _actors[actor]:
 				_set_layers(node, COLLIDE_NONE)
 	print("[kismet] %d nodes, %d actors found of %d named, %d matinees driven" % [
 		_nodes.size(), _actors.size(), graph.actors.size(), _matinees.size()])
+
+
+## Turns off the box a checkpoint was given for want of its trigger, now that the
+## trigger is here (kismet.mark_checkpoint_triggers). DO NOT retire a shape that
+## is not the stand-in as it was built: somebody has placed that by hand.
+static func retire_stand_in(checkpoint: Checkpoint) -> void:
+	if checkpoint == null:
+		return
+	for child in checkpoint.get_children():
+		var collision := child as CollisionShape3D
+		if collision != null and collision.shape is BoxShape3D \
+				and (collision.shape as BoxShape3D).size.is_equal_approx(Vector3.ONE * Checkpoint.STAND_IN_M) \
+				and collision.transform.is_equal_approx(Transform3D.IDENTITY):
+			collision.disabled = true
 
 
 ## Stands the KickTarget of an actor that is there to be kicked and nothing else,
@@ -770,8 +788,9 @@ func _run(id: String, node: Dictionary, input: int, state: Dictionary) -> void:
 			_fire(id, 0)
 		"SeqAct_TdCheckpoint":
 			# The original's checkpoints are reached HERE and nowhere else: a
-			# TdCheckpoint has no shape, the level says when. The boxes this
-			# project hangs on them stay -- this is as well, not instead.
+			# TdCheckpoint has no shape, the level says when. The box this
+			# project hangs on one stays only where no touch leads straight
+			# here: see retire_stand_in().
 			#
 			# AT THE END OF A CUTSCENE IT IS ALSO WHERE THE PLAYER IS. The
 			# Boat's intro carries the body out of a container whose door then

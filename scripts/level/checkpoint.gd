@@ -25,6 +25,9 @@ extends Area3D
 # lands. The editor preview (capsule plus arrow, clickable in the viewport)
 # is drawn by the respawn_gizmos editor plugin, not here.
 
+## Side of the box a level's importer gives a checkpoint that has no shape of its own.
+const STAND_IN_M := 4.0
+
 ## Announced as 「检查点 <display_name> 已保存」 when this becomes the active
 ## respawn. Leave empty for a silent checkpoint -- no line is shown at all.
 @export var display_name: String = ""
