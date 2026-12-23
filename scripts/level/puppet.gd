@@ -32,6 +32,8 @@ const CAMERA_BONE := &"CameraJoint"
 ## out of the vent, and Kate sits in the chair ahead of her.
 const CAMERA_IN_BONE := Basis(Vector3(-1.0, 0.0, 0.0), Vector3(0.0, 0.0, -1.0), Vector3(0.0, -1.0, 0.0))
 
+const VisibilityVotes := preload("res://scripts/level/visibility_votes.gd")
+
 ## The body's AnimationPlayer, found once.
 var _player: AnimationPlayer = null
 var _camera: Camera3D = null
@@ -84,7 +86,7 @@ func rest() -> void:
 	var viewer := _viewer
 	_viewer = null
 	# The view is hidden with the rest of this body once it is not looked from.
-	visible = _shown_before
+	VisibilityVotes.set_held(self, false)
 	if _holding != self:
 		return
 	_holding = null
@@ -147,7 +149,6 @@ func _notification(what: int) -> void:
 		rest()
 
 
-var _shown_before: bool = true
 var _viewer_shown_before: bool = true
 
 
@@ -180,8 +181,7 @@ func _take_the_view() -> void:
 	if viewer is Node3D:
 		_viewer_shown_before = (viewer as Node3D).visible
 		(viewer as Node3D).visible = false
-	_shown_before = visible
-	visible = true
+	VisibilityVotes.set_held(self, true)
 	_camera.make_current()
 	if viewer.has_method("lock_input"):
 		viewer.lock_input()

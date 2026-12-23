@@ -5,6 +5,7 @@ extends ParkourTest
 # and that whoever asked for the change is told when it is through.
 
 const KEY_META := PackagePresence.PACKAGE_META
+const VisibilityVotes := preload("res://scripts/level/visibility_votes.gd")
 
 
 func _body(root: Node, name: String, package: String) -> StaticBody3D:
@@ -103,3 +104,26 @@ func test_a_change_is_spread_over_frames_nearest_first() -> void:
 	assert_false(presence.is_settled())
 	await wait_for_signal(presence.settled, 1.0)
 	assert_true(_in_level(far))
+
+
+# A cutscene's cast starts hidden. Its package arriving must not show it, and
+# what Kismet says while the package is away must hold once it is back.
+func test_a_package_arriving_does_not_show_what_the_level_starts_hidden() -> void:
+	var rig := _rig()
+	var actor := Node3D.new()
+	actor.set_meta(KEY_META, "hall")
+	actor.visible = false
+	rig.root.add_child(actor)
+	await step(2)
+	rig.presence.load_packages(PackedStringArray(["hall"]), "test")
+	await step(2)
+	assert_true(_in_level(rig.hall), "the package is in the level")
+	assert_false(actor.visible, "and its hidden actor is still waiting for its scene")
+	rig.presence.unload_packages(PackedStringArray(["hall"]), "test")
+	VisibilityVotes.set_shown(actor, true)
+	assert_false(actor.visible, "shown by Kismet, but its package is away")
+	rig.presence.load_packages(PackedStringArray(["hall"]), "test")
+	await step(2)
+	assert_true(actor.visible, "back, and Kismet's word still stands")
+	VisibilityVotes.reset_shown(actor)
+	assert_false(actor.visible, "a respawn starts it hidden again")

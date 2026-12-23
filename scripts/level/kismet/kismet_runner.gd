@@ -1148,17 +1148,17 @@ func _restore_actor(actor: String) -> void:
 
 ## A placement's picture is its Mesh child, and one the original starts hidden
 ## has the CHILD hidden, the node itself left visible for the editor: showing
-## the node showed nothing. What the child started as is kept on it, for the
-## respawn.
+## the node showed nothing.
 func _set_shown(node: Node, shown: bool, restore: bool = false) -> void:
 	var picture := node.get_node_or_null("Mesh") as Node3D
 	if picture == null:
 		picture = node as Node3D
 	if picture == null:
 		return
-	if not picture.has_meta(&"kismet_shown"):
-		picture.set_meta(&"kismet_shown", picture.visible)
-	picture.visible = picture.get_meta(&"kismet_shown") if restore else shown
+	if restore:
+		VisibilityVotes.reset_shown(picture)
+	else:
+		VisibilityVotes.set_shown(picture, shown)
 
 
 ## COLLIDE_NONE, COLLIDE_TOUCH or COLLIDE_BLOCK, as UE3's ECollisionType sorts them for a player: a
@@ -1166,6 +1166,7 @@ func _set_shown(node: Node, shown: bool, restore: bool = false) -> void:
 ## touches. COLLIDE_BlockWeapons blocks bullets and lets the player through.
 ## The layers a node was built on are kept on it the first time they change,
 ## so that this and PackagePresence agree on what "back" means.
+const VisibilityVotes := preload("res://scripts/level/visibility_votes.gd")
 const COLLIDE_NONE := 0
 const COLLIDE_TOUCH := 1
 const COLLIDE_BLOCK := 2

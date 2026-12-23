@@ -53,6 +53,7 @@ signal restored(label: String)
 ## Spelt the same in tools/me_level/me_level_common.gd, which cannot name this
 ## class: a build runs without the autoloads Arena needs.
 const PACKAGE_META := &"me_package"
+const VisibilityVotes := preload("res://scripts/level/visibility_votes.gd")
 const GROUP := &"package_presence"
 ## On a body or area: the layers it was BUILT on, [layer, mask], and what the
 ## level's Kismet last made of its collision (KismetRunner.COLLIDE_*). Two
@@ -307,7 +308,7 @@ func _set_node(node: Node, on: bool) -> void:
 		node.get_parent().set_present(node, on)
 		return
 	if node is Node3D:
-		(node as Node3D).visible = on
+		VisibilityVotes.set_present(node as Node3D, on)
 	node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	for body: CollisionObject3D in _bodies_of.get(node, []):
 		if is_instance_valid(body):
