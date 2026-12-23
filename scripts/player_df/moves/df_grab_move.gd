@@ -147,8 +147,7 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	c.velocity = Vector3.ZERO
 	# The hang's floor from the start; a view below it is closed in on by the
 	# character, as for any move whose reach the view starts outside.
-	# PKG HardCatch: a catch that stopped a hard landing's fall costs the hard
-	# landing's lockout. Read before anything re-bases the fall.
+	# Read before anything re-bases the fall.
 	_catch_left = grab.hard_catch_lockout if c.fall.fall_height >= c.config.landing.hard_height else 0.0
 	if _catch_left > 0.0:
 		_tell_no_room(0.0)
