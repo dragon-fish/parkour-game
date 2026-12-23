@@ -1,103 +1,51 @@
-# Parkour Game
+<div align="center">
 
-A parkour movement prototype in **Godot 4.7**, rebuilt against measurements of
-*Mirror's Edge* (2008) rather than against a feel someone remembers. Running,
-jumping, sliding, vaulting, wall running, ledge grabs and the skill roll, with
-the numbers behind each one written down beside the code that uses them.
+<img src="docs/images/cover.jpg" alt="project.pkg">
 
-Played in first person by default, with a third-person camera on `V`. The two
-share one movement stack and one animation set — only the camera differs, and
-a few of its offsets are tuned against the first-person eye.
+# project.pkg
 
-The interesting part of this repository is not the movement code — it is
-**why every value is what it is**. `docs/feel-backlog.md` records what was
-measured in the original, what was reproduced, what was deliberately *not*
-reproduced, and what is still a guess. The code comments carry the same
-distinction as ASCII tags — `[ME:CONFIRMED]` for a value read out of the
-original or measured frame-by-frame, `[ME:DERIVED]`, `[ME:INFERRED]`,
-`[ME:COMMUNITY]`, `[ME:UNKNOWN]` — the five levels defined in
-`docs/mirrors-edge-deep-research/01-方法论与可信度分级.md`.
+🏃‍♀️ 用 Godot 重新跑一遍《镜之边缘》
 
-## Running it
+**project.pkg** 是由机智的小鱼君开发的第一人称跑酷游戏。跑、跳、滑铲、翻越、蹬墙跑、爬墙、抓边、荡单杠、滑索、走平衡木、落地翻滚，一口气全都有，空中还能来个急转身。
 
-Open the project in Godot 4.7 and press F5 for the main menu, or go straight to
-the graybox arena:
+<sub>封面为离线渲染，请以实机画面为准。游戏宣传片嘛，谁不加点料呢？</sub>
 
-```
-godot --path . res://scenes/main.tscn
-```
+</div>
 
-**The version matters.** Godot's 4.x line ships breaking changes often enough
-that "whichever 4.x you have" is a real source of drift, so keep an untracked
-4.7 build in `.engine/` and run that one. The test runner below finds it there
-by itself.
+## 有多厉害？
 
-The test suite runs through [Bun](https://bun.sh):
+- 🔬 **不靠回忆，靠解剖。** 我们把 2008 年的原版拆开读了一遍，写成 [15 章研究手册](docs/mirrors-edge-deep-research/README.md)。代码里有 500 多处标注写着「确证」，都是从原版里读出来或者量出来的；哪些是猜的，也老实写着是猜的。
+- 👟 **一个游戏，两种脚感。** 「ME」照着原版的动作逻辑移植，连它的怪脾气一起搬；「DF 特调」是我们自己磨出来的手感，更跟手，默认就是它。
+- 🎬 **能看懂原版的关卡脚本。** 我们写了一个 [Kismet 解释器](docs/kismet-runtime.md)，门、电梯、火车和过场都按关卡设计师当年连的那张图来演。
+- 🎵 **副歌会等你。** 主菜单的音乐[不硬切](docs/music-transitions.md)，它踩着拍子进铺垫，让副歌自己砸下来。
+- 🧪 **1500 多个测试盯着她跑。** 摔跤可以，穿墙不行。
+- 👁️ **第一人称、第三人称随便切。** 按一下 `V`，欣赏一下自己刚才有多帅。
 
-```
-bun tools/run_tests.ts                 # every test
-bun tools/run_tests.ts slide crouch    # only files whose name matches
-```
+## 快速上手 / Quick Start
 
-Use the runner rather than calling GUT directly. It refreshes Godot's global
-script class cache first — without that, any `class_name` added since the last
-editor scan fails to resolve and every test dies on `Identifier "Xxx" not
-declared in the current scope` — and it runs the suite with `--fixed-fps 60`,
-which is the difference between minutes and seconds. It finds the engine binary
-in `.engine/` by itself, on any platform.
+用 **Godot 4.7** 打开项目，按 `F5` 进菜单，在「选择章节」里挑「DF 测试场」，开跑。
 
-(`tests/legacy/` is the archived pre-rebuild suite and is not part of the run.)
+> 仓库里只有代码和我们自己的场景。原版关卡、角色模型都**不在**这里，所以「新游戏」暂时点不动，也看不到主角的身体。
 
-## Character models and animations
+键位、测试、换上自己的角色模型，都在 [上手指南](docs/getting-started.md) 里。
 
-**No character model is tracked here.** `Player.body_scene` is an optional
-runtime mount point: with nothing attached, the game runs and the whole test
-suite passes. Attaching one is a matter of pointing a `BodyProfile` at a model
-and one or more animation libraries — see `scripts/player/body_profile.gd`, and
-`scenes/player/body_alignment.tscn` for the workbench that lines a new body up
-against the collision capsule.
+## 更多文档
 
-The free tiers of Quaternius' Universal Animation Library are tracked (CC0).
-The paid full tiers are not redistributed — see
-`assets/animations/FULL-LIBRARY.md` for where to buy them and how to drop them
-in. Every animation route is a priority list, so a body without them keeps the
-placeholder rather than breaking.
+| 文档 | 内容 |
+| --- | --- |
+| [上手指南](docs/getting-started.md) | 怎么跑起来、键位、测试、角色与动画 |
+| [原版研究手册](docs/mirrors-edge-deep-research/README.md) | 速度、墙面动作、镜头、状态机……拆到底 |
+| [手感备忘录](docs/feel-backlog.md) | 哪些量过，哪些故意不一样，哪些还没做对 |
+| [关卡模板](docs/level-templates.md) | 想自己搭一关，从这里开始 |
 
-## Working practices
+---
 
-`.claude/skills/` holds the practices this project learned the hard way,
-written as skills an agent (or a person) can read on demand — hand-authoring
-Godot scene files, syncing assets without losing their import settings, the
-UI layout traps, verifying visuals without hijacking
-the desktop, exposing a dial instead of deriving a rule, naming config
-fields, finding the precedent before inventing, and versioning assets whose
-licence forbids redistribution. Each one exists because ignoring it cost a
-session.
+🏃‍♀️ A first-person parkour game built with Godot, inspired by *Mirror's Edge* (2008).
 
-## Licence
+> [AGPL-3.0-only](LICENSE)，也可以谈[商业授权](COMMERCIAL-LICENSING.md)。第三方组件与素材遵循[各自的许可](NOTICE.md)。
+>
+> project.pkg Copyright © 2026-present dragon-fish
+>
+> 本项目是爱好者作品，与 EA、DICE 没有任何关系。*Mirror's Edge* 是其权利人的商标。
 
-**Dual-licensed: `AGPL-3.0-only`, or separate commercial terms.** Two grants,
-and you pick one — the second is not an exception bolted onto the first.
-
-- `LICENSE` — the GNU AGPL, version 3 only. You may use, study, modify and
-  redistribute this, **including commercially**. What the licence asks in
-  return is that the **Corresponding Source** of the covered work travels with
-  it, under the same terms. Section 13 adds a second trigger: modify the
-  program and let people use your modified version **over a network**, and
-  those users must be offered the source too, even if you never distribute a
-  copy.
-- `COMMERCIAL-LICENSING.md` — if you cannot meet those conditions, most often
-  because you want to ship something closed-source, a separate licence is
-  available from the copyright holder.
-
-**The AGPL asks for source, not for money.** Selling an AGPL build is fine.
-Needing to avoid the copyleft is what needs the other licence.
-
-Contributions: opening a pull request grants the copyright holder copyright and
-patent licences broad enough to sublicense your contribution under any terms,
-including proprietary ones — which is what keeps the commercial half possible.
-**You keep your copyright and your attribution.** The full wording, and the
-reasoning, are in `CONTRIBUTING.md`.
-
-Third-party components and runtime assets keep their own terms, and a
-commercial licence to this code does not reach them; see `NOTICE.md`.
+See more: [GitHub](https://github.com/dragon-fish/parkour-game) | [Contributing](CONTRIBUTING.md) | [File Issues](https://github.com/dragon-fish/parkour-game/issues)

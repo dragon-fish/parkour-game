@@ -378,7 +378,7 @@ Rotation, DrawScale, Base, `bAutoActivate`, Group) into the manifest's
 module with its distributions decoded -- into `particles.json`, with the
 textures their materials sample baked like any material's. The builder
 (`tools/me_level/me_particles.gd`) builds the families it has been judged on
-(`BUILT_FAMILIES`: the VentSmoke family so far) and counts the rest.
+(`BUILT_FAMILIES`: fire, smoke, steam, sparks and water, each looked at) and counts the rest.
 
 - **A module records no archetype.** Its export's archetype field is 0, and it
   is a delta against its class default in Engine.u (`Default__ParticleModule
