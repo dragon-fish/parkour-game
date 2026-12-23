@@ -99,15 +99,14 @@ func _detect() -> String:
 	var hit := DfVaultQuery.query(c.probes, limits)
 	if hit == null:
 		return "nothing to vault"
+	if c.moves.registered(MoveNames.SWING) != null and c.moves.registered(MoveNames.SWING).covers(hit.top):
+		return "that is a bar to swing on"
 	# A lip with a railing on it: the railing is what there is to go over.
 	if is_nan(c.rise_to_fit(hit.top, vault.pass_height)):
 		var fence := DfVaultQuery.fence_behind(c.probes, hit, limits)
 		if fence == null or is_nan(c.rise_to_fit(fence.top, vault.pass_height)):
 			return "no room over the top"
 		hit = fence
-	var up: float = hit.top.y - c.footing.y
-	if up >= c.probes.overhead(c.footing, up):
-		return "over the ceiling"
 	if c.recent_wall_refuses_climb_onto(hit.top):
 		return "behind the wall just left"
 	var speed: float = c.horizontal_speed
@@ -128,6 +127,8 @@ func _detect() -> String:
 	var lip := hit.lip + Vector3(hit.face_normal.x, 0.0, hit.face_normal.z) * DfProbeRig.CEILING_PROBE_INSET
 	if not DfVaultQuery.open_across(c.probes, lip, landing, limits.across_height):
 		return "a wall in the way across"
+	if not c.way_over(c.footing, hit.top.y, landing, vault.pass_height):
+		return "something over the way"
 	# Committed ahead of contact by time, or already touching on the way up (a
 	# climb topping out has no speed to divide by). DO NOT drop the rise: a body
 	# merely resting against a face would vault from a standstill, end where it

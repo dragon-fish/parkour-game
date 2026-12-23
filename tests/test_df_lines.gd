@@ -818,3 +818,42 @@ func test_the_hands_keep_their_hold_down_a_slide_and_come_back_to_the_rungs() ->
 		before = now
 		if i == 99:
 			assert_almost_eq(float(g.slip), 0.0, 1e-4, "the hands stayed between the rungs")
+
+
+## A bar with a solid model round its line, met level and from under it, is swung
+## on: not in its own way, and not a wall to go over.
+func test_a_bar_that_is_solid_is_swung_on_and_not_vaulted() -> void:
+	for height: float in [5.1, 5.3, 5.6]:
+		_fresh()
+		_install([{kind = "swing", points = [Vector3(-2, 7, -4), Vector3(2, 7, -4)]}])
+		w.box(Vector3(0, 7, -4), Vector3(4, 0.16, 0.16))
+		var c := w.character
+		w.place(Vector3(0, height, -2.0))
+		w.input.set_move(0, 1)
+		c.moves.start(MoveNames.FALLING)
+		c.velocity = Vector3(0, 1.0, -6)
+		var seen := []
+		for i in 60:
+			w.step(1)
+			if seen.is_empty() or seen[-1] != c.moves.current_name:
+				seen.append(c.moves.current_name)
+			if c.moves.current_name == MoveNames.SWING:
+				break
+		assert_eq(seen[-1], MoveNames.SWING, "from %.1f: %s" % [height, seen])
+
+## A hole in a deck round a ladder, 0.76 m from the wall to its edge: less than the
+## body is wide.
+func test_a_ladder_through_a_hole_the_body_is_too_wide_for_is_climbed_down() -> void:
+	_fresh()
+	var c := w.character
+	w.box(Vector3(0, 5, -4.35), Vector3(5, 10, 0.3))
+	w.box(Vector3(0, 4, -1.94), Vector3(5, 0.1, 3.0))
+	for side: float in [-1.0, 1.0]:
+		w.box(Vector3(side * 1.6, 4, -3.8), Vector3(2, 0.1, 0.8))
+	_install([{kind = "ladder", points = [Vector3(0, 0, -4), Vector3(0, 8, -4)], front = Vector3(0, 0, 1)}])
+	w.place(Vector3(0, 4.05, -3.2))
+	w.input.set_move(0, 1)
+	_until(MoveNames.LADDER)
+	w.input.set_move(0, -1)
+	w.step(500)
+	assert_lt(c.footing.y, 1.0)

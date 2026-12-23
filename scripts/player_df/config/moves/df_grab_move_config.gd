@@ -6,7 +6,7 @@ extends DfMoveConfig
 func body_lengths() -> PackedStringArray:
 	return PackedStringArray(["min_wall_height", "ledge_max_height", "mantle_apex_above_top",
 		"mantle_forward_offset", "top_probe_lift", "shimmy_probe_lift", "shimmy_body_half_width",
-		"corner_probe_drop", "corner_probe_reach"])
+		"corner_probe_drop", "corner_probe_reach", "through_reach", "through_drop", "through_gap"])
 
 ## PKG min_wall_height (MinWallHeight 180 uu): the lowest top above the feet
 ## worth grabbing rather than vaulting, metres.
@@ -48,6 +48,12 @@ func body_lengths() -> PackedStringArray:
 @export var heave_over_depth := 0.35
 ## Dial: air between the far face and the body let go past it, metres.
 @export var heave_over_gap := 0.08
+## Not dfgk's: with no room on the top itself, how far past the face a place to
+## stand is looked for, and how far below the top it may be, metres.
+@export var through_reach := 1.2
+@export var through_drop := 1.6
+## Dial: the least open air over the top the body is let through, metres.
+@export var through_gap := 0.3
 ## Dial: how far above the top the rays that measure its depth start, metres.
 @export var top_probe_lift := 0.3
 ## PKG mantle_apex_above_top: the body CENTRE's peak above the top, metres. As a

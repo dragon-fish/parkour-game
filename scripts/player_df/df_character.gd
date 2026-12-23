@@ -20,6 +20,9 @@ extends RefCounted
 const TRAJECTORY_STEP := 0.1
 const TRAJECTORY_SAMPLES := 8
 
+## How much slimmer than it walks a body is carried, metres: to ME's 0.3 half-width.
+const CARRIED_SLIMMER := 0.1
+
 var body: DfKinematicBody
 var velocity := Vector3.ZERO
 var moves: DfMoveMachine
@@ -694,6 +697,19 @@ func slope_allowance(feet: Vector3) -> float:
 		return 0.0
 	var ny := hit.normal.y
 	return (body.shape_half_width * sqrt(maxf(1.0 - ny * ny, 0.0))) / ny
+
+## Whether a body `height` tall can be carried from `from` up to the level of `top_y`,
+## and across there to over `to`. [ME:CONFIRMED decompile script
+## TdPhysicsMove.uc CanHeaveOverLedge] the same two sweeps, at ME's own width.
+## Every move that carries the body with its collision off has to ask it. DO NOT ask
+## only for room where it ends: a level's ceiling is one skin, and the far side of
+## it is all room.
+func way_over(from: Vector3, top_y: float, to: Vector3, height: float) -> bool:
+	var slim: float = body.shape_half_width - CARRIED_SLIMMER
+	var start := from + Vector3.UP * DfProbeRig.CLEARANCE_LIFT
+	var above := Vector3(from.x, maxf(start.y, maxf(top_y, to.y) + DfProbeRig.CLEARANCE_LIFT), from.z)
+	return body.way_is_clear(start, above, height, slim) \
+		and body.way_is_clear(above, Vector3(to.x, above.y, to.z), height, slim)
 
 ## PKG: whether the standing body fits with its soles on `feet`.
 func fits_standing_at(feet: Vector3) -> bool:

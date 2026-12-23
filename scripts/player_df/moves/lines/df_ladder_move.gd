@@ -211,6 +211,25 @@ func _footing_on(p_path: DfLinePath, p_offset: float) -> Vector3:
 	feet.y -= minf(line_cfg.ladder_hands, p_path.length)
 	return feet
 
+## Goes on where only a slimmer body fits, close in: ME climbs 5 cm slimmer than it
+## walks, and its shafts are cut to that.
+## [ME:CONFIRMED decompile script TdMove_Climb.uc StartMove]
+func _place(feet: Vector3, dt: float) -> bool:
+	var c = character
+	var from: Vector3 = c.footing
+	if super(feet, dt):
+		return true
+	var close: float = c.body.shape_half_width + 0.05
+	var slim: float = c.body.shape_half_width - line_cfg.ladder_slimmer
+	for to: Vector3 in [feet, feet + path.front * (close - _stand)]:
+		if c.moves.time > _attach_time and c.body.way_is_clear(from, to, c.body.shape_height, slim):
+			_stand = (to - path.at(offset).position).dot(path.front)
+			c.place_footing(to)
+			c.velocity = (to - from) / dt
+			c.fall.reset(c.body.feet.y)
+			return true
+	return false
+
 ## A body's width off the ladder, or as little further as clears a wall, a truss or
 ## a cage that comes out past that.
 func _stand_off(p_path: DfLinePath, p_offset: float) -> float:

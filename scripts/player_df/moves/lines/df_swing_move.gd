@@ -39,6 +39,12 @@ func _accepts(_path: DfLinePath, point: Vector3, tangent: Vector3, _offset: floa
 	var side := signf(toward)
 	return side * c.approach_direction().dot(normal) > 0.2 and side * c.forward.dot(normal) > 0.3
 
+## Looks no nearer the line than the bar's own surface: a bar with a solid model
+## round it is not in its own way.
+func _blocked(p_path: DfLinePath, from: Vector3, to: Vector3) -> bool:
+	var away := from - to
+	return away.length() > BAR_GIRTH and super(p_path, from, to + away.normalized() * BAR_GIRTH)
+
 ## Whether a lip at `edge` is a bar itself. Never taken hold of as a ledge, not
 ## even just after letting go: the body would climb up and stand on it.
 func covers(edge: Vector3) -> bool:

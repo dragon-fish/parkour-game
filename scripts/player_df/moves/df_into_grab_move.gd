@@ -73,6 +73,14 @@ func offer(from: DfMove) -> bool:
 		return refuse("a bar to swing on is ahead")
 	if can_enter(MoveNames.LADDER) and c.moves.registered(MoveNames.LADDER).covers(ledge.edge):
 		return refuse("a ladder to climb is in front of it")
+	# ME flies to the hang with its collision on. Carried without it, the body has
+	# to be asked: a pipe a hand's breadth from another, or from the wall, has a lip
+	# in reach and no room to hang from it. Only from the waist up: the legs hang
+	# over whatever sill is under a railing.
+	var tall: float = c.config.body.crouch_height
+	var waist: Vector3 = hanging_footing(slid_into_safe_zone(ledge)) + Vector3.UP * (c.standing_height - tall)
+	if not c.body.fits_at(waist, tall, c.body.shape_half_width - DfCharacter.CARRIED_SLIMMER):
+		return refuse("no room to hang there")
 	_found = ledge
 	return true
 

@@ -162,8 +162,34 @@ func hold() -> Dictionary:
 	return {normal = _face_normal, hand = _edge, ladder = null}
 
 func has_room_above() -> bool:
-	return DfLedgeQuery.open_over(character.probes, _edge, _face_normal) \
-		and not is_nan(character.rise_to_fit(_edge, character.config.body.crouch_height))
+	var c = character
+	return DfLedgeQuery.open_over(c.probes, _edge, _face_normal) \
+		and c.way_over(c.footing, _edge.y, c.footing, c.config.body.crouch_height) \
+		and (_fits_on_top() or _way_through() != null)
+
+func _fits_on_top() -> bool:
+	return not is_nan(character.rise_to_fit(_edge, character.config.body.crouch_height))
+
+## Where to stand behind a top that has no room on it, or null. ME takes the
+## body off its collision for the climb, so what counts there is the place it
+## comes down in: railings under a bridge or a pipe are crossed with less than a
+## folded body over them.
+func _way_through() -> Variant:
+	var c = character
+	var grab: DfGrabMoveConfig = cfg
+	var into := -_face_normal
+	var over := _edge + Vector3.UP * grab.through_gap
+	var d: float = c.body.shape_half_width
+	while d <= grab.through_reach:
+		if c.probes.ray(over - into * grab.through_gap, over + into * d) != null:
+			return null
+		var ground: DfProbeRig.ProbeHit = c.probes.ray_down(over + into * d, grab.through_gap + grab.through_drop)
+		if ground != null and c.probes.is_walkable(ground.normal):
+			var feet: Vector3 = ground.point + Vector3.UP * c.slope_allowance(ground.point)
+			if c.fits_standing_at(feet):
+				return feet
+		d += 0.1
+	return null
 
 ## None after a transfer: it hands the body back within the cooldown, to another
 ## ledge.
@@ -273,15 +299,15 @@ func _pull_up() -> bool:
 	# refuses every duct a crouched one fits through. Refused, the hang stays: it
 	# is still a perfectly good hang, and can travel to room.
 	if not has_room_above():
-		# Once per hang, not once per tick the key is held.
-		if not _refusal_logged:
-			c.telemetry.log_event("no room on top to pull up")
-		_refusal_logged = true
-		_tell_no_room(NO_ROOM_TOLD)
-		return false
+		return _no_room()
 	_exit_direction = c.forward
 	var from: Vector3 = c.footing
+	# Over a thin top straight down onto the deck behind it, where there is one:
+	# let go level with the top, the body carries on to the railing opposite.
 	var past: Variant = _past_a_thin_top()
+	var through: Variant = _way_through() if past != null or not _fits_on_top() else null
+	if through != null:
+		past = through
 	var to: Vector3 = past if past != null else _edge + _exit_direction * _landing_offset()
 	# The top need not be level: the path ends on the surface where it comes
 	# down, not at the height of the edge it left.
@@ -296,7 +322,9 @@ func _pull_up() -> bool:
 		var over: float = c.rise_to_fit(to, c.config.body.crouch_height)
 		if not is_nan(over):
 			to.y += over
-	var rise := maxf(to.y - from.y, 0.0)
+	if through == null and not c.way_over(from, _edge.y, to, c.config.body.crouch_height):
+		return _no_room()
+	var rise := maxf((_edge.y if through != null else to.y) - from.y, 0.0)
 	var duration := grab.pull_up_time_base + grab.pull_up_time_per_metre * rise
 	begin(from, to, duration, {
 		apex_y = _edge.y + grab.mantle_apex_above_top - c.standing_height / 2.0,
@@ -308,12 +336,20 @@ func _pull_up() -> bool:
 	# all the way in. DO NOT climb standing and fold on arrival: the eye goes
 	# through the wall over the duct and then drops. And DO NOT fold every climb:
 	# onto open ground that only dips the eye and lifts it.
-	_low_ceiling = not c.fits_standing_at(to)
+	_low_ceiling = not _fits_on_top() or not c.fits_standing_at(to)
 	if _low_ceiling:
 		c.posture.set_height(c.config.body.crouch_height)
 	_mantling = true
 	c.telemetry.log_event("pull-up %.2f m in %.2f s" % [rise, duration])
 	return true
+
+func _no_room() -> bool:
+	# Once per hang, not once per tick the key is held.
+	if not _refusal_logged:
+		character.telemetry.log_event("no room on top to pull up")
+	_refusal_logged = true
+	_tell_no_room(NO_ROOM_TOLD)
+	return false
 
 func _tell_no_room(seconds: float) -> void:
 	_no_room_left = seconds

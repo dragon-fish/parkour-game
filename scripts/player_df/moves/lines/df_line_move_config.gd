@@ -14,6 +14,9 @@ func body_lengths() -> PackedStringArray:
 ## How far off a ladder the body's axis hangs where its own half-width puts it in
 ## something, metres. [ME:CONFIRMED decompile 15 §15.12] a pipe's, 62 uu.
 @export var ladder_stand_off := 0.62
+## How much slimmer than it walks the body climbs, metres: the 0.6 m a hole in a
+## deck round a ladder was cut for is 0.2 m less than this body.
+@export var ladder_slimmer := 0.1
 ## The deck a ladder is left onto at the top: how far over and under the ladder's
 ## own top it may be, and how far behind it the body may come to stand, metres.
 @export var deck_over := 0.9

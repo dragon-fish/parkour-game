@@ -216,6 +216,20 @@ func test_a_fence_hung_from_is_climbed_over_and_never_stood_on() -> void:
 		assert_lt(w.character.footing.z, FACE_Z - depth)
 		assert_almost_eq(w.character.footing.y, 0.0, 0.05)
 
+## The room where a climb would end does not answer for a ceiling on the way: that
+## is one skin, and over it is all room.
+func test_a_climb_is_asked_about_its_way_up_and_not_only_about_where_it_ends() -> void:
+	for ceiling: bool in [false, true]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder", _only())
+		if ceiling:
+			w.ceiling(2.5)
+		w.step(2)
+		var c := w.character
+		var upstairs := c.footing + Vector3(0, 3, -1)
+		assert_true(c.body.fits_at(upstairs, 0.9), "there is room up there")
+		assert_eq(c.way_over(c.footing, upstairs.y, upstairs, 0.9), not ceiling)
+
 ## A door frame standing 6 cm out from a wall that is one skin, with the room
 ## over the door behind it, as ME's levels are built.
 func test_a_trim_with_the_wall_right_behind_it_is_not_caught() -> void:
@@ -469,3 +483,15 @@ func test_the_turn_key_looks_back_from_a_hang_and_the_hands_stay() -> void:
 	w.step(1)
 	assert_ne(_current(), MoveNames.GRAB)
 	assert_gt(c.velocity.z, 0.0)
+
+
+## A railing under a ceiling, with something over its top that leaves no room to
+## stand there, and a floor behind it that does.
+func test_a_railing_under_a_low_ceiling_is_climbed_over_to_the_floor_behind() -> void:
+	_hang_on([[Vector3(0, 1.5, FACE_Z - 0.05), Vector3(6, 3, 0.1)], [Vector3(0, 0.95, FACE_Z - 2.6), Vector3(6, 1.9, 5)],
+		[Vector3(0, 5.3, FACE_Z - 2.0), Vector3(6, 2, 6)]])
+	w.input.set_move(0, 1)
+	_run(200, _until_walking)
+	assert_eq(_current(), MoveNames.WALKING)
+	assert_lt(w.character.footing.z, FACE_Z - 0.3)
+	assert_almost_eq(w.character.footing.y, 1.9, 0.05)
