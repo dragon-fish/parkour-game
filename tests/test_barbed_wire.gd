@@ -109,3 +109,14 @@ func test_the_triangle_estimate_answers_the_dials_that_drive_it() -> void:
 	await step(1)
 	assert_gt(wire.triangle_estimate(), before, \
 		"samples_per_coil is named as the cheapest dial to drop but does not move the estimate")
+
+func test_a_wire_imported_from_the_original_draws_nothing_of_its_own() -> void:
+	var wire := BarbedWire.new()
+	wire.name = "TdBarbedWireVolume_4"
+	var line := Curve3D.new()
+	line.add_point(Vector3.ZERO)
+	line.add_point(Vector3(0.0, 0.0, -4.0))
+	wire.curve = line
+	add_child_autofree(wire)
+	await step(1)
+	assert_null(_mesh_of(wire), "a coil over the level's own model of the wire")

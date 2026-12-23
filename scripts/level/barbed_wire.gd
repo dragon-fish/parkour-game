@@ -100,6 +100,11 @@ extends Path3D
 ## triangles buys nothing measurable and costs the only thing anyone looks at.
 const TRIANGLE_BUDGET := 400000
 
+## What the original's wire volumes are called, and so the nodes imported from them.
+## Those draw no coil: the level has its own model of the wire. By name, because the
+## hand-edited shells carry no other mark.
+const IMPORTED_NAME := "TdBarbedWireVolume"
+
 var _mesh_instance: MeshInstance3D = null
 
 func _ready() -> void:
@@ -140,7 +145,7 @@ func _rebuild() -> void:
 		_mesh_instance.queue_free()
 		_mesh_instance = null
 	update_configuration_warnings()
-	if curve == null or curve.point_count < 2:
+	if String(name).begins_with(IMPORTED_NAME) or curve == null or curve.point_count < 2:
 		return
 	var length: float = curve.get_baked_length()
 	if length <= 0.001 or wire_radius >= coil_radius:
