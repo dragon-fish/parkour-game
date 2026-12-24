@@ -57,6 +57,12 @@ func offer(_from: DfMove) -> bool:
 	var wall := _find()
 	if wall == null:
 		return refuse("no wall beside or at a slant ahead")
+	# DO NOT let a jump made alongside a wall run on it from the floor: hugging a
+	# wall is not going at it, and the run would begin at the ankles. One gone at
+	# is run on where it is met, or the approach loses its speed to the wall.
+	var into := -Vector3(c.velocity.x, 0.0, c.velocity.z).normalized().dot(wall.normal)
+	if c.velocity.y > 0.0 and into < sin(run.alongside_angle) and absf(_risen()) < run.alongside_min_rise:
+		return refuse("alongside, and only %.2f m up" % _risen())
 	if c.recent_wall_refuses_run(wall.normal, wall.side, run.same_wall_angle):
 		return refuse("the wall just left, same side")
 	_found = wall
@@ -67,11 +73,20 @@ func _find() -> DfWallSideQuery.WallSideHit:
 	var c = character
 	var run: DfWallRunMoveConfig = cfg
 	var heading := Vector3(c.velocity.x, 0.0, c.velocity.z).normalized()
+	# The wall has to stand min_wall_height above the GROUND jumped from. DO NOT ask
+	# only at side_ray_height: a railing answers there, and the run is over its top
+	# as soon as it has begun. DO NOT ask it above the feet either: a wall just high
+	# enough would be refused for having jumped.
 	var beside := DfWallSideQuery.query(c.probes, heading, run.side_ray_height, run.check_distance)
-	if beside != null:
+	if beside != null and DfWallSideQuery.tracked(c.probes, -beside.normal,
+			maxf(run.min_wall_height - maxf(_risen(), 0.0), run.side_ray_height), run.check_distance) != null:
 		return beside
 	return DfWallSideQuery.ahead(c.probes, heading, run.side_ray_height, run.check_distance,
 		run.ahead_reach, run.ahead_min_incidence, run.min_wall_height)
+
+## Metres the feet are above the ground the body took off from.
+func _risen() -> float:
+	return character.body.feet.y - character.ground_reference_y
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var c = character
@@ -103,8 +118,7 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	# initial_height above the ground the body took off from, under the run's
 	# rising gravity: a faster arrival is slowed to it. DO NOT add it to the
 	# contact height, nor convert it against plain gravity.
-	var risen: float = c.body.feet.y - c.ground_reference_y
-	var remaining := minf(maxf(run.initial_height - risen, 0.0), run.initial_height)
+	var remaining := minf(maxf(run.initial_height - _risen(), 0.0), run.initial_height)
 	c.velocity.y = sqrt(2.0 * c.config.air.gravity * run.gravity_scale_rising * remaining)
 
 func exit(_to: StringName) -> void:

@@ -258,3 +258,23 @@ func test_a_wall_hung_clear_of_the_floor_is_run_along_to_its_end() -> void:
 		w.step(1)
 		ticks += 1
 	assert_gt(ticks, 20)
+
+func test_a_jump_along_a_wall_rises_before_the_run_and_a_railing_is_never_run_on() -> void:
+	for height: float in [1.3, 1.7, 4.0]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self, "cylinder")
+		w.box(Vector3(FACE + 0.5, height / 2.0, -28), Vector3(1, height, 60))
+		w.input.set_move(0, 1)
+		w.step(60)
+		var ground := w.character.footing.y
+		w.input.press_jump()
+		var began := NAN
+		for i in 90:
+			w.step(1)
+			if w.character.moves.current_name == MoveNames.WALL_RUN:
+				began = w.character.footing.y - ground
+				break
+		if height < 1.9:
+			assert_true(is_nan(began), "a wall of %.1f m" % height)
+		else:
+			assert_gt(began, 0.3)

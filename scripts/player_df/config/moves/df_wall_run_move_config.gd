@@ -4,7 +4,7 @@ extends DfMoveConfig
 # dfgk wall-run-move.ts WallRunMoveConfig, read by DfWallRunMove.
 
 func body_lengths() -> PackedStringArray:
-	return PackedStringArray(["side_ray_height", "foot_contact_height", "initial_height", "min_wall_height"])
+	return PackedStringArray(["side_ray_height", "foot_contact_height", "initial_height", "min_wall_height", "alongside_min_rise"])
 
 ## ME: seconds the turn key takes to bring the view round to face off the wall.
 @export var turn_out_time := 0.15
@@ -22,9 +22,14 @@ func body_lengths() -> PackedStringArray:
 ## Not dfgk's: how far ahead along the facing that wall is looked for, metres.
 ## The body must still be within check_distance of its plane to attach.
 @export var ahead_reach := 1.0
-## ME WallRunningMinWallHeight: a wall found ahead must still be there this high
-## above the feet, metres. Lower ones are the vault's and the grab's.
+## ME WallRunningMinWallHeight: how high a wall must stand, metres: one ahead
+## above the feet, one beside above the ground jumped from. Lower ones are the
+## vault's and the grab's.
 @export var min_wall_height := 1.92
+## Dial: going into a wall by less than this is going alongside it, radians.
+@export var alongside_angle := deg_to_rad(6.0)
+## Dial: how far a jump made alongside a wall rises before it may run on it, metres.
+@export var alongside_min_rise := 0.6
 ## PKG wall_running_forward_check_distance: reach of the side rays and of the
 ## tracking ray, from the axis, metres.
 @export var check_distance := 0.5
