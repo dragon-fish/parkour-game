@@ -9,6 +9,9 @@ const RAISE := 0.32
 const RELEASE := 0.45
 const CONTACT_GRACE := 0.10
 const GLANCE := 0.32
+# Time constant of the palm settling along the wall, seconds. Running beside
+# one, the hand trails by the speed times this. A dial.
+const TRAIL := 0.055
 
 var weight := 0.0
 var wrist := Vector3.ZERO
@@ -85,16 +88,17 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 		point = _point
 		face = _face
 	# The same ray still on the wall has moved along it with the body, and the
-	# hand with it. DO NOT leave this to the easing below: that trails by the
-	# speed times its time constant, a gap that shakes with the frame time.
+	# hand with it, less the trail its own running leaves. What carries the
+	# body (a lift) leaves none. DO NOT leave the trail to the easing below
+	# alone: the drawn step and the frame time differ, and the gap shakes.
 	if weight > 0.0 and ray == _ray:
-		wrist += travel.slide(face)
+		wrist += (travel - velocity * (TRAIL * (exp(seconds / TRAIL) - 1.0))).slide(face)
 	_ray = ray
 	# Follow the plane without chasing every ray change along it. As
 	# contact fades, carry the hand with its own shoulder through turns.
 	var frame := Basis(out, Vector3.UP, forward)
 	if _remaining > 1e-6:
-		var t := 1.0 if weight == 0.0 else 1.0 - exp(-seconds / 0.055)
+		var t := 1.0 if weight == 0.0 else 1.0 - exp(-seconds / TRAIL)
 		wrist = point + (wrist - point).slide(face) * (1.0 - t)
 		normal = normal.lerp(face, t).normalized()
 		if best < INF and _progress < 1.0:
