@@ -7,7 +7,7 @@ extends RefCounted
 # of one commit apart.
 #
 # READ ONCE, AT STARTUP, and kept: the files go on changing under a running
-# game, and what it runs is what it loaded. WindowMemory asks for it first.
+# game, and what it runs is what it loaded. PauseUi, the first autoload, asks for it.
 #
 # Empty in an exported build, which has no repository, and in a headless run.
 

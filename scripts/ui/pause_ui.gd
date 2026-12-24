@@ -108,6 +108,10 @@ func _real_change_scene(path: String) -> void:
 	get_tree().change_scene_to_file(path)
 
 func _ready() -> void:
+	# The first autoload: what is read here is what the run was started from.
+	var stamp := BuildStamp.text()
+	if stamp != "":
+		get_window().title = "%s  [%s]" % [ProjectSettings.get_setting("application/config/name"), stamp]
 	_white = ColorRect.new()
 	_white.color = Color.WHITE
 	_white.set_anchors_preset(Control.PRESET_FULL_RECT)

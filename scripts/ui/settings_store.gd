@@ -162,8 +162,7 @@ static func apply_global(s: Dictionary) -> void:
 	PlayerSwap.use_model(StringName(s.player_model))
 
 	# Headless has no window; the editor-embedded game has one it is not
-	# allowed to touch ("Embedded window can't be resized"). Same guard as
-	# scripts/debug/window_memory.gd.
+	# allowed to touch ("Embedded window can't be resized").
 	if DisplayServer.get_name() in ["headless", "embedded"]:
 		return
 	var root: Window = (Engine.get_main_loop() as SceneTree).root
@@ -182,24 +181,11 @@ static func apply_global(s: Dictionary) -> void:
 	DisplayServer.window_set_flag(DisplayServer.WINDOW_FLAG_BORDERLESS,
 		s.window_mode == "borderless")
 
-	# OWNERSHIP RULE (drag memory vs settings page, one cognition for window
-	# size): WindowMemory (scripts/debug/window_memory.gd) and this settings
-	# page's window_size row both claim to know "the" window size, so boot
-	# has to pick one winner or the two fight every launch. Once
-	# user://window.cfg exists, the drag memory wins at boot -- the SIZE half
-	# of this call is skipped entirely, deliberately not just overwritten
-	# with the same value, so a debug resize the player just made is never
-	# clobbered back to whatever settings.cfg happened to have on file. Mode
-	# has no such conflict (WindowMemory never saves or restores mode) and
-	# always applies above, unconditionally.
-	#
-	# The other half of this rule lives in settings_menu.gd's
-	# _on_save_pressed(): a deliberate Save Settings click writes its size into
-	# user://window.cfg too (same "size" key WindowMemory owns), so choosing
-	# a size on the settings page updates the drag memory instead of losing
-	# to it on the next boot.
-	if mode == DisplayServer.WINDOW_MODE_WINDOWED and not FileAccess.file_exists(WindowMemory.PATH):
+	# Centred with every change of size: a window grows from its top left corner, and
+	# would leave the screen by the other one.
+	if mode == DisplayServer.WINDOW_MODE_WINDOWED and DisplayServer.window_get_size() != s.window_size:
 		DisplayServer.window_set_size(s.window_size)
+		root.move_to_center()
 
 
 ## Puts a simulated prop under the physics_props setting, as it stands now and
