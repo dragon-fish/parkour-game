@@ -348,6 +348,10 @@ EFFECTS_ON_ACTORS = ('SeqAct_Toggle', 'SeqAct_ToggleHidden', 'SeqAct_ChangeColli
                      'SeqAct_SetStaticMesh')
 EFFECTS = ('SeqAct_MultiLevelStreaming', 'SeqAct_LevelStreaming', 'SeqAct_TdInElevator', 'SeqAct_Teleport',
            'SeqAct_TdPlayerFail', 'SeqAct_TdFallOnBack', 'SeqAct_TdCheckpoint', 'SeqAct_TdLevelCompleted')
+# Remote events the runner answers itself, with nothing in the graph behind them:
+# kismet_runner.gd, WON_WITHOUT_A_FIGHT and SHOT_WITHOUT_A_GUN. The Boat's first
+# fight is started by a volume across the deck that leads to this and no further.
+ANSWERED_BY_THE_RUNNER = ('first_celeste_fight', 'truckapp')
 
 
 def _track_position(keys, frame, time):
@@ -513,6 +517,9 @@ def mark_useful(graph, built_actors, built_matinees, handled_elsewhere=frozenset
             # The checkpoint in the shell has this trigger's shape.
             return False
         if node['cls'] in EFFECTS:
+            return True
+        if node['cls'] == 'SeqAct_ActivateRemoteEvent' and \
+                str(node.get('props', {}).get('EventName', '')).lower() in ANSWERED_BY_THE_RUNNER:
             return True
         if node['cls'] == 'SeqAct_Interp':
             return node.get('matinee') in built_matinees

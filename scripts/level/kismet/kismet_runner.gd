@@ -1225,6 +1225,12 @@ func _advance_interp(id: String, delta: float) -> void:
 		# frame short of its end, still holding the player's view and input.
 		_seek_matinee(id, length)
 		_drive_matinee(id, "stop")
+		# What was waiting already is not of this scene's doing, and is run before
+		# the scene can be said to carry anyone: the Factory's hanging platform
+		# reaches the checkpoint at the foot of its shaft on the tick its stagger
+		# ends, and the player was put down there instead of falling with it.
+		if node.get("cutscene", false):
+			_drain()
 		_fire_named(id, ["Completed"])
 		if node.get("cutscene", false):
 			# The Factory's two endings go on from nowhere but Aborted, the skip:
