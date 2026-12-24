@@ -27,9 +27,11 @@ extends Node3D
 ## tuned for.
 const MOUNT_HEIGHT := 1.8
 ## [PKG CameraConfig.third_person_body_scale; dfgk BERIUL.thirdPersonScale]
-## The body's size while the chase view shows it, about its feet. Nothing else
-## follows it: not the capsule, not the moves, not the eye. Drawn at
-## first-person size it looms over the capsule in third person.
+## The body's size while the chase view shows it, about its feet: its TRUE size,
+## the top of its head level with the collider's. mount_scale is the enlarged one,
+## so that in first person the chest lines up with the eye. DO NOT raise this to 1:
+## the head then stands over the collider. Nothing else follows it: not the
+## capsule, not the moves, not the eye.
 static var THIRD_PERSON_SCALE := 0.9
 ## [dfgk BERIUL_HEAD_SCALE] Head bone scales dfgk sets on a body before
 ## measuring it, by model file name. dfgk's only.
