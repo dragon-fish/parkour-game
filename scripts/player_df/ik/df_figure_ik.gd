@@ -72,6 +72,8 @@ var stride_warp := true:
 var _ray: Callable
 var _surface: Callable
 var _touch: Array[DfWallTouch] = [DfWallTouch.new(), DfWallTouch.new()]
+# Where the drawn feet were when the palms last looked for a wall; INF, not since.
+var _touched_at := Vector3.INF
 var _ladder_gait := DfLinePose.LadderGait.new()
 var _spine := PackedInt32Array()
 ## Per hand, the index and little finger roots: across the palm.
@@ -444,6 +446,7 @@ func _prop_hands(forward: Vector3) -> void:
 		_flatten_palm(side, (forward + out * splay).normalized(), w)
 
 func reset_wall_touch() -> void:
+	_touched_at = Vector3.INF
 	for hand in _touch:
 		hand.reset()
 
@@ -452,12 +455,14 @@ func _touch_wall(forward: Vector3) -> void:
 	var right := pose.world_position(arm_rig.legs[1].thigh)
 	var center := (left + right) * 0.5
 	var across := forward.cross(Vector3.UP)
+	var travel := figure.feet - _touched_at if _touched_at.is_finite() else Vector3.ZERO
+	_touched_at = figure.feet
 	for side in 2:
 		var arm := arm_rig.legs[side]
 		var out := across * (-1.0 if side == 0 else 1.0)
 		var touch := _touch[side]
 		var shoulder := left if side == 0 else right
-		touch.update(_surface, shoulder, center, forward, out, arm_rig.length(side), figure.velocity, figure.seconds)
+		touch.update(_surface, shoulder, center, forward, out, arm_rig.length(side), figure.velocity, figure.seconds, travel)
 		var w := touch.weight
 		if w <= 0.0:
 			continue

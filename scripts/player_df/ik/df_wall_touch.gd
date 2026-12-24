@@ -19,20 +19,27 @@ var _point := Vector3.ZERO
 var _face := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _facing := Vector3.ZERO
+# The fan direction that found the last contact, NAN with none.
+var _ray := NAN
 
 func reset() -> void:
 	_remaining = 0.0
 	_progress = 0.0
 	weight = 0.0
+	_ray = NAN
 
+## `travel` is how far the drawn body has moved since the last frame, by its own
+## feet or by what carries it.
 func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector3, out: Vector3,
-		length: float, velocity: Vector3, seconds: float) -> void:
+		length: float, velocity: Vector3, seconds: float,
+		travel := Vector3.ZERO) -> void:
 	var origin := shoulder + Vector3.UP * (length * 0.04)
 	var reach := length * (1.04 if weight > 0.0 else 0.98)
 	# A passing post can be in reach for less than the lift time. Begin
 	# lifting only if this shoulder will actually pass within arm's reach.
 	var lead := (velocity * (RAISE * 0.75)).limit_length(length * 1.7)
 	var best := INF
+	var ray := NAN
 	var point := Vector3.ZERO
 	var face := Vector3.ZERO
 	for degrees: float in FAN:
@@ -61,6 +68,7 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 		var score := distance + length * absf(degrees - (22.5 if frontal else 60.0)) / 105.0
 		if score < best:
 			best = score
+			ray = degrees
 			point = target
 			face = n
 	# Steering can put a narrow post between rays for a few frames.
@@ -76,6 +84,12 @@ func update(probe: Callable, shoulder: Vector3, center: Vector3, forward: Vector
 			_remaining = 0.0
 		point = _point
 		face = _face
+	# The same ray still on the wall has moved along it with the body, and the
+	# hand with it. DO NOT leave this to the easing below: that trails by the
+	# speed times its time constant, a gap that shakes with the frame time.
+	if weight > 0.0 and ray == _ray:
+		wrist += travel.slide(face)
+	_ray = ray
 	# Follow the plane without chasing every ray change along it. As
 	# contact fades, carry the hand with its own shoulder through turns.
 	var frame := Basis(out, Vector3.UP, forward)
