@@ -233,6 +233,21 @@ func _draw_shapes_of(body: CollisionObject3D, colour: Color, type: String) -> vo
 ## The editor gizmo's line, direction and facing: the axis in the kind's
 ## colour, beads on its ends, an arrowhead down the line at its middle and an
 ## arrow out of its -Z (InterestLine.front()).
+## The edges of the volume a line brings (DfLevelLines.VOLUME_META).
+func _volume_edges(line: InterestLine, lines: PackedVector3Array) -> void:
+	for hull: Array in line.get_meta(DfLevelLines.VOLUME_META):
+		var planes: Array[Plane] = []
+		planes.assign(hull)
+		var corners := Geometry3D.compute_convex_mesh_points(planes)
+		for i in corners.size():
+			for j in range(i + 1, corners.size()):
+				# An edge is where two faces meet.
+				if planes.filter(func(plane: Plane) -> bool:
+						return plane.has_point(corners[i], 0.01) and plane.has_point(corners[j], 0.01)).size() >= 2:
+					lines.append(corners[i])
+					lines.append(corners[j])
+
+
 ## Rings of reach_radius about the line, upright to it, in the line's own
 ## colour -- the kind is what the colour already says, and a second colour
 ## here would only ask to be looked up.
@@ -276,7 +291,10 @@ func _draw_line(line: InterestLine) -> void:
 	for wing in [side, -side]:
 		lines.append(tip)
 		lines.append(tip - along * 0.15 + wing * 0.1)
-	_reach_rings(line, lines)
+	if line.has_meta(DfLevelLines.VOLUME_META):
+		_volume_edges(line, lines)
+	else:
+		_reach_rings(line, lines)
 	var front := line.global_transform.basis.inverse() * line.front()
 	var out := mid + front * ARROW
 	lines.append(mid)

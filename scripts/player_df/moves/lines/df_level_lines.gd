@@ -2,16 +2,20 @@ class_name DfLevelLines
 extends RefCounted
 
 ## Metres to either side of a cable, below it and above it, that the middle of a
-## body may be in to catch it. [ME:DERIVED] the medians of the 21 cables' volumes;
-## a line stamped with CORRIDOR_META has its own (0.6 to 2.2, 1.6 to 4.8, 0.1 to
-## 2.1), which is how a level says a cable is to be jumped for from well below.
-const CABLE_CORRIDOR := Vector3(1.3, 2.9, 1.1)
+## body may be in to catch it, for one without VOLUME_META. [ME:DERIVED] what the
+## 21 cables' volumes mostly leave about the cable itself. DO NOT measure it from
+## the straight line between the ends, where those boxes lie: the cable hangs
+## under that by up to 2.6 m, and a zone that much deeper takes a body bound for
+## the cable below.
+const CABLE_CORRIDOR := Vector3(1.3, 1.8, 1.1)
 ## The collision layer of a ladder's own model, which stops a body walking into it
 ## and nothing asked by one climbing it: DfLadderMove. The ME port sees no such
 ## layer and passes through, as it was built to.
 const LADDER_LAYER := 1 << 23
-## Set by the ME importer: ShellBuilder.corridor_of().
-const CORRIDOR_META := &"line_corridor"
+## The original's own volume of a cable, which the middle of the body has to be in:
+## an array of convex hulls, each an array of outward planes, in the line's space.
+## Set by the ME importer: ShellBuilder.volume_of().
+const VOLUME_META := &"line_volume"
 ## How far under a ladder's or a pipe's own foot the original's volume begins,
 ## metres: ShellBuilder.drop_of(). None without one.
 const DROP_META := &"line_drop"
@@ -88,7 +92,10 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 		points.sort_custom(func(a: Vector3, b: Vector3) -> bool: return a.y < b.y)
 	var record := {kind = kind, points = points, volume = _volume_of(line)}
 	if kind == "zipline":
-		record["corridor"] = line.get_meta(CORRIDOR_META, CABLE_CORRIDOR)
+		record["corridor"] = CABLE_CORRIDOR
+		if line.has_meta(VOLUME_META):
+			record["hulls"] = (line.get_meta(VOLUME_META) as Array).map(func(hull: Array) -> Array:
+				return hull.map(func(plane: Plane) -> Plane: return line.global_transform * plane))
 	if kind == "ladder":
 		record["front"] = line.front()
 		record["pipe"] = line.pipe
@@ -106,6 +113,6 @@ static func _volume_of(line: Node) -> Array:
 	# DO NOT ask get_meta() with null for a default: to it that is no default, and
 	# every line without the mark is an error in the log each time a stretch loads.
 	return [
-		line.get_meta(CORRIDOR_META) if line.has_meta(CORRIDOR_META) else null,
+		line.get_meta(VOLUME_META) if line.has_meta(VOLUME_META) else null,
 		line.get_meta(DROP_META) if line.has_meta(DROP_META) else null,
 	]

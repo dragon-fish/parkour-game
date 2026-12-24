@@ -14,6 +14,10 @@ const RISE_SPEED := 4.0
 const LANDING_STRIP := 5.0
 ## Metres past either end of a cable a body may still catch it.
 const PAST_END := 1.0
+## Metres past the sides and the ends of the original's volume a body is still
+## caught: those are 0.65 m from the cable, a hand's breadth for a jump gone a
+## little astray. DO NOT give any above or below, where the next cable is.
+const BESIDE := 0.65
 
 var _speed := 0.0
 
@@ -32,11 +36,14 @@ func _accepts_from(from: DfMove) -> bool:
 func _within(p_path: DfLinePath, at: Vector3, sample: DfLinePath.Sample) -> bool:
 	if p_path.corridor == Vector3.ZERO:
 		return super(p_path, at, sample)
-	var c = character
-	var off := at - sample.position
-	if absf(off.dot(sample.tangent)) > PAST_END:
+	var middle: Vector3 = at - Vector3.UP * (line_cfg.grip_height - character.standing_height * 0.5)
+	if not p_path.hulls.is_empty():
+		return p_path.hulls.any(func(hull: Array) -> bool:
+			return hull.all(func(plane: Plane) -> bool:
+				return plane.distance_to(middle) <= (BESIDE if absf(plane.normal.y) < 0.5 else 0.0)))
+	var off: Vector3 = middle - sample.position
+	if absf((at - sample.position).dot(sample.tangent)) > PAST_END:
 		return false
-	off.y -= line_cfg.grip_height - c.standing_height * 0.5
 	var right := DfLinePath.right_of(sample.tangent)
 	var up := off.dot(right.cross(sample.tangent))
 	return absf(off.dot(right)) <= p_path.corridor.x and up >= -p_path.corridor.y and up <= p_path.corridor.z

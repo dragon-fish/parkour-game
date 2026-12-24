@@ -63,8 +63,17 @@ func test_a_cable_brings_its_own_corridor() -> void:
 	var line := _interest_line(InterestLine.Kind.ZIPLINE, [Vector3(0, 9, 0), Vector3(0, 6, -20)], Vector3(0, 0, -1))
 	add_child_autofree(line)
 	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], DfLevelLines.CABLE_CORRIDOR)
-	line.set_meta(DfLevelLines.CORRIDOR_META, Vector3(1.8, 4.8, 1.7))
-	assert_eq(DfLevelLines.from_interest_line(line)["corridor"], Vector3(1.8, 4.8, 1.7))
+	# A cable that hangs under the straight box it is caught in: by the box, not by
+	# how far under the cable the body is.
+	line.position.x = 40.0
+	line.set_meta(DfLevelLines.VOLUME_META, [[Plane(1, 0, 0, 1), Plane(-1, 0, 0, 1), Plane(0, 1, 0, 10), Plane(0, -1, 0, -7),
+		Plane(0, 0, 1, 0), Plane(0, 0, -1, 20)]])
+	var path := DfLinePath.new(DfLevelLines.from_interest_line(line))
+	var w := DfWorld.make(self)
+	var move := DfZiplineMove.new(w.character, [path])
+	for case: Array in [[Vector3(40, 7.5, -4), true], [Vector3(40, 6.5, -4), false], [Vector3(41.5, 7.5, -4), true], [Vector3(42, 7.5, -4), false]]:
+		var hands: Vector3 = case[0] + Vector3.UP * (move.line_cfg.grip_height - w.character.standing_height * 0.5)
+		assert_eq(move._within(path, hands, path.at(path.nearest(hands))), case[1], str(case[0]))
 
 func test_a_line_stamped_after_it_was_read_is_read_again() -> void:
 	var line := _interest_line(InterestLine.Kind.LADDER, [Vector3(0, 0, 0), Vector3(0, 6, 0)], Vector3(0, 0, 1))
