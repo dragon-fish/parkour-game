@@ -168,6 +168,7 @@ var _selecting_level := false
 var _loading_scene := ""
 var _settings_menu: MeSettingsMenu
 var _credits_screen: MeCreditsScreen
+var _records_screen: MeRecordsScreen
 var _footer: Label
 var _metadata_labels: Array[Control] = []
 ## Integrated ground flow, in metres, and the pace it is integrated at. Kept
@@ -305,6 +306,7 @@ func _build_ui() -> void:
 	_build_menu_list()
 	_build_settings_menu()
 	_build_credits_screen()
+	_build_records_screen()
 	_build_corner_metadata()
 	_build_footer()
 	_build_opening_plate()
@@ -804,8 +806,8 @@ func _show_main_entries() -> void:
 	if not levels.is_empty():
 		items.append("选择章节")
 		_menu_actions.append(_show_level_select)
-	items.append_array(["角色展台", "参数设置", "版权信息", "退出游戏"])
-	_menu_actions.append_array([_open_showcase, _show_settings, _show_credits, _show_quit_confirm])
+	items.append_array(["纪录", "角色展台", "参数设置", "版权信息", "退出游戏"])
+	_menu_actions.append_array([_show_records, _open_showcase, _show_settings, _show_credits, _show_quit_confirm])
 	_menu_list.set_items(items)
 
 func _on_chosen(index: int) -> void:
@@ -817,11 +819,13 @@ func _on_chosen(index: int) -> void:
 		return
 	_menu_actions[index].call()
 
-## 选择关卡: the same column, relisted with the levels and a last 返回 row.
+## 选择关卡: the same column, relisted with the levels, the best time of each that has
+## one, and a last 返回 row.
 func _show_level_select() -> void:
 	var items: Array[String] = []
 	for entry in levels:
-		items.append(entry.title)
+		var best := RecordStore.best_chapter(entry.scene) if Story.has(entry.scene) else {}
+		items.append(entry.title if best.is_empty() else "%s   %s" % [entry.title, RunClock.format(best.time)])
 	items.append("返回")
 	_menu_list.set_items(items)
 	_selecting_level = true
@@ -854,14 +858,14 @@ const LOAD_ORBIT_TIME := 0.9
 
 func _on_start_pressed() -> void:
 	if not ProgressStore.has_save():
-		_load_level(start_scene)
+		_load_level(start_scene, "", true, true)
 		return
 	if _new_game_confirm == null:
 		_new_game_confirm = MeTheme.confirm_dialog(
 			"会覆盖你的存档，你确认吗？", "取消", "新游戏",
 			func() -> void:
 				_new_game_confirm.visible = false
-				_load_level(start_scene))
+				_load_level(start_scene, "", true, true))
 		add_child(_new_game_confirm)
 	_new_game_confirm.visible = true
 
@@ -869,7 +873,7 @@ func _continue_save() -> void:
 	var progress := ProgressStore.load_progress()
 	_load_level(progress.save_scene, progress.save_checkpoint)
 
-func _load_level(scene: String, checkpoint: String = "", saved: bool = true) -> void:
+func _load_level(scene: String, checkpoint: String = "", saved: bool = true, new_game: bool = false) -> void:
 	if _loading:
 		return
 	# Checked BEFORE the run-up starts. A threaded request for a missing file
@@ -878,7 +882,7 @@ func _load_level(scene: String, checkpoint: String = "", saved: bool = true) -> 
 	if not ResourceLoader.exists(scene):
 		push_error("[menu] level scene %s does not exist" % scene)
 		return
-	ProgressStore.begin_level(scene, checkpoint, saved)
+	ProgressStore.begin_level(scene, checkpoint, saved, new_game)
 	# Headless keeps the old synchronous seam (tests drive it; there is no
 	# show to play without a renderer). ONLY headless -- the editor-embedded
 	# window renders fine, and lumping it in here sent the owner straight
@@ -1002,6 +1006,16 @@ func _build_credits_screen() -> void:
 func _show_credits() -> void:
 	_menu_list.visible = false
 	_credits_screen.open()
+
+func _build_records_screen() -> void:
+	_records_screen = MeRecordsScreen.new()
+	_records_screen.visible = false
+	add_child(_records_screen)
+	_records_screen.closed.connect(func() -> void: _menu_list.visible = true)
+
+func _show_records() -> void:
+	_menu_list.visible = false
+	_records_screen.open()
 
 func _on_credits_closed() -> void:
 	_menu_list.visible = true

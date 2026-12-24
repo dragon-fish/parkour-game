@@ -60,6 +60,8 @@ extends RefCounted
 #
 # Input
 #   lock_input(), unlock_input(), is_input_locked() -> bool
+#   is_acting() -> bool             a move key reached the body this tick: moving,
+#                                   or a fresh jump, crouch or turn. Looking is not
 #
 # Health and death
 #   signal died                     health reached zero
@@ -124,7 +126,7 @@ const METHODS: Array[StringName] = [
 	&"current_move_name", &"reset_to_walking", &"current_move_holds_world_path",
 	&"setup_for_level", &"respawn_reset", &"reset_fall_height", &"stop_ragdoll",
 	&"body_world_position", &"set_third_person", &"set_dying", &"toggle_noclip",
-	&"lock_input", &"unlock_input", &"is_input_locked",
+	&"lock_input", &"unlock_input", &"is_input_locked", &"is_acting",
 	&"current_hp", &"reset_health", &"take_damage", &"die_in_volume",
 	&"touch_fall_height_volume", &"touch_checkpoint",
 	&"get_camera", &"eye_height", &"base_fov", &"ambient_cold_strength",

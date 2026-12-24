@@ -379,6 +379,12 @@ func unlock_input() -> void:
 func is_input_locked() -> bool:
 	return _gate.locked
 
+func is_acting() -> bool:
+	if character == null or is_input_locked():
+		return false
+	var input := character.input
+	return input.move != Vector2.ZERO or input.jump_pressed or input.crouch_pressed or input.turn_pressed
+
 ## Mouse travel the next tick has not taken yet, pixels. For the eye.
 func pending_look() -> Vector2:
 	return _gate.pending_look()

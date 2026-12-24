@@ -18,6 +18,20 @@ const CHAPTERS: Array[String] = [
 ]
 
 
+## What each is called, in the same order.
+const TITLES: Array[String] = ["序章 - 边缘", "第一章 - 飞翔", "第二章 - 阿杰", "第三章 - 炽热", "第四章 - 火绳",
+	"第五章 - 新伊甸", "第六章 - 克虏格", "第七章 - 船", "第八章 - 凯特", "第九章 - 沙德"]
+
+
+static func title(scene: String) -> String:
+	var at := CHAPTERS.find(ResourceUID.ensure_path(scene))
+	return TITLES[at] if at >= 0 else scene.get_file().get_basename()
+
+
+static func is_last(scene: String) -> bool:
+	return ResourceUID.ensure_path(scene) == CHAPTERS[-1]
+
+
 static func has(scene: String) -> bool:
 	return CHAPTERS.has(ResourceUID.ensure_path(scene))
 

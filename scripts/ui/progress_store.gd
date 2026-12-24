@@ -46,6 +46,8 @@ static func defaults() -> Dictionary:
 		tutorial_finished = false,
 		save_scene = "",
 		save_checkpoint = "",
+		# RunClock.to_dict() of the saved playthrough.
+		run = {},
 	}
 
 ## Reads the blob from disk, merging in defaults() for any key the file is
@@ -81,16 +83,39 @@ static func has_save() -> bool:
 	var scene := str(load_progress().save_scene)
 	return scene != "" and ResourceLoader.exists(scene)
 
-## `checkpoint` is a path from the level's root; empty is the level's own spawn.
+## `checkpoint` is a path from the level's root; empty is the level's own spawn. The
+## playthrough's clock is written with it.
 static func save_at(scene: String, checkpoint: String) -> void:
 	var progress := load_progress()
 	progress.save_scene = scene
 	progress.save_checkpoint = checkpoint
+	progress.run = _run_state()
 	save_progress(progress)
+
+## Writes the playthrough's clock alone, between two checkpoints.
+static func save_run() -> void:
+	if not recording:
+		return
+	var progress := load_progress()
+	progress.run = _run_state()
+	save_progress(progress)
+
+static func _run_state() -> Dictionary:
+	return RunClock.current.to_dict() if RunClock.current != null and RunClock.current.saved else {}
 
 ## Called by whatever starts a level for the player, before it loads. `saved` is the
 ## playthrough the save belongs to; a chapter picked from the list is a visit: it
-## leaves the save alone and leads on to nothing (PauseUi.complete_level()).
-static func begin_level(scene: String, checkpoint: String = "", saved: bool = true) -> void:
+## leaves the save alone and leads on to nothing (PauseUi.complete_level()). `new_game`
+## starts the playthrough's clock; without it, the save's is picked up.
+static func begin_level(scene: String, checkpoint: String = "", saved: bool = true, new_game: bool = false) -> void:
 	recording = saved and Story.has(scene)
 	resume_checkpoint = checkpoint
+	scene = ResourceUID.ensure_path(scene)
+	if not Story.has(scene):
+		RunClock.current = null
+	elif not saved:
+		RunClock.current = RunClock.visit(scene)
+	elif new_game:
+		RunClock.current = RunClock.new_game(scene)
+	else:
+		RunClock.current = RunClock.resume(scene, load_progress().run, checkpoint == "")

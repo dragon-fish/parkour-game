@@ -37,6 +37,8 @@ var _quit_confirm: Control
 var _menu_confirm: Control
 ## The figure on the white sheet between two chapters.
 var _runner: RunLoop
+## What the chapter just won cost, over the runner.
+var _results: RunResults
 var _changing_chapter: bool = false
 ## Whether the settings page (rather than the menu list) is the currently
 ## shown sub-page. Reset to false whenever the whole layer hides, so a fresh
@@ -113,6 +115,8 @@ func _ready() -> void:
 	_runner = RunLoop.new()
 	_runner.visible = false
 	_white.add_child(_runner)
+	_results = RunResults.new()
+	_white.add_child(_results)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# ABOVE ScreenEffects, which sits at 100 so a death blackout can cover the
 	# crosshair and the HUD. The pause menu is the one thing that must be
@@ -197,8 +201,9 @@ func _build_footer() -> void:
 ## rather than reading events, and no amount of set_input_as_handled()
 ## reaches a poll -- player.lock_input() in run_white_transition() is still
 ## what holds the player still under the white.
-func _input(_event: InputEvent) -> void:
+func _input(event: InputEvent) -> void:
 	if _white != null and _white.visible:
+		_results.take(event)
 		get_viewport().set_input_as_handled()
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -359,7 +364,7 @@ func _respawn_at_checkpoint() -> void:
 	if arena == null:
 		return
 	_resume()
-	arena.respawn_at_checkpoint()
+	arena.give_up()
 
 ## The "restart" menu choice: the R-hold action -- forget the checkpoint
 ## and restart from the level's own spawn, under Arena's white cover.
@@ -412,6 +417,8 @@ func go_to_main_menu() -> void:
 	if not ResourceLoader.exists(FRONT_DOOR_SCENE):
 		return
 	MainMenu.entrance_seen = true
+	if RunClock.current != null:
+		RunClock.current.stopped = true
 	_set_shown(false)
 	get_tree().paused = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -436,22 +443,64 @@ func complete_level() -> void:
 		return
 	var scene := get_tree().current_scene
 	var next := Story.next_after(scene.scene_file_path) if scene != null and ProgressStore.recording else ""
+	var settled := _settle_clock(scene)
 	if next == "":
-		go_to_main_menu()
+		if ProgressStore.recording:
+			RunClock.current = null
+			ProgressStore.save_run()
+		if settled.is_empty() or DisplayServer.get_name() == "headless":
+			go_to_main_menu()
+		else:
+			_show_result_then_menu(settled)
 		return
+	if RunClock.current != null:
+		RunClock.current.advance(next)
 	# Before the load, so quitting during it does not cost the chapter just won.
 	ProgressStore.save_at(next, "")
 	ProgressStore.begin_level(next)
 	if DisplayServer.get_name() == "headless":
 		_change_scene.call(next)
 		return
-	_load_chapter(next)
+	_load_chapter(next, settled)
+
+
+## Stops the chapter's clock and keeps its records: what RunResults.show_result() takes,
+## or {} for a level that is not timed.
+func _settle_clock(scene: Node) -> Dictionary:
+	var clock := RunClock.current
+	if clock == null or scene == null or clock.scene != scene.scene_file_path:
+		return {}
+	var chapter := clock.finish()
+	RecordStore.add_stretch(clock.scene, chapter.stretch)
+	var over := clock.saved and Story.is_last(clock.scene)
+	var settled := {chapter = chapter, chapter_record = RecordStore.add_chapter(chapter),
+		run = clock.run_result() if clock.saved else {}, run_record = {}, over = over}
+	if over:
+		settled.run_record = RecordStore.add_run(settled.run)
+	return settled
+
+
+## A chapter with nothing after it. The level stays behind the sheet, stopped.
+func _show_result_then_menu(settled: Dictionary) -> void:
+	_changing_chapter = true
+	_runner.enter()
+	_results.show_result(settled)
+	await _cover_in_white(0.7)
+	get_tree().paused = true
+	_results.offer()
+	await _results.dismissed
+	_changing_chapter = false
+	_results.visible = false
+	_runner.visible = false
+	go_to_main_menu()
 
 
 ## White, the running figure on it, and the next chapter loaded behind.
-func _load_chapter(path: String) -> void:
+func _load_chapter(path: String, settled: Dictionary) -> void:
 	_changing_chapter = true
 	_runner.enter()
+	if not settled.is_empty():
+		_results.show_result(settled)
 	await _cover_in_white(0.7)
 	# THE OLD CHAPTER GOES FIRST. Held until the new one is in, both are in memory
 	# at once, and a chapter is gigabytes.
@@ -461,6 +510,10 @@ func _load_chapter(path: String) -> void:
 	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await get_tree().process_frame
 	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+	if not settled.is_empty():
+		_results.offer()
+		await _results.dismissed
+		_results.visible = false
 	_changing_chapter = false
 	# The swap holds the main thread for a second or two: gone by then, or she stops
 	# in mid-stride.

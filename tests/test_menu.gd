@@ -557,8 +557,8 @@ func test_main_menu_builds_without_error_and_skip_entrance_settles_the_list() ->
 
 	assert_true(menu._menu_list.is_visible_in_tree(), \
 		"the menu list is not visible in tree once the entrance is skipped")
-	assert_eq(menu._menu_list._labels.size(), 5, \
-		"without a save or levels the column should have exactly 新游戏/角色/设置/版权/退出")
+	assert_eq(menu._menu_list._labels.size(), 6, \
+		"without a save or levels the column should have exactly 新游戏/纪录/角色/设置/版权/退出")
 
 func test_the_credits_entry_opens_and_closes_the_credits() -> void:
 	var menu := MainMenu.new()
@@ -617,7 +617,7 @@ func test_level_select_loads_the_chosen_level_and_returns() -> void:
 	menu._change_scene = func(path): requested[0] = path
 
 	var labels := func() -> Array: return menu._menu_list._labels.map(func(l): return l.text)
-	assert_eq(labels.call(), ["新游戏", "选择章节", "角色展台", "参数设置", "版权信息", "退出游戏"])
+	assert_eq(labels.call(), ["新游戏", "选择章节", "纪录", "角色展台", "参数设置", "版权信息", "退出游戏"])
 	menu._on_chosen(1)
 	assert_eq(labels.call(), ["one", "two", "返回"], "选择章节 did not list the levels")
 	menu._on_chosen(2)

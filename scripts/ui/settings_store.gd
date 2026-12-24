@@ -40,6 +40,9 @@ const PHYSICS_PROPS_GROUP := "physics_props"
 ## a section streams in long after the settings were.
 static var physics_props_on := true
 
+## run_timer as last applied (RunTimerHud).
+static var run_timer_on := false
+
 ## How an extracted Mirror's Edge level is lit (me_environment.gd): "classic",
 ## the original's own baked lightmaps; "hybrid", those lightmaps for all but
 ## the sun, which is live and casts live shadows; or "modern", live sun and
@@ -75,6 +78,7 @@ static func defaults() -> Dictionary:
 		# On: it is the original's look. Off takes every cloth and loose box
 		# out of the physics server, which is most of what they cost.
 		physics_props = true,
+		run_timer = false,
 		# The original's own video options, on its own 0..10 sliders: what an
 		# extracted Mirror's Edge level is tone mapped with (me_environment.gd
 		# turns them into DisplayGamma and Contrast). A player's setting in the
@@ -147,6 +151,7 @@ static func apply_global(s: Dictionary) -> void:
 	# section does most of what culling bought.
 	viewport.use_occlusion_culling = false
 	physics_props_on = s.physics_props
+	run_timer_on = s.run_timer
 	InputBindings.use(s.bindings)
 	DfBindings.use_settings(InputBindings.current())
 	(Engine.get_main_loop() as SceneTree).call_group(PHYSICS_PROPS_GROUP, "simulate", physics_props_on)

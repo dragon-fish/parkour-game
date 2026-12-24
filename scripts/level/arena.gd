@@ -189,6 +189,15 @@ const MIN_VOLUMETRIC_DISTANCE := 1.0
 ## written too.
 var _recorded: String = "?"
 
+## The checkpoint the clock was last told of, and whether the body was flying then.
+var _clocked := ""
+var _flew := false
+var _timer_hud: RunTimerHud = null
+
+## Where each use of a developer's tool is noted: a stretch that was flown over is a
+## stretch that could not be run.
+const TOOL_LOG := "user://dev_tool_uses.log"
+
 func _ready() -> void:
 	# DIAGNOSTIC, and it is here because nothing outside can see this.
 	# ResourceLoader's progress covers main.tscn's dependency tree -- nine
@@ -314,10 +323,73 @@ func _resume_saved_checkpoint() -> void:
 	player.active_checkpoint = checkpoint
 
 
+## The clock of this level, or null: only the level being played is timed.
+func _clock() -> RunClock:
+	var clock := RunClock.current
+	return clock if clock != null and is_inside_tree() and get_tree().current_scene == self and clock.scene == scene_file_path else null
+
+
+## Before _record_progress(), which writes the clock with the save.
+func _run_the_clock(delta: float) -> void:
+	var clock := _clock()
+	if clock == null:
+		return
+	if _timer_hud == null:
+		_timer_hud = RunTimerHud.new()
+		add_child(_timer_hud)
+	clock.tick(delta, player.is_acting(), player.is_input_locked() or Puppet.showing_a_scene(),
+		player.current_move_name() == MoveNames.FALL_UNCONTROLLED, player.current_hp() > 0.0)
+	if player.noclip and not _flew:
+		_note_tool("飞行")
+	_flew = player.noclip
+	if _flew:
+		clock.assist()
+	var checkpoint: Checkpoint = player.active_checkpoint
+	var at := str(get_path_to(checkpoint)) if is_instance_valid(checkpoint) else ""
+	if at == _clocked:
+		return
+	_clocked = at
+	var stretch := clock.reach(at, checkpoint_label(checkpoint) if at != "" else "")
+	if not stretch.is_empty():
+		RecordStore.add_stretch(clock.scene, stretch)
+		_timer_hud.show_split(at, clock.time)
+
+
+func _note_tool(what: String) -> void:
+	var clock := _clock()
+	if clock == null:
+		return
+	clock.assist()
+	var line := "%s  %s  %s  存档点 %s  坐标 %s" % [Time.get_datetime_string_from_system(false, true), clock.scene.get_file().get_basename(),
+		what, clock.from if clock.from != "" else "起点", player.global_position.snappedf(0.1)]
+	print("[timer] ", line)
+	var file := FileAccess.open(TOOL_LOG, FileAccess.READ_WRITE if FileAccess.file_exists(TOOL_LOG) else FileAccess.WRITE)
+	if file != null:
+		file.seek_end()
+		file.store_line(line)
+
+
+func _count_death() -> void:
+	var clock := _clock()
+	if clock != null and clock.die():
+		ProgressStore.save_run()
+
+
+## Leaving part-way keeps the time spent. NOT once the chapter is won: the clock has
+## then gone on to the next one.
+func _exit_tree() -> void:
+	var clock := RunClock.current
+	if clock != null and _timer_hud != null and clock.saved and clock.scene == scene_file_path:
+		ProgressStore.save_run()
+
+
 ## Writes the save as the active checkpoint changes. Watched rather than told: the
 ## trigger, the level's script and the debug jump each set it their own way.
 func _record_progress() -> void:
 	if not ProgressStore.recording or get_tree().current_scene != self:
+		return
+	# The chapter is won and the save has gone on to the next one.
+	if RunClock.current != null and RunClock.current.scene != scene_file_path:
 		return
 	var checkpoint: Checkpoint = player.active_checkpoint
 	var at := str(get_path_to(checkpoint)) if is_instance_valid(checkpoint) else ""
@@ -435,6 +507,7 @@ func _why_a_tag_cannot_be_read(node: Node) -> String:
 ## Starts the death sequence; reset_player() itself runs once it reports
 ## `finished` (wired in _ready()), not from here directly.
 func _on_died_from_fall() -> void:
+	_count_death()
 	_death_sequence.play(player)
 
 ## Graded obstacles for judging what the move system does with each, by running
@@ -566,7 +639,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_r_pressed_at_ms = Time.get_ticks_msec()
 		elif _r_pressed_at_ms >= 0:
 			_r_pressed_at_ms = -1
-			respawn_at_checkpoint()
+			give_up()
 		return
 	if event is InputEventKey and event.pressed and not event.echo:
 		if event.physical_keycode == KEY_K:
@@ -612,6 +685,7 @@ func debug_checkpoints() -> Array[Checkpoint]:
 func debug_jump_to(chosen: Checkpoint) -> void:
 	if player == null:
 		return
+	_note_tool("跳点")
 	player.active_checkpoint = chosen
 	if player.toast != null:
 		var points := debug_checkpoints()
@@ -746,6 +820,7 @@ func _apply_fog(environment: Environment) -> void:
 func _physics_process(_delta: float) -> void:
 	if not is_instance_valid(player):
 		return
+	_run_the_clock(_delta)
 	_record_progress()
 	if rescue_below_hp > 0.0 and not _death_sequence.is_covering():
 		# All three routes to death, intercepted at their own start. Health
@@ -786,6 +861,8 @@ func _physics_process(_delta: float) -> void:
 		if rescue_below_hp > 0.0 and not _death_sequence.is_covering():
 			_rescue()
 			return
+		if not _death_sequence.is_covering():
+			_count_death()
 		respawn_under_cover(Color.BLACK)
 
 ## Fades to `colour`, respawns under full cover, and lifts. The one way
@@ -794,6 +871,13 @@ func _physics_process(_delta: float) -> void:
 ## REFUSED WHILE A CURTAIN IS ALREADY UP. A kill volume fires on touch, so
 ## a respawn that lands the body back inside one would start a second
 ## curtain every frame and never let go.
+## The R tap, and the pause menu's "last checkpoint": the player's own choice, which
+## costs a death. respawn_at_checkpoint() alone does not: levels and tools use it too.
+func give_up() -> void:
+	if _death_sequence == null or not _death_sequence.is_covering():
+		_count_death()
+	respawn_at_checkpoint()
+
 ## THE ACTION, of which the R tap is only a shortcut. The pause menu's "last
 ## checkpoint" is the same thing chosen a slower way, and both go through here
 ## so neither can drift into respawning without a transition -- which is what
@@ -846,6 +930,7 @@ func kill_player() -> void:
 		return
 	if _death_sequence.is_covering():
 		return
+	_count_death()
 	_death_sequence.play(player)
 
 ## The R-hold action, also reachable from the pause menu's Restart option:
@@ -856,12 +941,17 @@ func restart_from_spawn() -> void:
 	if not is_instance_valid(player):
 		return
 	if _death_sequence != null:
-		_death_sequence.cover_respawn(player, func() -> void:
-			player.active_checkpoint = null
-			reset_player())
+		_death_sequence.cover_respawn(player, _start_over)
 	else:
-		player.active_checkpoint = null
-		reset_player()
+		_start_over()
+
+func _start_over() -> void:
+	player.active_checkpoint = null
+	var clock := _clock()
+	if clock != null:
+		clock.restart()
+		_clocked = ""
+	reset_player()
 
 ## Teleports the player to spawn and clears its velocity.
 ##
@@ -915,6 +1005,9 @@ func reset_player() -> void:
 	# has added the sequence (a test driving this node by hand).
 	if _death_sequence != null:
 		_death_sequence.stop()
+	var clock := _clock()
+	if clock != null:
+		clock.respawned()
 	# THE LEVEL COMES BACK TOO. Anything a life can use up -- a platform that
 	# has already fallen, a sequence that has already played -- must be ready
 	# again, or the respawn lands in a level that can no longer be finished.

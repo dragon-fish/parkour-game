@@ -1369,6 +1369,10 @@ func unlock_input() -> void:
 func is_input_locked() -> bool:
 	return _input_locked
 
+func is_acting() -> bool:
+	return not _input_locked and (last_input.move != Vector2.ZERO or last_input.jump_pressed \
+		or last_input.crouch_pressed or last_input.turn_pressed)
+
 ## Hands the visible body's skeleton to its plain AnimationPlayer. The caller
 ## must pair this with end_direct_body_animation() before unlocking input.
 func begin_direct_body_animation() -> AnimationPlayer:
