@@ -96,6 +96,8 @@ static func set_colliding(body: CollisionObject3D, on: bool) -> void:
 ## what a switch costs is not paid here but when the physics and render
 ## servers flush it, at about 0.1 ms a node -- 400 a frame measured 46 ms.
 @export var nodes_per_frame: int = 64
+## The half width of SDFGI's third cascade, at the 0.2 m cell the levels use.
+const NEARBY_M := 51.2
 
 var present: Dictionary = {}
 ## For the HUD: what changed the level last.
@@ -111,6 +113,9 @@ var _bodies_of: Dictionary = {}
 var _owner_of: Dictionary = {}
 var _managed: Dictionary = {}
 var _applied := false
+## Something drawn was switched within NEARBY_M of the player since it was last
+## asked: see take_changed_nearby().
+var _changed_nearby := false
 var _restoring := false
 var _begun := false
 ## Nodes still to be switched, as [node, on], in the order they will be.
@@ -206,6 +211,15 @@ func is_body_present(body: CollisionObject3D) -> bool:
 
 func is_settled() -> bool:
 	return _queue.is_empty()
+
+
+## Whether geometry around the player has come or gone since the last call. The
+## bounce light is read again for that (me_environment.gd), and not for what
+## changes further off: the player running there brings it into the cascades.
+func take_changed_nearby() -> bool:
+	var changed_nearby := _changed_nearby
+	_changed_nearby = false
+	return changed_nearby
 
 
 ## Governed packages that are in the level. `present` alone also counts the
@@ -312,6 +326,10 @@ func _set_node(node: Node, on: bool) -> void:
 		return
 	if node is Node3D:
 		VisibilityVotes.set_present(node as Node3D, on)
+	if node is GeometryInstance3D and not _changed_nearby:
+		var drawn := node as GeometryInstance3D
+		var bounds := drawn.global_transform * drawn.get_aabb()
+		_changed_nearby = bounds.grow(NEARBY_M).has_point(_focus())
 	node.process_mode = Node.PROCESS_MODE_INHERIT if on else Node.PROCESS_MODE_DISABLED
 	for body: CollisionObject3D in _bodies_of.get(node, []):
 		if is_instance_valid(body):

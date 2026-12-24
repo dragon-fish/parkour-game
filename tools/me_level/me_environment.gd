@@ -209,7 +209,9 @@ var _tone_target: Resource
 var _volumes: Array[Node] = []
 var _blend_start := 0.0
 var _blend_last := 0.0
-var _packages_changed := false
+## SDFGI's innermost cell, and the hair a rescan changes it by.
+const CELL_M := 0.2
+const CELL_NUDGE_M := 0.0002
 
 
 func _ready() -> void:
@@ -276,7 +278,6 @@ func _follow_streaming() -> void:
 	var presence := get_tree().get_first_node_in_group(&"package_presence") if is_inside_tree() else null
 	if presence == null:
 		return
-	presence.connect(&"changed", func(_loaded: Array[String], _unloaded: Array[String]) -> void: _packages_changed = true)
 	presence.connect(&"settled", _rescan_light.bind(presence))
 
 
@@ -284,18 +285,14 @@ func _follow_streaming() -> void:
 ## next, and that has begun by the time this hears of the first. Read then, the
 ## pillar hall was still arriving, and stayed lit through its missing ceiling.
 func _rescan_light(presence: Node) -> void:
-	if not _packages_changed or not presence.call(&"is_settled"):
+	if not presence.call(&"is_settled") or not presence.call(&"take_changed_nearby"):
 		return
-	_packages_changed = false
 	if _env == null or not _env.sdfgi_enabled:
 		return
-	# Off for a drawn frame is what throws the cascades away. The bounce is
-	# back within some forty frames, a few percent down meanwhile.
-	_env.sdfgi_enabled = false
-	await RenderingServer.frame_post_draw
-	await RenderingServer.frame_post_draw
-	if is_inside_tree():
-		_apply_light(_env)
+	# Another cell size, by a hair, is what throws the cascades away. DO NOT
+	# switch SDFGI off and on for it: the frames between are lit by the open sky,
+	# a third brighter, and the whole picture flashes.
+	_env.sdfgi_min_cell_size = CELL_M if _env.sdfgi_min_cell_size > CELL_M + CELL_NUDGE_M * 0.5 else CELL_M + CELL_NUDGE_M
 
 
 func use_lighting(mode: String) -> void:
@@ -412,6 +409,10 @@ func _apply_light(env: Environment) -> void:
 		env.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 		return
 	env.sdfgi_enabled = true
+	# In as few frames as it can: every rescan starts the bounce from black. At
+	# thirty the picture is a third down and takes fifty to come back; at five it
+	# is back in five, and no less steady standing still.
+	RenderingServer.environment_set_sdfgi_frames_to_converge(RenderingServer.ENV_SDFGI_CONVERGE_IN_5_FRAMES)
 	# Eight cascades, not four: the reflections SDFGI gives end where its
 	# cascades do, and at four that edge drew a sphere on every tower's
 	# glass, city inside it and bare sky beyond.
