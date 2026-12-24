@@ -70,13 +70,11 @@ class DecalBaker(materials.MaterialBaker):
         reader, root = self._collect_params(mr, idx, params)
         if not reader:
             return None
-        props = reader.props(root)[0] or {}
+        props = materials.material_props(reader, root)
         blend = props.get('BlendMode', 'BLEND_Opaque')
         baked = super()._bake(mr, idx)
         ev = materials.Evaluator(self, reader, params)
         ins = ev.inputs(root)
-        # The painted lines are lit materials with nothing for a light to fall
-        # on: one emissive colour, up to 2, flat in the dark as in the sun.
         unlit = props.get('LightingModel') == 'MLM_Unlit' or 'DiffuseColor' not in ins
         link = ins.get('EmissiveColor' if unlit else 'DiffuseColor')
         # An unconnected emissive is black: the Boat's stencilled lettering.

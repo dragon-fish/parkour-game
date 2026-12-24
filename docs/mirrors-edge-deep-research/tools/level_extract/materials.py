@@ -430,7 +430,7 @@ class MaterialBaker:
         # An unlit surface shows its EmissiveColor and nothing else. Its
         # DiffuseColor is usually a black constant: baked from that, the glass
         # of every office, mall and walkway came out solid black.
-        root_props = root_reader.props(root)[0] or {}
+        root_props = material_props(root_reader, root)
         unlit = root_props.get('LightingModel') == 'MLM_Unlit'
         # A masked surface clips on OpacityMask, every other blend reads
         # Opacity. An unconnected input still comes back as a link (expr 0),
@@ -634,7 +634,7 @@ class MaterialBaker:
         root_reader, root = self._collect_params(mr, idx, params)
         if not root_reader:
             return False
-        props = root_reader.props(root)[0] or {}
+        props = material_props(root_reader, root)
         blend = props.get('BlendMode', 'BLEND_Opaque')
         if blend not in ('BLEND_Translucent', 'BLEND_Masked'):
             return False
@@ -1285,6 +1285,14 @@ def expression_chain(mr, idx):
         if ok and chain:
             return chain
     return mr.chain_of(idx)[0]
+
+
+def material_props(mr, idx):
+    """A material's or instance's own properties by name. DO NOT read them with
+    MapReader.props(): one with few of them loses them to a struct inside it, as
+    expression_chain() says. The painted lines, a modulate decal of four
+    properties, came out opaque that way and glowed across every dark wall."""
+    return {name: mr._value(typ, extra, q, sz) for (name, typ, extra, q, sz, _arr) in expression_chain(mr, idx)}
 
 
 def _link(mr, q, sz):

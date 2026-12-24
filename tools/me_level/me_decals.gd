@@ -12,8 +12,8 @@ extends RefCounted
 #   modulate     multiplies what is behind it, by more than 1 for white paint
 #   translucent  a colour of its own in the bake's units, blended over
 #   additive     added
-# A painted line is one flat colour, opaque. The rest (drains, posters, leaves) take the light of the surface they
-# lie on, through its lightmap, as any baked surface does.
+# The rest (drains, posters, leaves) take the light of the surface they lie on,
+# through its lightmap, as any baked surface does.
 #
 # Decals of one package, material and lightmap within CELL_M are one mesh, so
 # hundreds are tens of draw calls. The package stays apart: PackagePresence

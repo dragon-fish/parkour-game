@@ -45,10 +45,15 @@ def _props(self, idx):
     return self.mr.nodes[idx][1]
 
 
+def _material_props(mr, idx):
+    return mr.nodes[idx][1]
+
+
 TRANSLUCENT = {'BlendMode': 'BLEND_Translucent', 'LightingModel': 'MLM_Unlit'}
 MASKED = {'BlendMode': 'BLEND_Masked'}
 
 
+@mock.patch.object(materials, 'material_props', _material_props)
 @mock.patch.object(materials.Evaluator, 'props', _props)
 @mock.patch.object(materials.Evaluator, 'inputs', _inputs)
 class DrawsNothingTests(unittest.TestCase):
@@ -115,6 +120,7 @@ class FakeBaker:
         return np.array([0.1, 0.2, 0.3, 1.0])
 
 
+@mock.patch.object(materials, 'material_props', _material_props)
 @mock.patch.object(materials.Evaluator, 'props', _props)
 @mock.patch.object(materials.Evaluator, 'inputs', _inputs)
 @mock.patch.object(materials.Evaluator, 'coordinate', lambda self, link: (1, 1.0, 1.0) if link else (0, 1.0, 1.0))
@@ -161,6 +167,7 @@ class LayersTests(unittest.TestCase):
         self.assertGreater(float(np.clip(materials.within_white(bright), 0.0, 1.0).std()), 0.1)
 
 
+@mock.patch.object(materials, 'material_props', _material_props)
 @mock.patch.object(materials.Evaluator, 'props', _props)
 @mock.patch.object(materials.Evaluator, 'inputs', _inputs)
 class PaintedFacesTests(unittest.TestCase):
@@ -196,6 +203,7 @@ def lookup_vector():
             ('MaterialExpressionConstant', {'R': -1.0}, {})]
 
 
+@mock.patch.object(materials, 'material_props', _material_props)
 @mock.patch.object(materials.Evaluator, 'props', _props)
 @mock.patch.object(materials.Evaluator, 'inputs', _inputs)
 @mock.patch.object(materials.Evaluator, 'coordinate', lambda self, link: (0, 1.0, 1.0))

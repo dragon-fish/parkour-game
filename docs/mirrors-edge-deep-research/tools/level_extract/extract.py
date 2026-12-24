@@ -249,7 +249,7 @@ class MeshTable:
                     if target is None:
                         raise ExtractError('%s: material %s not found' % (mr.label, '.'.join([root] + path)))
                     reader, idx = shared, target
-                props = reader.props(idx)[0] or {}
+                props = material_bake.material_props(reader, idx)
                 # The nearest PhysMaterial on the chain wins, as in the engine.
                 if phys is None and props.get('PhysMaterial'):
                     phys = self._object_name(reader, props['PhysMaterial'])
