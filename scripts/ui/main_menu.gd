@@ -852,6 +852,11 @@ func _show_quit_confirm() -> void:
 	_quit_confirm.visible = true
 
 const LOAD_MIN_RUN := 1.6
+## Where the sheet's picture of her stands (RunLoop.HEIGHT and FEET), as the menu's
+## camera sees it: how many times further off, and how far across and down the screen.
+const HANDOVER_DISTANCE := 1.94
+const HANDOVER_SHIFT := Vector2(-0.039, -0.165)
+const HANDOVER_TIME := 0.7
 ## She eases into the sprint -- clip speed ramps to full over this.
 const RUN_RAMP_TIME := 1.2
 const LOAD_ORBIT_TIME := 0.9
@@ -979,7 +984,21 @@ func _poll_loading(delta: float) -> void:
 		% (Time.get_ticks_msec() - _load_started_ms))
 	# She runs on, as the sheet's own picture of her, until the level can be played:
 	# building and first drawing it takes longer than reading it did.
-	PauseUi.run_white_transition(packed, 0.7, true)
+	_hand_over(packed)
+
+## Back to where the sheet's picture of her stands, in step with it, so the two are
+## one figure while the sheet comes up.
+func _hand_over(packed: PackedScene) -> void:
+	var back := _track(create_tween())
+	back.tween_method(func(t: float) -> void:
+		_place_cam(0.0, _d_far * lerpf(1.0, HANDOVER_DISTANCE, t), _body_centre, HANDOVER_SHIFT * t),
+		0.0, 1.0, HANDOVER_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	await back.finished
+	var stride := 0.0
+	if _anim_player != null and _anim_player.current_animation != "":
+		_anim_player.speed_scale = _anim_player.current_animation_length * RunLoop.FPS / RunLoop.FRAMES
+		stride = _anim_player.current_animation_position / _anim_player.current_animation_length
+	PauseUi.run_white_transition(packed, 0.7, true, stride)
 
 ## The push into first person: distance collapses toward her eye height.
 func _fp_dive(t: float) -> void:

@@ -11,6 +11,8 @@ const SHEET := "res://assets/ui/run_loop.png"
 const COLUMNS := 5
 const FRAMES := 20
 const FPS := 30.0
+## How far through the clip the first picture is.
+const FIRST_STRIDE := 0.898
 ## Where the figure stands, in fractions of the screen's height: its picture's, and
 ## how far down its feet are. The second follows from the first and the ground's
 ## camera: enlarged without being lowered, it runs above the ground.
@@ -66,8 +68,10 @@ func _ready() -> void:
 		child.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 
-func enter() -> void:
+## `stride`: how far through her stride whoever hands over to her is, 0 to 1.
+func enter(stride := 0.0) -> void:
 	visible = true
+	_clock = fposmod(stride - FIRST_STRIDE, 1.0) * FRAMES / FPS
 
 
 func _process(delta: float) -> void:

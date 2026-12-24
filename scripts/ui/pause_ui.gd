@@ -535,10 +535,12 @@ func _load_chapter(path: String, settled: Dictionary) -> void:
 ## The loading handoff: fade to pure white over `fade_in`, switch to
 ## `packed` UNDER the white, hold until the new level can be played, then
 ## lift. Runs on this autoload so the cover outlives the caller. `running`
-## puts the figure on the sheet, for what takes longer than a blink.
-func run_white_transition(packed: PackedScene, fade_in: float = 0.7, running := false) -> void:
+## puts the figure on the sheet, for what takes longer than a blink, `stride` of
+## the way through her stride.
+func run_white_transition(packed: PackedScene, fade_in: float = 0.7, running := false,
+		stride := 0.0) -> void:
 	if running:
-		_runner.enter()
+		_runner.enter(stride)
 	await _cover_in_white(fade_in)
 	await _swap_and_warm(packed)
 	await _lift()
