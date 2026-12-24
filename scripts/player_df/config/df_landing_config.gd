@@ -15,7 +15,9 @@ extends Resource
 ## PKG falling_uncontrolled_height: past this, control is lost in the air.
 @export var uncontrolled_height := 10.0
 ## ME: landing from a jump, the horizontal speed is capped at the speed the jump
-## was taken at less this, m/s. It is what a jump costs: without it, hopping
-## outruns the acceleration curve. ME takes 0.65; less here, so that a jump in
-## the middle of a run does not break its flow. A dial.
-@export var speed_reduction := 0.4
+## was taken at less this, m/s. At 0 a jump costs nothing and gains nothing: the
+## cap still takes back what the take-off added, or hopping would outrun the
+## acceleration curve. ME takes 0.65 but gives nearly all of it back in one frame
+## of full acceleration while forward is held; taken without that, it is felt as
+## a stumble a walk-off of the same height does not have. A dial.
+@export var speed_reduction := 0.0

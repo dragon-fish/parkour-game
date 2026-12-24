@@ -124,8 +124,8 @@ func settle_landing(dt: float, uncontrolled: bool = false) -> StringName:
 		and fall >= landing.skill_roll_height and can_enter(MoveNames.SKILL_ROLL) and c.roll_on_landing()
 
 	if c.jumped:
-		# What the jump costs. A cap, not a subtraction: speed lost in the air is
-		# not charged twice.
+		# A jump keeps none of what its take-off added, and costs what the dial
+		# says. A cap, not a subtraction: speed lost in the air is not charged twice.
 		var cap := maxf(c.pre_jump_speed - landing.speed_reduction, 0.0)
 		var speed: float = c.horizontal_speed
 		if speed > cap:
