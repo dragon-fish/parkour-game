@@ -103,4 +103,9 @@ static func from_interest_line(line: InterestLine) -> Dictionary:
 	return record
 
 static func _volume_of(line: Node) -> Array:
-	return [line.get_meta(CORRIDOR_META, null), line.get_meta(DROP_META, null)]
+	# DO NOT ask get_meta() with null for a default: to it that is no default, and
+	# every line without the mark is an error in the log each time a stretch loads.
+	return [
+		line.get_meta(CORRIDOR_META) if line.has_meta(CORRIDOR_META) else null,
+		line.get_meta(DROP_META) if line.has_meta(DROP_META) else null,
+	]
