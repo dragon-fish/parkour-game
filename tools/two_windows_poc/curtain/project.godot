@@ -1,0 +1,19 @@
+config_version=5
+[application]
+config/name="POC curtain"
+run/main_scene="res://main.tscn"
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.94, 0.94, 0.92, 1)
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/borderless=true
+window/size/always_on_top=true
+window/size/no_focus=true
+window/size/transparent=true
+window/per_pixel_transparency/allowed=true
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+[rendering]
+renderer/rendering_method="gl_compatibility"
+viewport/transparent_background=true

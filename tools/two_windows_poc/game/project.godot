@@ -1,0 +1,12 @@
+config_version=5
+[application]
+config/name="POC game (freezes on purpose)"
+run/main_scene="res://main.tscn"
+[display]
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/size/borderless=true
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+[threading]
+worker_pool/max_threads=6
