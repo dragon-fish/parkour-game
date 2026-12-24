@@ -14,9 +14,14 @@ extends Node3D
 ## Between checkpoints the level's Kismet loads and unloads as the player
 ## goes: KismetRunner calls load_packages() and unload_packages() when a
 ## streaming action fires, and waits for `settled` before the action's
-## Finished. Touching a checkpoint on foot takes NO snapshot -- by then Kismet
-## has already brought the level there, and the snapshot is what a restore
-## loads, not what the player is standing in.
+## Finished. Touching a checkpoint on foot normally changes nothing -- by then
+## Kismet has already brought the level there.
+##
+## UNLESS THE PLAYER WENT ROUND THE TRIGGER. The Mall's loads its second roof
+## from a box 1.28 m thick against one side of a lift shaft, and the pipe on the
+## other side is climbed past it: a whole street missing until the next respawn.
+## So a checkpoint reached with part of its snapshot still absent some time
+## later is caught up with: see catch_up().
 ##
 ## Everything stays instanced. A package that is not present is hidden, its
 ## scripts stopped (process_mode DISABLED) and its bodies and areas on no
@@ -98,6 +103,10 @@ static func set_colliding(body: CollisionObject3D, on: bool) -> void:
 @export var nodes_per_frame: int = 64
 ## The half width of SDFGI's third cascade, at the 0.2 m cell the levels use.
 const NEARBY_M := 51.2
+## How long Kismet has, after a checkpoint is touched, to bring the level there
+## itself: some checkpoints share their box with the streaming trigger, whose
+## load waits for an unload to go through. Seconds.
+const CATCH_UP_AFTER := 1.5
 
 var present: Dictionary = {}
 ## For the HUD: what changed the level last.
@@ -121,6 +130,12 @@ var _begun := false
 ## Nodes still to be switched, as [node, on], in the order they will be.
 var _queue: Array[Array] = []
 var _arena: Arena = null
+## The checkpoint whose snapshot the level was last put to or found to hold.
+var _label := ""
+## The checkpoint the player has, as last seen, and how long ago it was touched;
+## negative once it has been dealt with.
+var _touched: Checkpoint = null
+var _touched_for := -1.0
 
 
 func _ready() -> void:
@@ -167,7 +182,46 @@ func reset_for_respawn() -> void:
 	var checkpoint: Checkpoint = _arena.player.active_checkpoint if _arena != null and _arena.player != null else null
 	if checkpoint != null and is_instance_valid(checkpoint):
 		label = Arena.checkpoint_label(checkpoint)
+	_touched = checkpoint
+	_touched_for = -1.0
 	restore(label)
+
+
+func _physics_process(delta: float) -> void:
+	if not _begun or _arena == null or _arena.player == null:
+		return
+	var checkpoint: Checkpoint = _arena.player.active_checkpoint
+	if checkpoint != _touched:
+		_touched = checkpoint
+		_touched_for = 0.0 if checkpoint != null else -1.0
+	if _touched_for < 0.0 or not is_settled():
+		return
+	_touched_for += delta
+	if _touched_for >= CATCH_UP_AFTER:
+		_touched_for = -1.0
+		if is_instance_valid(checkpoint):
+			catch_up(Arena.checkpoint_label(checkpoint))
+
+
+## The level as it should be for a player who got to that checkpoint on foot.
+## Nothing to do unless a package of its snapshot is absent. Then the last
+## checkpoint's snapshot is exchanged for this one's, and what Kismet has loaded
+## besides stays: its trigger may fire only once. DO NOT only add: a shell of
+## the stretch ahead, left standing, blocks the stretch itself.
+func catch_up(label: String) -> void:
+	if not snapshots.has(label):
+		return
+	var missing := false
+	for key: String in snapshots[label]:
+		missing = missing or not is_present(key)
+	if missing:
+		var wanted := present.duplicate()
+		for key: String in snapshots.get(_label, []):
+			wanted.erase(key)
+		for key: String in snapshots[label]:
+			wanted[key] = true
+		_become(wanted, "catches up with " + label)
+	_label = label
 
 
 ## The level as a restore at that checkpoint finds it.
@@ -178,6 +232,7 @@ func restore(label: String) -> void:
 	var wanted := {}
 	for key: String in snapshots[label]:
 		wanted[key] = true
+	_label = label
 	_restoring = true
 	restoring.emit()
 	_become(wanted, "restore " + label)

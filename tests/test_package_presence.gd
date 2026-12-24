@@ -142,3 +142,27 @@ func test_a_body_adopted_before_the_level_opens_is_in_it_with_its_package() -> v
 	await step(2)
 	assert_ne(late.roof.collision_layer, 0, "its package is in the level and it is not")
 	assert_eq(late.hall.collision_layer, 0, "its package is not in the level and it is")
+
+
+# A streaming trigger can be run round, and the next stretch was then missing
+# until a respawn.
+func test_a_checkpoint_reached_round_its_streaming_trigger_brings_the_level_along() -> void:
+	var rig := _rig()
+	rig.presence.managed.append("beyond")
+	var beyond := _body(rig.root, "Beyond", "beyond")
+	await step(2)
+	rig.presence.load_packages(PackedStringArray(["beyond"]), "test")
+	rig.presence.catch_up("Hall")
+	assert_true(_in_level(rig.hall), "the hall is there for whoever reached it")
+	assert_false(_in_level(rig.shell), "and the shell standing in it is gone")
+	assert_true(_in_level(beyond), "what the level had already loaded further on stays")
+
+
+func test_a_checkpoint_reached_with_its_packages_there_changes_nothing() -> void:
+	var rig := _rig()
+	await step(2)
+	rig.presence.load_packages(PackedStringArray(["hall"]), "test")
+	watch_signals(rig.presence)
+	rig.presence.catch_up("Hall")
+	assert_signal_not_emitted(rig.presence, "changed")
+	assert_true(_in_level(rig.roof), "the level's own unload takes the roof, in its own time")
