@@ -40,6 +40,8 @@ var from_time := 0.0
 var waiting := true
 ## Over with this level, though it still runs under the curtain: nothing counts any more.
 var stopped := false
+## Whether the last tick was timed: the display blinks while it was not.
+var running := false
 ## Ticks left in which a press does not start the clock: one made during a scene is
 ## read by the player only once the scene is over.
 var _stale := 0
@@ -91,6 +93,7 @@ func to_dict() -> Dictionary:
 ## One physics tick. `acting`: a move key is down. `locked`: the player has no say over
 ## the body -- a scene, a death, a curtain. `falling`: control is lost in the air.
 func tick(delta: float, acting: bool, locked: bool, falling: bool, alive: bool) -> void:
+	running = false
 	if stopped or _died:
 		return
 	if locked:
@@ -111,6 +114,7 @@ func tick(delta: float, acting: bool, locked: bool, falling: bool, alive: bool) 
 	time += delta + _held
 	run_time += delta + _held
 	_held = 0.0
+	running = true
 
 
 ## A life given up or lost, once per life. False when it does not count.

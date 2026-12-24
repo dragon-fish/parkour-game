@@ -325,6 +325,7 @@ func _set_shown(on: bool) -> void:
 				dialog.visible = false
 	_menu_list.visible = on and not _showing_settings
 	_settings_menu.visible = on and _showing_settings
+	RunTimerHud.over_menu = _menu_list.visible
 
 ## Duck-typed against Arena.capture_mouse (scripts/level/arena.gd) -- a level
 ## that does not export the property, or no current scene at all, gets the

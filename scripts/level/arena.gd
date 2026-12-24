@@ -339,6 +339,7 @@ func _run_the_clock(delta: float) -> void:
 		add_child(_timer_hud)
 	clock.tick(delta, player.is_acting(), player.is_input_locked() or Puppet.showing_a_scene(),
 		player.current_move_name() == MoveNames.FALL_UNCONTROLLED, player.current_hp() > 0.0)
+	_timer_hud.speed = player.horizontal_speed()
 	if player.noclip and not _flew:
 		_note_tool("飞行")
 	_flew = player.noclip
