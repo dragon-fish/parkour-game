@@ -373,17 +373,18 @@ func _swing_launch(lines: DfLines, side: float, frames: int, look: float) -> Vec
 	assert_eq(c.moves.current_name, MoveNames.JUMP)
 	assert_gt(-side * c.velocity.z, 0.0)
 	var lines_cfg := c.config.move(DfLineMoveConfig) as DfLineMoveConfig
-	assert_almost_eq(atan2(c.velocity.y, -side * c.velocity.z), deg_to_rad(lines_cfg.swing_exit_angle), 0.005)
+	assert_almost_eq(atan2(c.velocity.y, Vector2(c.velocity.x, c.velocity.z).length()), deg_to_rad(lines_cfg.swing_exit_angle), 0.005)
 	assert_almost_eq(c.velocity.length(), lines_cfg.swing_exit_speed, 0.005)
+	assert_almost_eq(Vector2(c.velocity.x, c.velocity.z).angle_to(Vector2(c.forward.x, c.forward.z)), 0.0, 0.01)
 	return c.velocity
 
-func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_the_same_whatever_the_arc_or_the_aim() -> void:
+func test_swing_chooses_the_approach_side_clamps_free_look_and_launches_where_the_player_looks_whatever_the_arc() -> void:
 	_fresh()
 	var lines := _install([{kind = "swing", points = [Vector3(-2, 7, 0), Vector3(2, 7, 0)]}])
 	var early := _swing_launch(lines, 1.0, 20, 0.0)
 	var turned := _swing_launch(lines, 1.0, 20, 3000.0)
-	assert_almost_eq(early.distance_to(turned), 0.0, 0.005)
-	var reverse := _swing_launch(lines, -1.0, 20, 3000.0)
+	assert_gt(turned.x, 1.0)
+	var reverse := _swing_launch(lines, -1.0, 20, 0.0)
 	assert_almost_eq(reverse.z, -early.z, 0.005)
 	var late := _swing_launch(lines, 1.0, 30, 0.0)
 	assert_almost_eq(late.distance_to(early), 0.0, 0.005)
@@ -582,6 +583,27 @@ func test_a_jump_anywhere_on_the_forward_swing_reaches_the_next_bar() -> void:
 		assert_eq(c.moves.current_name, MoveNames.JUMP, "%d ticks in" % frames)
 		_until(MoveNames.SWING)
 		assert_lt(c.footing.z, -3.0, "%d ticks in" % frames)
+
+## High, low, high, as ME's subway station hangs three: one speed and one angle
+## reach neither.
+func test_a_bar_well_over_or_under_the_one_left_is_reached() -> void:
+	for next: Vector2 in [Vector2(-3.88, -1.52), Vector2(-5.24, 1.52)]:
+		for frames: int in [14, 26, 40]:
+			_fresh()
+			_install([{kind = "swing", points = [Vector3(-1, 9, 0), Vector3(1, 9, 0)]},
+				{kind = "swing", points = [Vector3(-1, 9 + next.y, next.x), Vector3(1, 9 + next.y, next.x)]}])
+			var c := w.character
+			w.place(Vector3(0, 7, 0.7))
+			w.input.set_move(0, 1)
+			c.velocity = Vector3(0, 0, -6)
+			w.step(1)
+			w.step(frames)
+			w.input.press_jump()
+			w.step(1)
+			assert_eq(c.moves.current_name, MoveNames.JUMP)
+			_until(MoveNames.SWING)
+			assert_eq(c.moves.current_name, MoveNames.SWING, "to %s, %d ticks in" % [next, frames])
+			assert_lt(c.footing.z, -2.0, "to %s, %d ticks in" % [next, frames])
 
 ## A lamp hung over the way between two bars, as in ME's storm drain: the steepest
 ## launch meets it. The body goes under, at the one speed.

@@ -143,10 +143,11 @@ func tick(dt: float) -> StringName:
 func _lets_go() -> bool:
 	return _omega > line_cfg.swing_exit_omega or _grace > 0.0
 
-## The angle a jump leaves at, radians: the steepest, no steeper than
-## swing_exit_angle, that brings the hands to another bar with nothing in the
-## body's way; swing_exit_angle where none does. The speed is not touched.
-func _exit_angle() -> float:
+## The velocity a jump leaves with: at swing_exit_speed the steepest, no steeper
+## than swing_exit_angle, that brings the hands to another bar with nothing in the
+## body's way; else the speed nearest it that does; else the plain launch, where
+## the player is looking.
+func _exit_velocity() -> Vector3:
 	var lc := line_cfg
 	var from := path.at(offset).position
 	var ahead: Array[DfLinePath] = []
@@ -155,13 +156,45 @@ func _exit_angle() -> float:
 		if bar != path and bar.ready_at <= character.telemetry.tick and to.dot(_forward) > 1.0 and to.length() < lc.swing_bar_range:
 			ahead.append(bar)
 	if not ahead.is_empty():
-		var degrees := lc.swing_exit_angle
-		while degrees >= lc.swing_exit_angle_min:
-			var at := deg_to_rad(degrees)
-			if _reaches(ahead, (_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed):
-				return at
-			degrees -= 5.0
-	return deg_to_rad(lc.swing_exit_angle)
+		var speeds: Array[float] = [lc.swing_exit_speed]
+		for i in range(1, 9):
+			for speed: float in [lc.swing_exit_speed - i * 0.5, lc.swing_exit_speed + i * 0.5]:
+				if speed >= lc.swing_reach_speed_min and speed <= lc.swing_reach_speed_max:
+					speeds.append(speed)
+		for speed in speeds:
+			var degrees := lc.swing_exit_angle if speed == lc.swing_exit_speed else lc.swing_reach_angle
+			while degrees >= lc.swing_exit_angle_min:
+				var velocity := _launch(speed, degrees)
+				if _may_reach(ahead, velocity) and _reaches(ahead, velocity):
+					return velocity
+				degrees -= 5.0
+	# Within the reach the swing gives the view. DO NOT launch square off the bar
+	# whatever the view: a body that caught it off to one side then misses a narrow
+	# landing it is looking straight at.
+	var reach := deg_to_rad(lc.swing_look_yaw)
+	var aside := clampf(DfCharacter.wrap_angle(character.yaw - DfLinePath.yaw_of(_forward)), -reach, reach)
+	return _launch(lc.swing_exit_speed, lc.swing_exit_angle).rotated(Vector3.UP, aside)
+
+func _launch(speed: float, degrees: float) -> Vector3:
+	var at := deg_to_rad(degrees)
+	return (_forward * cos(at) + Vector3.UP * sin(at)) * speed
+
+## Whether a flight at `velocity` is anywhere near one of `bars` as it comes level
+## with it, by the plain arc: all that is worth flying through step by step.
+func _may_reach(bars: Array[DfLinePath], velocity: Vector3) -> bool:
+	var hand := _contact()
+	var pull: float = character.config.air.gravity
+	for bar in bars:
+		var to := bar.at(bar.nearest(hand + _forward * 4.0)).position - hand
+		# The keys take it up to a fifth faster.
+		for gain: float in [1.0, 1.2]:
+			var t := to.dot(_forward) / (velocity.dot(_forward) * gain)
+			var slow := minf(t, EXIT_GRAVITY_TIME)
+			var rest := maxf(t - EXIT_GRAVITY_TIME, 0.0)
+			var up := velocity.y * t - pull * EXIT_GRAVITY * slow * (slow / 2.0 + rest) - pull * rest * rest / 2.0
+			if absf(up - to.y) < bar.reach * 1.6:
+				return true
+	return false
 
 func _reaches(bars: Array[DfLinePath], velocity: Vector3) -> bool:
 	var c = character
@@ -169,6 +202,7 @@ func _reaches(bars: Array[DfLinePath], velocity: Vector3) -> bool:
 	var hand := _contact()
 	var state: DfLocomotion.State = c.locomotion_state(true)
 	state.velocity = Vector3(velocity.x, 0.0, velocity.z)
+	var steps: Array[Vector3] = []
 	var dt := 0.05
 	var t := 0.0
 	while t < 1.3:
@@ -184,16 +218,22 @@ func _reaches(bars: Array[DfLinePath], velocity: Vector3) -> bool:
 		# and under what the flight meets.
 		var step := Vector3(velocity.x, velocity.y - pull / 2.0, velocity.z) * dt
 		velocity.y -= pull
-		if c.body.sweep(step, centre).hit:
-			return false
-		centre += step
+		steps.append(step)
 		hand += step
 		for bar in bars:
-			# Well inside its reach, for keys that change on the way.
+			# Well inside its reach, for keys that change on the way, and short of it:
+			# a bar behind the body is not caught.
 			var grip := bar.at(bar.nearest(hand)).position
-			if hand.distance_to(grip) < bar.reach * 0.7 and not _blocked(bar, hand, grip):
-				return true
+			if hand.distance_to(grip) < bar.reach * 0.7 and (grip - hand).dot(_forward) > 0.0 and not _blocked(bar, hand, grip):
+				return _is_clear(centre, steps)
 	return false
+
+func _is_clear(centre: Vector3, steps: Array[Vector3]) -> bool:
+	for step in steps:
+		if character.body.sweep(step, centre).hit:
+			return false
+		centre += step
+	return true
 
 ## The bar held is not in the body's way. The body stays upright and rises as it
 ## swings, so its crown meets the bar over it, in the pull onto the bar and again
@@ -239,9 +279,9 @@ func _swing(dt: float) -> StringName:
 	_grace = lc.swing_exit_grace if _omega > lc.swing_exit_omega else maxf(_grace - dt, 0.0)
 	if _lets_go() and _wants_jump():
 		c.pass_through(_bar_bodies(), CLEAR_TIME)
-		var at := _exit_angle()
+		var velocity := _exit_velocity()
 		c.apply_gravity_window(EXIT_GRAVITY, EXIT_GRAVITY_TIME)
-		return _release((_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed, true)
+		return _release(velocity, true)
 
 	# Pull onto the bar before spending the arrival momentum. Damping precedes
 	# the pump. Only cap travel OUT toward a peak, never the return.

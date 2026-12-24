@@ -71,11 +71,18 @@ func body_lengths() -> PackedStringArray:
 ## at this one speed (m/s) and angle (degrees). With another bar within
 ## `swing_bar_range` metres the angle may come down, no lower than
 ## `swing_exit_angle_min`, to reach it under what hangs over the way (not PKG's).
-## DO NOT make either follow the swing, or raise the speed for a far hold: the
-## worst press still has to carry, and a body sped up reads as fired from a gun.
+## Where no angle at that speed reaches it -- a bar well over or under this one --
+## the speed gives too, by as little as does, between `swing_reach_speed_min` and
+## `swing_reach_speed_max`, up to `swing_reach_angle`. ME flies the body to such a
+## bar itself, as fast as 8 m/s. DO NOT make either follow the swing, or raise the
+## speed where the plain launch reaches: the worst press still has to carry, and a
+## body sped up reads as fired from a gun.
 @export var swing_exit_speed := 6.0
 @export var swing_exit_angle := 45.0
 @export var swing_exit_angle_min := 10.0
+@export var swing_reach_speed_min := 4.0
+@export var swing_reach_speed_max := 8.0
+@export var swing_reach_angle := 60.0
 @export var swing_bar_range := 8.0
 @export var swing_exit_omega := 0.8
 @export var swing_exit_grace := 0.35
