@@ -51,6 +51,8 @@ class FallReport:
 const SKIN := 0.004
 ## A descent may meet two sides before reaching the floor.
 const MAX_DESCENT_CONTACTS := 3
+## A surface leaning against a motion by less than this (the cosine) does not stop it.
+const HELD_OPPOSING := 0.01
 ## How far in from an edge, and above it, a top's own normal is read; metres.
 const EDGE_INSET := 0.02
 ## A contact this far above the base's plane or lower is on the base, not the
@@ -386,6 +388,12 @@ func fall(velocity: Vector3, dt: float) -> FallReport:
 			report.velocity = velocity
 			return report
 		report.wall = hit.normal
+		# Held by a surface that is not in the way: the base's rim is a few
+		# millimetres over the lip of a top, and the face under it is what the
+		# sweep names. Nothing would be taken out of the velocity and the body
+		# would hang there for good, so it is eased off the face.
+		if hit.moved * delta.length() < 1e-4 and delta.normalized().dot(hit.normal) > -HELD_OPPOSING:
+			move(hit.normal * SKIN)
 		var rest := delta * (1.0 - hit.moved)
 		delta = rest - hit.normal * rest.dot(hit.normal)
 		var into := velocity.dot(hit.normal)
