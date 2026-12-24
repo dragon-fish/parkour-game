@@ -154,6 +154,8 @@ var _dying := false
 ## The STAGGER the next tick takes, or null, and how strong its flash still is.
 var _hazard: StatusSpec = null
 var _hazard_source: Object = null
+## A script has knocked the body down: taken on the next tick.
+var _knocked_down := false
 var _flash := 0.0
 var _flash_fade := HAZARD_FADE_S
 ## Seconds since a fall last hurt, landed or caught by the hands; INF when its
@@ -298,6 +300,7 @@ func respawn_reset() -> void:
 	_death_announced = false
 	death_time = 0.0
 	_hazard = null
+	_knocked_down = false
 	_hazard_source = null
 	_flash = 0.0
 	_fall_blur = INF
@@ -410,14 +413,19 @@ func take_damage(amount: float, cause: int, impulse: Vector3 = Vector3.ZERO) -> 
 
 # --- contract: volume statuses --------------------------------------------------
 
-## A ModifierVolume's status. Only STAGGER, barbed wire's and the electric
-## fence's, is played, and only for a body walking in: a renewal is the body
-## still inside, which pain_pop() answers. Kept for the next tick: the volume
-## reports from inside the physics step.
+## A ModifierVolume's status. STAGGER, barbed wire's and the electric fence's,
+## is played only for a body walking in: a renewal is the body still inside,
+## which pain_pop() answers. KNOCKDOWN, the original's SeqAct_TdFallOnBack, puts
+## the body on its back. Kept for the next tick: the volume reports from inside
+## the physics step.
 func apply_status(spec: StatusSpec, source: Object, _priority: int, fresh_contact: bool = false) -> void:
-	if fresh_contact and spec != null and spec.effect == Status.Effect.STAGGER:
+	if spec == null or not fresh_contact:
+		return
+	if spec.effect == Status.Effect.STAGGER:
 		_hazard = spec
 		_hazard_source = source
+	elif spec.effect == Status.Effect.KNOCKDOWN:
+		_knocked_down = true
 
 func remove_status(_effect: int, _subject: StringName) -> void:
 	pass
@@ -428,6 +436,13 @@ func pain_pop(source: Object) -> void:
 	for spec: StatusSpec in source.apply:
 		if spec != null and spec.effect == Status.Effect.STAGGER:
 			_hurt_by(spec)
+
+func _take_knockdown() -> void:
+	if not _knocked_down:
+		return
+	_knocked_down = false
+	if not rules.dead and not noclip and current_move_name() != MoveNames.LAY_ON_GROUND:
+		character.moves.force(MoveNames.LAY_ON_GROUND)
 
 func _take_hazard() -> void:
 	var spec := _hazard
@@ -835,6 +850,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_take_external_shift()
 	_take_hazard()
+	_take_knockdown()
 	_fade_flash(delta)
 	_show_wounds(delta)
 	if rules.dead:
