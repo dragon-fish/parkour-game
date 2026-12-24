@@ -65,6 +65,14 @@ within 10 m is reported at once instead of being waited on forever.
 What still freezes the sheet is `_ready()` itself (2.0 s on Stormdrain, most
 of it instancing the sections) and the first frame (0.68 s).
 
+**The figure runs on the sheet until the level can be played.** `PauseUi` swaps,
+warms and first-draws the level under her, pauses it at its first moment, and only
+then offers "press any key"; the key does nothing but lift the sheet. She holds
+still while the main thread is held: about 4 s in all on Convoy, and about 13 s the
+first time on a machine with an empty shader cache, 10 s of it in the first frame
+drawn. Waiting before the swap does not shorten that: a shader is compiled when
+something first draws with it, not when it is read.
+
 ## The shape that makes it structurally true
 
 Godot imposes none of the usual obstacles, and this was checked rather than

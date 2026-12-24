@@ -956,8 +956,8 @@ func _start_run_clip() -> void:
 				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 			return
 
-## Polls the threaded load; when the level is ready (and the run has had
-## its beat), the camera dives into her eye and the white takes over.
+## Polls the threaded load; when it is read (and the run has had its beat),
+## the white sheet takes over with her still running on it.
 func _poll_loading(delta: float) -> void:
 	_load_min_elapsed += delta
 	var status := ResourceLoader.load_threaded_get_status(_loading_scene)
@@ -977,10 +977,9 @@ func _poll_loading(delta: float) -> void:
 	# figure cannot include them.
 	print("[load] threaded load done: %d ms (the run-up held it open)" \
 		% (Time.get_ticks_msec() - _load_started_ms))
-	var dive := _track(create_tween())
-	dive.tween_method(_fp_dive, 0.0, 1.0, 0.8) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	PauseUi.run_white_transition(packed, 0.7)
+	# She runs on, as the sheet's own picture of her, until the level can be played:
+	# building and first drawing it takes longer than reading it did.
+	PauseUi.run_white_transition(packed, 0.7, true)
 
 ## The push into first person: distance collapses toward her eye height.
 func _fp_dive(t: float) -> void:

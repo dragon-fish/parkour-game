@@ -35,7 +35,11 @@ var _footer: Label
 ## Quit press. Hidden alongside everything else by _set_shown(false).
 var _quit_confirm: Control
 var _menu_confirm: Control
-## The figure on the white sheet between two chapters.
+## A level counts as drawn after this many frames in a row under 50 ms, or once it
+## has been given SMOOTH_GIVE_UP_MS: a machine that never gets there still plays.
+const SMOOTH_FRAMES := 10
+const SMOOTH_GIVE_UP_MS := 20000
+## The figure on the white sheet while a level loads.
 var _runner: RunLoop
 ## What the chapter just won cost, over the runner.
 var _results: RunResults
@@ -497,6 +501,10 @@ func _show_result_then_menu(settled: Dictionary) -> void:
 
 
 ## White, the running figure on it, and the next chapter loaded behind.
+##
+## THE KEY IS OFFERED LAST, over a level that is built, warm and drawn. DO NOT offer
+## it once the files are read: building and first drawing the level takes as long
+## again, and the player has been told it is ready.
 func _load_chapter(path: String, settled: Dictionary) -> void:
 	_changing_chapter = true
 	_runner.enter()
@@ -511,29 +519,29 @@ func _load_chapter(path: String, settled: Dictionary) -> void:
 	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
 		await get_tree().process_frame
 	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
+	if packed == null:
+		push_error("[load] chapter %s did not load" % path)
+		packed = load(FRONT_DOOR_SCENE)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	await _swap_and_warm(packed)
 	if not settled.is_empty():
 		_results.offer()
 		await _results.dismissed
 		_results.visible = false
 	_changing_chapter = false
-	# The swap holds the main thread for a second or two: gone by then, or she stops
-	# in mid-stride.
-	await _runner.leave()
-	if packed == null:
-		push_error("[load] chapter %s did not load" % path)
-		packed = load(FRONT_DOOR_SCENE)
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	await _swap_and_lift(packed)
-	_runner.visible = false
+	await _lift()
 
 
 ## The loading handoff: fade to pure white over `fade_in`, switch to
-## `packed` UNDER the white (the instantiate hitch hides there), hold until
-## the new level reports Arena.level_ready and its first frames are drawn,
-## then lift. Runs on this autoload so the cover outlives the caller.
-func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
+## `packed` UNDER the white, hold until the new level can be played, then
+## lift. Runs on this autoload so the cover outlives the caller. `running`
+## puts the figure on the sheet, for what takes longer than a blink.
+func run_white_transition(packed: PackedScene, fade_in: float = 0.7, running := false) -> void:
+	if running:
+		_runner.enter()
 	await _cover_in_white(fade_in)
-	await _swap_and_lift(packed)
+	await _swap_and_warm(packed)
+	await _lift()
 
 
 func _cover_in_white(fade_in: float) -> void:
@@ -551,7 +559,9 @@ func _cover_in_white(fade_in: float) -> void:
 	_pending_scene_change = true
 
 
-func _swap_and_lift(packed: PackedScene) -> void:
+## Everything between the files being read and the level being playable. A level
+## comes back PAUSED at its first moment, drawn and waiting for _lift().
+func _swap_and_warm(packed: PackedScene) -> void:
 	var swap_started := Time.get_ticks_msec()
 	get_tree().change_scene_to_packed(packed)
 	for i in 6:
@@ -570,30 +580,47 @@ func _swap_and_lift(packed: PackedScene) -> void:
 	# (lights switched on a few per frame) or its player still landing. Hold
 	# the sheet until it says so.
 	var scene := get_tree().current_scene
-	if scene is Arena and not (scene as Arena).is_level_ready:
-		await (scene as Arena).level_ready
-		print("[load] level ready: %d ms after the swap" % (Time.get_ticks_msec() - swap_started))
+	if scene is Arena:
+		if not (scene as Arena).is_level_ready:
+			await (scene as Arena).level_ready
+			print("[load] level ready: %d ms after the swap" % (Time.get_ticks_msec() - swap_started))
+		# Its opening scene starts now, and must not play out under the sheet. Two
+		# frames, for that scene's camera to be the one drawn.
+		for i in 2:
+			await get_tree().process_frame
+		get_tree().paused = true
+	await _draw_until_smooth()
 
-	# THE ONE PART NO HEADLESS MEASUREMENT CAN SEE. Godot compiles a material
-	# pipeline the first time it is actually DRAWN, so the first few frames of
-	# a new level can each stall on shaders that no loader and no _ready()
-	# timing knows about -- a DIFFERENT cost from the 2.25 s deep-copy Arena's
-	# own load logging found (see arena.gd's _ready()). A frame over ~50 ms
-	# here is a pipeline being built, not a slow scene.
-	var frame_started := Time.get_ticks_msec()
+
+## Godot compiles a material pipeline the first time it is actually DRAWN, so the
+## first frames of a new level can each stall on shaders that no loader and no
+## _ready() timing knows about. With an empty shader cache that is many seconds.
+func _draw_until_smooth() -> void:
+	var started := Time.get_ticks_msec()
+	var frame_started := started
 	var worst := 0
 	var stalls := 0
-	for i in 20:
+	var frames := 0
+	var smooth := 0
+	while (frames < 20 or smooth < SMOOTH_FRAMES) and frame_started - started < SMOOTH_GIVE_UP_MS:
 		await get_tree().process_frame
 		var now := Time.get_ticks_msec()
 		var frame := now - frame_started
 		frame_started = now
 		if frame > 50:
 			stalls += 1
-			print("[load]   first-draw frame %2d stalled %d ms" % [i, frame])
+			smooth = 0
+			print("[load]   first-draw frame %2d stalled %d ms" % [frames, frame])
+		else:
+			smooth += 1
+		frames += 1
 		worst = maxi(worst, frame)
-	print("[load] first 20 frames drawn: worst %d ms, %d over 50 ms" % [worst, stalls])
+	print("[load] first %d frames drawn: worst %d ms, %d over 50 ms" % [frames, worst, stalls])
 
+
+func _lift() -> void:
+	get_tree().paused = false
+	var player := _player_in_the_new_scene()
 	var lift := create_tween()
 	lift.tween_property(_white, "modulate:a", 0.0, 0.6) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -602,6 +629,7 @@ func _swap_and_lift(packed: PackedScene) -> void:
 		player.unlock_input()
 	print("[load] white lifted, controls live")
 	_white.visible = false
+	_runner.visible = false
 	# Back to the resting state: the layer only shows when paused.
 	if not get_tree().paused:
 		visible = false

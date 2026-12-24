@@ -68,20 +68,14 @@ func _ready() -> void:
 
 func enter() -> void:
 	visible = true
-	_figure.modulate.a = 1.0
-
-
-## She fades; the ground stays.
-func leave() -> void:
-	var out := create_tween()
-	out.tween_property(_figure, "modulate:a", 0.0, 0.25)
-	await out.finished
 
 
 func _process(delta: float) -> void:
 	if not is_visible_in_tree():
 		return
-	_clock += delta
+	# Building the level holds the main thread for whole seconds: she goes on from
+	# where she stood, rather than jumping ahead by them.
+	_clock += minf(delta, 0.05)
 	_ground.set_shader_parameter("tan_h", HALF_FOV_TAN * size.x / maxf(size.y, 1.0))
 	_ground.set_shader_parameter("flow_phase", _clock * GROUND_SPEED)
 	_figure.queue_redraw()
