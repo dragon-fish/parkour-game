@@ -143,6 +143,7 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	var face := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z)
 	# Square to the wall when there is no wall normal: the body's backward.
 	_face_normal = face.normalized() if face.length_squared() > 1e-4 else -c.forward
+	hold_on(ledge.body, _edge)
 	# PKG: the body holds exactly where it is: no repositioning.
 	c.velocity = Vector3.ZERO
 	# The hang's floor from the start; a view below it is closed in on by the
@@ -152,6 +153,18 @@ func enter(_from: StringName, payload: Variant = null) -> void:
 	if _catch_left > 0.0:
 		_tell_no_room(0.0)
 		c.telemetry.log_event("hard catch after %.1f m: hanging %.1f s" % [c.fall.fall_height, _catch_left])
+
+func carried(motion: Transform3D) -> void:
+	super.carried(motion)
+	_edge = motion * _edge
+	_face_normal = motion.basis * _face_normal
+	_exit_direction = motion.basis * _exit_direction
+	_corner_from = motion * _corner_from
+	_corner_to = motion * _corner_to
+	_corner_c1 = motion * _corner_c1
+	_corner_c2 = motion * _corner_c2
+	_corner_edge = motion * _corner_edge
+	_corner_normal = motion.basis * _corner_normal
 
 ## Seconds a hard catch still holds the body for.
 func stunned() -> float:

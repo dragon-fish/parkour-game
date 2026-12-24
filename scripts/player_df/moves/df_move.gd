@@ -57,6 +57,14 @@ var cue := DfCue.Kind.NONE
 ## The move's flags and numbers. A move with its own sets
 ## `character.config.move(ItsConfig)` in _init().
 var cfg: DfMoveConfig = default_config()
+## What the body has hold of while this move has it, and where, world space; null
+## for nothing. A lift, a crane or a train takes the body and the move's own
+## places along with it: see DfCharacter._ride_base() and carried(). A move that
+## goes by a point, an edge or a path found on something names it here. DO NOT
+## leave it out because levels stand still: the climb then goes on up the air
+## where the hook was.
+var holding: Node3D = null
+var holding_at := Vector3.ZERO
 ## Whether a body tucked about its centre stays tucked through this move. False
 ## for nearly everything: entering such a move gives the body back its feet
 ## and, when there is room, its height.
@@ -98,6 +106,17 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 func tick(_dt: float) -> StringName:
 	push_error("DfMove.tick() is abstract: %s" % name)
 	return &""
+
+## What the move holds has moved by `motion` since the last tick, a shift and a
+## turn about the vertical: every place in the world the move remembers goes
+## with it. The body has been taken along already, if the move carries it.
+func carried(motion: Transform3D) -> void:
+	holding_at = motion * holding_at
+
+## Takes hold of `body` at `at`: of nothing when it is not a node.
+func hold_on(body: Object, at: Vector3) -> void:
+	holding = body as Node3D if is_instance_valid(body) else null
+	holding_at = at
 
 func exit(_to: StringName) -> void:
 	pass

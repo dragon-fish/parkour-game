@@ -841,6 +841,38 @@ func test_a_bar_that_is_solid_is_swung_on_and_not_vaulted() -> void:
 				break
 		assert_eq(seen[-1], MoveNames.SWING, "from %.1f: %s" % [height, seen])
 
+## The body rises into the bar it swings on, and again as it jumps off: that bar
+## neither knocks it off nor takes the jump's speed, and is solid again after.
+func test_a_solid_bar_is_swung_on_and_left_like_one_of_air() -> void:
+	var left_at := []
+	for solid in [false, true]:
+		_fresh()
+		_install([{kind = "swing", points = [Vector3(-2, 7, -4), Vector3(2, 7, -4)]}])
+		var bar: StaticBody3D = w.box(Vector3(0, 7, -4), Vector3(4, 0.16, 0.16)) if solid else null
+		var c := w.character
+		w.place(Vector3(0, 5.0, -3.0))
+		w.input.set_move(0, 1)
+		c.moves.start(MoveNames.FALLING)
+		c.velocity = Vector3(0, 0.5, -6)
+		_until(MoveNames.SWING)
+		w.step(90)
+		assert_eq(c.moves.current_name, MoveNames.SWING, "still held, solid %s" % solid)
+		var swing: DfSwingMove = c.moves.registered(MoveNames.SWING)
+		for i in 240:
+			if swing._lets_go():
+				break
+			w.step(1)
+		w.input.press_jump()
+		w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.JUMP)
+		var from := c.footing
+		w.step(20)
+		left_at.append(c.footing - from)
+		if bar != null:
+			w.step(20)
+			assert_false(bar.get_rid() in c.body.sweeper.exclude, "the bar is solid again")
+	assert_almost_eq(left_at[1], left_at[0], Vector3.ONE * 0.05, "how far each has flown")
+
 ## A hole in a deck round a ladder, 0.76 m from the wall to its edge: less than the
 ## body is wide.
 func test_a_ladder_through_a_hole_the_body_is_too_wide_for_is_climbed_down() -> void:

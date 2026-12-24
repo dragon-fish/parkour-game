@@ -118,6 +118,15 @@ func advance(dt: float) -> bool:
 	_running = false
 	return true
 
+func carried(motion: Transform3D) -> void:
+	super.carried(motion)
+	_control = motion * _control
+	_from = motion * _from
+	_to = motion * _to
+	_peak = _peak + motion.origin.y
+	for i in _published.size():
+		_published[i] = motion * _published[i]
+
 ## Drops the path part-way: the world takes the body back where it is.
 func abandon_path() -> void:
 	_running = false

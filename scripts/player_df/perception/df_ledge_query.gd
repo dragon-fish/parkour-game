@@ -37,6 +37,19 @@ class Ledge:
 	## Horizontal distance from the body's axis to the face. `edge` does not say
 	## this: it is behind the face by the top's depth.
 	var face_distance := 0.0
+	## What the top belongs to.
+	var body: Object = null
+
+	## The same ledge after what it belongs to has moved.
+	func moved(motion: Transform3D) -> Ledge:
+		var out := Ledge.new()
+		out.edge = motion * edge
+		out.normal = motion.basis * normal
+		out.face_point = motion * face_point
+		out.face_normal = motion.basis * face_normal
+		out.face_distance = face_distance
+		out.body = body
+		return out
 
 ## The ledge on the face turned onto at a corner.
 class LedgeTurn:
@@ -176,6 +189,7 @@ static func _ledge_from_face(rig: DfProbeRig, face: DfProbeRig.ProbeHit, min_hei
 	out.face_point = face_point
 	out.face_normal = face.normal
 	out.face_distance = face_distance
+	out.body = top.body
 	return out
 
 ## Not dfgk's: whether nothing stands between the air before a face (`outward`

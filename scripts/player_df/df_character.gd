@@ -122,6 +122,9 @@ var _base_transform := Transform3D.IDENTITY
 ## body eased or interpolated onto it is seen to shake.
 var base_shift := Vector3.ZERO
 var _base_velocity := Vector3.ZERO
+## See pass_through().
+var _passing: Array[RID] = []
+var _passing_left := 0.0
 var _previous_feet := Vector3.ZERO
 var _current_feet := Vector3.ZERO
 
@@ -335,7 +338,12 @@ func tick(dt: float) -> void:
 	var before := body.position
 	if moves.collides:
 		body.resolve_penetration()
+	var held: bool = _held() != null
 	moves.tick(dt)
+	# Let go of in the air, what was held leaves the body its own velocity, as a
+	# floor leaves it to a jump.
+	if held and _held() == null and not _is_grounded:
+		velocity += _base_velocity
 	_current_feet = footing
 	_note_base()
 	if not _is_grounded:
@@ -496,7 +504,31 @@ var speed_ceiling: float:
 	get:
 		return _ceiling_speed if _ceiling_left > 0.0 else INF
 
+## Lets the body through `bodies` for `seconds`, and on until it is out of them:
+## what it has just let go of, and is still level with. DO NOT end it inside one,
+## which throws the body out of it. One set at a time; an empty one ends it.
+func pass_through(bodies: Array[RID], seconds: float) -> void:
+	for rid in _passing:
+		body.sweeper.exclude.erase(rid)
+	_passing = bodies.filter(func(rid: RID) -> bool: return rid not in body.sweeper.exclude)
+	body.sweeper.exclude.append_array(_passing)
+	_passing_left = seconds
+
+func _inside_passing() -> bool:
+	var kept := body.sweeper.exclude
+	body.sweeper.exclude = kept.filter(func(rid: RID) -> bool: return rid not in _passing)
+	var inside := false
+	for contact in body.sweeper.proximity(body.shape, body.position, 0.0):
+		if contact.body is CollisionObject3D and (contact.body as CollisionObject3D).get_rid() in _passing:
+			inside = true
+	body.sweeper.exclude = kept
+	return inside
+
 func _tick_timers(dt: float) -> void:
+	if not _passing.is_empty():
+		_passing_left -= dt
+		if _passing_left <= 0.0 and not _inside_passing():
+			pass_through([], 0.0)
 	_jump_buffer = config.jump.buffer_time if input.jump_pressed else maxf(_jump_buffer - dt, 0.0)
 	_down_buffer = config.intent.down_buffer_time if input.crouch_pressed else maxf(_down_buffer - dt, 0.0)
 	_turn_buffer = config.intent.turn_buffer_time if input.turn_pressed else maxf(_turn_buffer - dt, 0.0)
@@ -743,16 +775,26 @@ func _settle_into_gap(dt: float) -> void:
 
 # --- what the body stands on -----------------------------------------------------
 
-## Carries the body by what its base moved since the last tick. The rise is
-## placed, not swept: the floor itself is what would stop the sweep.
+## What the current move has hold of, or null.
+func _held() -> Node3D:
+	var move := moves.current
+	return move.holding if move != null and is_instance_valid(move.holding) else null
+
+## Carries the body by what its base moved since the last tick: the floor, or
+## what the current move holds. The rise is placed, not swept: the floor itself
+## is what would stop the sweep.
 func _ride_base(dt: float) -> void:
 	base_shift = Vector3.ZERO
 	_base_velocity = Vector3.ZERO
-	if not _is_grounded or not is_instance_valid(_base) or not _base.is_inside_tree():
+	var held := _held()
+	if (held == null and not _is_grounded) or not is_instance_valid(_base) or not _base.is_inside_tree():
 		_base = null
 		return
 	var now := _base.global_transform
 	if now == _base_transform:
+		return
+	if held != null:
+		_ride_held(held, now * _base_transform.affine_inverse(), dt)
 		return
 	var before := body.position
 	var shift := now * (_base_transform.affine_inverse() * before) - before
@@ -761,9 +803,29 @@ func _ride_base(dt: float) -> void:
 	base_shift = body.position - before
 	_base_velocity = base_shift / dt
 
+## Takes the move's places along with what it holds, and the body too once the
+## move carries it: still reaching, it flies its own arc. Shifted by what the
+## place held moved and turned about the vertical only: a hook that swings tilts,
+## and a body hanging upright from it does not.
+func _ride_held(held: Node3D, delta: Transform3D, dt: float) -> void:
+	if held != _base:
+		return
+	var move := moves.current
+	var ahead := delta.basis * Vector3.FORWARD
+	var turn := Basis(Vector3.UP, atan2(-ahead.x, -ahead.z))
+	var motion := Transform3D(turn, delta * move.holding_at - turn * move.holding_at)
+	if not move.collides():
+		var before := body.position
+		body.position = motion * before
+		base_shift = body.position - before
+		_base_velocity = base_shift / dt
+	move.carried(motion)
+
 func _note_base() -> void:
 	var floor_body: Object = body.floor_hit.body if _is_grounded and body.on_floor and body.floor_hit != null else null
 	_base = floor_body as Node3D if is_instance_valid(floor_body) else null
+	if _held() != null:
+		_base = _held()
 	if _base != null:
 		_base_transform = _base.global_transform
 

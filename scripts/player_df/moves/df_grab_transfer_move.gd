@@ -199,8 +199,19 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 		var off := DfCharacter.wrap_angle(c.yaw - _yaw_into(_plan.normal))
 		var most := deg_to_rad(transfer.look_off_wall_deg)
 		_look = clampf(off, -most, most) - off
+	if _plan.ledge != null:
+		hold_on(_plan.ledge.body, _plan.ledge.edge)
 	if _windup <= 0.0:
 		_throw()
+
+func carried(motion: Transform3D) -> void:
+	super.carried(motion)
+	_start = motion * _start
+	_plan.to = motion * _plan.to
+	_plan.normal = motion.basis * _plan.normal
+	_plan.ledge = _plan.ledge.moved(motion)
+	_hold.hand = motion * _hold.hand
+	_from_normal = motion.basis * _from_normal
 
 func _throw() -> void:
 	var c = character

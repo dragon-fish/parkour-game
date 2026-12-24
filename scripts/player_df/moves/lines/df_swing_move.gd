@@ -11,6 +11,11 @@ const EXIT_GRAVITY := 0.75
 const EXIT_GRAVITY_TIME := 0.7
 ## How far from a bar's line its own surface can be, metres.
 const BAR_GIRTH := 0.2
+## How much of the body's top may be level with the bar it hangs from, metres.
+const HEAD_ROOM := 0.35
+## Seconds the body goes through the bar it has jumped off, still over its crown:
+## met, it takes the jump's speed.
+const CLEAR_TIME := 0.25
 
 ## Pendulum angle from vertical, radians, positive on the forward arc.
 var _angle := 0.0
@@ -190,20 +195,36 @@ func _reaches(bars: Array[DfLinePath], velocity: Vector3) -> bool:
 				return true
 	return false
 
-## The pull onto the bar brings the body in under it, and one caught from as high
-## as the bar meets the bar itself on the way. It goes through, where the body has
-## room to hang. DO NOT let go there: the bar is held.
+## The bar held is not in the body's way. The body stays upright and rises as it
+## swings, so its crown meets the bar over it, in the pull onto the bar and again
+## a few degrees into the swing. Whatever it would meet lower down still is, and
+## lets go. DO NOT ask with the whole height: every bar with a solid model then
+## drops the body a quarter of a second after it is caught.
 func _place(feet: Vector3, dt: float) -> bool:
+	var c = character
+	var from: Vector3 = c.footing
 	if super(feet, dt):
 		return true
-	var c = character
-	if c.moves.time > ATTACH_TIME or not c.body.fits_at(feet, c.body.shape_height, c.body.shape_half_width):
+	var target := _entry.lerp(feet, minf(c.moves.time / ATTACH_TIME, 1.0))
+	if not c.body.way_is_clear(from, target, c.standing_height - HEAD_ROOM, c.body.shape_half_width) \
+			and (c.moves.time > ATTACH_TIME or not c.body.fits_at(feet, c.body.shape_height, c.body.shape_half_width)):
 		return false
-	var from: Vector3 = c.footing
-	c.place_footing(_entry.lerp(feet, minf(c.moves.time / ATTACH_TIME, 1.0)))
-	c.velocity = (c.footing - from) / dt
+	c.place_footing(target)
+	c.velocity = (target - from) / dt
 	c.fall.reset(c.body.feet.y)
 	return true
+
+## What the bar is made of over the body's width: it may be several lengths.
+func _bar_bodies() -> Array[RID]:
+	var out: Array[RID] = []
+	var girth := SphereShape3D.new()
+	girth.radius = BAR_GIRTH
+	var wide: float = character.body.shape_half_width
+	for along: float in [offset - wide, offset, offset + wide]:
+		for contact in character.body.sweeper.proximity(girth, path.at(clampf(along, 0.0, path.length)).position, 0.0):
+			if contact.body is CollisionObject3D and (contact.body as CollisionObject3D).get_rid() not in out:
+				out.append((contact.body as CollisionObject3D).get_rid())
+	return out
 
 func _swing(dt: float) -> StringName:
 	var c = character
@@ -217,6 +238,7 @@ func _swing(dt: float) -> StringName:
 		return &""
 	_grace = lc.swing_exit_grace if _omega > lc.swing_exit_omega else maxf(_grace - dt, 0.0)
 	if _lets_go() and _wants_jump():
+		c.pass_through(_bar_bodies(), CLEAR_TIME)
 		var at := _exit_angle()
 		c.apply_gravity_window(EXIT_GRAVITY, EXIT_GRAVITY_TIME)
 		return _release((_forward * cos(at) + Vector3.UP * sin(at)) * lc.swing_exit_speed, true)

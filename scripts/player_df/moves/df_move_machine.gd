@@ -89,6 +89,11 @@ var current_group: StringName:
 	get:
 		return _current.group if _current != null else &""
 
+## The current move, for what the character does to it; null before start().
+var current: DfMove:
+	get:
+		return _current
+
 var collides: bool:
 	get:
 		return _current.collides() if _current != null else true
@@ -251,6 +256,7 @@ func _switch_to(name: StringName, arm: bool, payload: Variant = null) -> void:
 	var from: StringName = leaving.name if leaving != null else &""
 	if leaving != null:
 		leaving.exit(name)
+		leaving.holding = null
 		_exited[from] = 0.0
 		var cooldown := leaving.redo_cooldown() if arm else 0.0
 		if cooldown > 0.0:

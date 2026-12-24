@@ -21,6 +21,8 @@ class VaultHit:
 	var top := Vector3.ZERO
 	## The top's normal.
 	var top_normal := Vector3.ZERO
+	## What the top belongs to.
+	var body: Object = null
 	## The top's height above the feet, metres. For a falling body, above the
 	## feet as this tick's fall leaves them (see Limits.fall_drop).
 	var height := 0.0
@@ -149,6 +151,7 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 
 	var top: Variant = null
 	var top_normal: Variant = null
+	var top_body: Object = null
 	var origin_height := maxf(limits.surface_origin_height, limits.table_ceiling) + DfProbeRig.SURFACE_ORIGIN_MARGIN
 	for margin in [ANCHOR_MARGIN * 0.3, ANCHOR_MARGIN]:
 		var from := rig.at(origin_height, distance + margin)
@@ -167,6 +170,7 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 				continue
 		top = hit.point
 		top_normal = hit.normal
+		top_body = hit.body
 		break
 	if top == null or top_normal == null:
 		return null
@@ -182,6 +186,7 @@ static func query(rig: DfProbeRig, limits: Limits) -> VaultHit:
 	var out := VaultHit.new()
 	out.top = top
 	out.top_normal = top_normal
+	out.body = top_body
 	out.height = height
 	out.distance = distance
 	out.face_point = face_point
@@ -233,6 +238,7 @@ static func fence_behind(rig: DfProbeRig, hit: VaultHit, limits: Limits) -> Vaul
 		var out := VaultHit.new()
 		out.top = top.point
 		out.top_normal = top.normal
+		out.body = top.body
 		out.height = hit.height + top.point.y - hit.top.y
 		if out.height > limits.table_ceiling:
 			return null

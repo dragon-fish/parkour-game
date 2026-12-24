@@ -97,6 +97,12 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 		return
 	_ledge = slid_into_safe_zone(found)
 	_target = hanging_footing(_ledge)
+	hold_on(_ledge.body, _ledge.edge)
+
+func carried(motion: Transform3D) -> void:
+	super.carried(motion)
+	_ledge = _ledge.moved(motion)
+	_target = motion * _target
 
 func exit(_to: StringName) -> void:
 	_touched = false
@@ -234,6 +240,7 @@ func slid_into_safe_zone(ledge: DfLedgeQuery.Ledge) -> DfLedgeQuery.Ledge:
 			slid.face_point = ledge.face_point
 			slid.face_normal = ledge.face_normal
 			slid.face_distance = ledge.face_distance
+			slid.body = ledge.body
 			return slid
 	return ledge
 

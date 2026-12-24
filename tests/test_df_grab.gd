@@ -505,3 +505,43 @@ func test_a_ledge_under_a_no_interaction_volume_is_caught() -> void:
 	w.input.set_move(0, 1)
 	_run(120)
 	assert_eq(_current(), MoveNames.GRAB)
+
+
+## A hook on a crane: what the hands have hold of takes the body with it, through
+## the hang and the whole climb, and leaves it its velocity when it is let go.
+func test_a_ledge_that_moves_carries_the_hang_and_the_climb_onto_it() -> void:
+	for velocity: Vector3 in [Vector3(2, 0, 0), Vector3(0, -0.3, 0), Vector3(1, 2, 1)]:
+		for drops in [false, true]:
+			DfWorld.drop(w)
+			w = DfWorld.make(self, "cylinder", _only())
+			var block := w.box(Vector3(0, 1.4, FACE_Z - 1), Vector3(6, 2.8, 2))
+			w.step(2)
+			_jump_at_ledge()
+			assert_eq(_current(), MoveNames.GRAB)
+			var c := w.character
+			var ride := func(ticks: int) -> void:
+				for i in ticks:
+					block.position += velocity * DfWorld.TICK
+					block.force_update_transform()
+					w.step(1)
+			var hung: Vector3 = c.footing - block.position
+			ride.call(60)
+			assert_eq(_current(), MoveNames.GRAB, "held on at %s" % velocity)
+			assert_almost_eq(c.footing - block.position, hung, Vector3.ONE * 0.01, "still under the lip at %s" % velocity)
+			if drops:
+				w.input.press_crouch()
+				ride.call(1)
+				assert_almost_eq(c.velocity.x, velocity.x, 0.1, "let go at its speed")
+				w.input.release_crouch()
+				continue
+			w.input.set_move(0, 1)
+			ride.call(2)
+			w.input.set_move(0, 0)
+			for i in 120:
+				ride.call(1)
+				if _until_walking():
+					break
+			assert_true(_until_walking(), "climbed at %s: %s" % [velocity, _current()])
+			ride.call(10)
+			assert_almost_eq(c.footing.y - block.position.y, 1.4, 0.05, "stands on top at %s" % velocity)
+			assert_true(c.grounded)

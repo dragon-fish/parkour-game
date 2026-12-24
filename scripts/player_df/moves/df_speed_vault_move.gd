@@ -261,7 +261,17 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_face_point = hit.face_point
 	_lip = hit.lip
 	_face_normal = Vector3(hit.face_normal.x, 0.0, hit.face_normal.z).normalized()
+	hold_on(hit.body, hit.top)
 	c.telemetry.log_event("vault %s, %.2f m %s" % [variant.name, hit.height, "over" if hit.over else "onto"])
+
+func carried(motion: Transform3D) -> void:
+	super.carried(motion)
+	_face_point = motion * _face_point
+	_lip = motion * _lip
+	_face_normal = motion.basis * _face_normal
+	_landing = motion * _landing
+	_exit_direction = motion.basis * _exit_direction
+	_apex_y += motion.origin.y
 
 func tick(dt: float) -> StringName:
 	var c = character
