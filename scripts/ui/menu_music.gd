@@ -164,6 +164,9 @@ var _in_chorus: bool = false
 ## cycle. Without it a piece that ends mid-fade schedules itself to start
 ## again at full level, over the top of the fade that was seeing it off.
 var _leaving: bool = false
+## Whatever is moving a level or a filter. Killed before the next move starts: one left
+## asleep with the menu would finish its fade over the music's return.
+var _moves: Array[Tween] = []
 
 func _ready() -> void:
 	_build_bus()
@@ -176,7 +179,7 @@ func _ready() -> void:
 	_loop.play()
 	# Up from silence, not straight in at level -- see FADE_IN. A tween, so it
 	# stretches over however long the first frames actually take.
-	var arrive := create_tween()
+	var arrive := _move()
 	arrive.tween_method(_set_loop_level, 0.0, HELD_LEVEL, FADE_IN) \
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 
@@ -242,7 +245,7 @@ func _player(path: String, looping: bool) -> AudioStreamPlayer:
 func _rest_then_play_from_the_top() -> void:
 	if _leaving or _record.stream == null:
 		return
-	var again := create_tween()
+	var again := _move()
 	again.tween_interval(REST)
 	again.tween_callback(_record.play.bind(0.0))
 
@@ -256,7 +259,7 @@ func to_chorus() -> void:
 	var run_up: float = time_to_the_drop(entry)
 	_set_openness(0.0)
 	_record.play(entry)
-	var hand := create_tween().set_parallel()
+	var hand := _move().set_parallel()
 	hand.tween_method(_set_handoff, 0.0, 1.0, HANDOFF)
 	# The sweep and the swell both END ON THE DROP, so the record arrives
 	# open and at level exactly as the chorus's downbeat lands.
@@ -266,7 +269,7 @@ func to_chorus() -> void:
 		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	# Its own tween: the fragment is silent once the handoff ends, and the
 	# sweep it runs alongside is five times longer.
-	var release := create_tween()
+	var release := _move()
 	release.tween_interval(HANDOFF)
 	release.tween_callback(_loop.stop)
 
@@ -305,13 +308,37 @@ static func time_to_the_drop(entry: float) -> float:
 ## go where nobody can hear it happen.
 func fade_out(seconds: float = FADE_OUT) -> void:
 	_leaving = true
-	var out := create_tween().set_parallel()
+	_still()
+	var out := _move().set_parallel()
 	for player in [_loop, _record]:
 		if player.playing:
 			out.tween_property(player, "volume_db", FADE_FLOOR_DB, seconds)
 	out.chain().tween_callback(func() -> void:
 		_loop.volume_db = _gain_db(0.0)
 		_record.volume_db = _gain_db(0.0))
+
+func stop() -> void:
+	_still()
+	_loop.stop()
+	_record.stop()
+
+## The menu is back on screen, long past its title: straight into the chorus.
+func come_back() -> void:
+	stop()
+	_leaving = false
+	_in_chorus = false
+	to_chorus()
+
+func _move() -> Tween:
+	var tween := create_tween()
+	_moves.append(tween)
+	return tween
+
+func _still() -> void:
+	for tween in _moves:
+		if tween.is_valid():
+			tween.kill()
+	_moves.clear()
 
 ## Equal power at a CONSTANT total, not a fade up to a new level: two halves
 ## of a linear crossfade sum to a dip in the middle, which on a continuous

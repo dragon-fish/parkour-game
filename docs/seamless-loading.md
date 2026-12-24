@@ -109,3 +109,17 @@ provides the window for.
 - When something feels slow, instrument inside the process before theorising.
   Every out-of-process probe used on this path disagreed with itself by 34x.
   See the `[load]` prints, which stay.
+
+## The menu stays behind the level
+
+`MainMenu` is never unloaded by the level it starts. It gives up `current_scene`, is
+drawn in front while the level is built (`PauseUi.enter_level`), then sleeps hidden
+until the player leaves (`PauseUi._return_to`). It costs about 160 MB of video memory
+and no frame time, and leaving a level loads nothing.
+
+A scene entering the tree holds the main thread for seconds, but announces every node
+on the way: `BuildFrames` draws a frame between two of them every 30 ms. On chapter 8
+that took the longest freeze from 3.8 s to about 1 s, for about 0.3 s more loading.
+
+What still breaks the invariant above, and is accepted: that last second, and shaders
+compiled on a first visit, which stall inside a frame where nothing can be drawn.

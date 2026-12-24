@@ -27,6 +27,9 @@ signal beat_title
 ## launch that opened on a level: coming out of one is not an arrival, and a click
 ## to be let back in is a click in the way.
 static var entrance_seen: bool = false
+## The menu that stayed behind the level it started, asleep, or null. PauseUi wakes it
+## when the player leaves the level.
+static var resident: MainMenu = null
 
 
 ## What 新游戏 loads: the first of Story.CHAPTERS. Set on main_menu.tscn by
@@ -188,6 +191,9 @@ var _new_game_confirm: Control
 ## while the menu keeps playing -- she sprints screen-left, camera on her
 ## LEFT side (azimuth 0), then a push into her eye under a white cover.
 var _loading := false
+var _ring: LoadingRing
+## Empty: the canvas the menu is drawn on while a level is built behind it.
+var _front: CanvasLayer
 var _load_min_elapsed := 0.0
 var _run_orbit_t := 0.0
 var _stand_head_y := 1.43
@@ -272,7 +278,7 @@ func _on_resized() -> void:
 	# the camera is currently meant to hold.
 	_solve_framing()
 	if not _entrance_active:
-		_apply_cam(1.0)
+		_loading_orbit(_run_orbit_t)
 
 func _real_change_scene(path: String) -> void:
 	get_tree().change_scene_to_file(path)
@@ -311,6 +317,12 @@ func _build_ui() -> void:
 	_build_footer()
 	_build_opening_plate()
 	_build_music()
+	_ring = LoadingRing.new()
+	_ring.visible = false
+	add_child(_ring)
+	_front = CanvasLayer.new()
+	_front.layer = FRONT_LAYER
+	add_child(_front)
 
 ## Powder on a driven plate, above the horizon and behind everything else.
 ## Built here rather than later so it sits at the very back: the floor, the
@@ -385,6 +397,9 @@ func _build_viewport() -> void:
 	_viewport.size = Vector2i(1920, 1080)
 	_viewport.transparent_bg = true
 	_viewport.handle_input_locally = false
+	# Its own world, or this camera draws the whole level the menu stays behind. DO NOT
+	# set it once the figure is in the tree: a body loses its pose with the change.
+	_viewport.own_world_3d = true
 	_viewport_container.add_child(_viewport)
 
 	_silhouette_root = Node3D.new()
@@ -852,11 +867,8 @@ func _show_quit_confirm() -> void:
 	_quit_confirm.visible = true
 
 const LOAD_MIN_RUN := 1.6
-## Where the sheet's picture of her stands (RunLoop.HEIGHT and FEET), as the menu's
-## camera sees it: how many times further off, and how far across and down the screen.
-const HANDOVER_DISTANCE := 1.94
-const HANDOVER_SHIFT := Vector2(-0.039, -0.165)
-const HANDOVER_TIME := 0.7
+## Above everything a level draws, ScreenEffects included, and under PauseUi's sheet.
+const FRONT_LAYER := 190
 ## She eases into the sprint -- clip speed ramps to full over this.
 const RUN_RAMP_TIME := 1.2
 const LOAD_ORBIT_TIME := 0.9
@@ -897,15 +909,11 @@ func _load_level(scene: String, checkpoint: String = "", saved: bool = true, new
 		return
 	_loading = true
 	_loading_scene = scene
-	# Started with the load, not with the scene swap: the fade wants the whole
-	# of the loading run to breathe over, and by the time the swap happens this
-	# node is about to be freed anyway.
-	if _music != null:
-		_music.fade_out()
 	_load_min_elapsed = 0.0
 	_load_started_ms = Time.get_ticks_msec()
 	ResourceLoader.load_threaded_request(scene)
 	print("[load] threaded request sent")
+	_ring.visible = true
 	play_run_look()
 
 ## Everything the loading run LOOKS like, with nothing of the loading in it:
@@ -961,8 +969,8 @@ func _start_run_clip() -> void:
 				.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 			return
 
-## Polls the threaded load; when it is read (and the run has had its beat),
-## the white sheet takes over with her still running on it.
+## Polls the threaded load; when it is read (and the run has had its beat), PauseUi
+## builds the level behind her while she runs on.
 func _poll_loading(delta: float) -> void:
 	_load_min_elapsed += delta
 	var status := ResourceLoader.load_threaded_get_status(_loading_scene)
@@ -982,23 +990,91 @@ func _poll_loading(delta: float) -> void:
 	# figure cannot include them.
 	print("[load] threaded load done: %d ms (the run-up held it open)" \
 		% (Time.get_ticks_msec() - _load_started_ms))
-	# She runs on, as the sheet's own picture of her, until the level can be played:
-	# building and first drawing it takes longer than reading it did.
-	_hand_over(packed)
+	# Inside another scene (the menu's workbench) there is nothing to stay behind.
+	if get_tree().current_scene == self:
+		PauseUi.enter_level(packed, self)
+	else:
+		PauseUi.run_white_transition(packed)
 
-## Back to where the sheet's picture of her stands, in step with it, so the two are
-## one figure while the sheet comes up.
-func _hand_over(packed: PackedScene) -> void:
-	var back := _track(create_tween())
-	back.tween_method(func(t: float) -> void:
-		_place_cam(0.0, _d_far * lerpf(1.0, HANDOVER_DISTANCE, t), _body_centre, HANDOVER_SHIFT * t),
-		0.0, 1.0, HANDOVER_TIME).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	await back.finished
-	var stride := 0.0
-	if _anim_player != null and _anim_player.current_animation != "":
-		_anim_player.speed_scale = _anim_player.current_animation_length * RunLoop.FPS / RunLoop.FRAMES
-		stride = _anim_player.current_animation_position / _anim_player.current_animation_length
-	PauseUi.run_white_transition(packed, 0.7, true, stride)
+## Out of the scene slot and in front of whatever takes it, running on.
+##
+## DO NOT move the menu to another parent for this: leaving the tree stops the music and
+## drops the figure's pose. Only where it is drawn changes.
+func stand_in_front() -> void:
+	resident = self
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	RenderingServer.canvas_item_set_parent(get_canvas_item(), _front.get_canvas())
+	get_tree().current_scene = null
+
+## One frame of the run, for BuildFrames.
+func advance_run(delta: float) -> void:
+	if _anim_player != null:
+		_anim_player.advance(delta)
+	var skeleton := OpeningFraming.find_skeleton(_silhouette)
+	if skeleton != null:
+		# The pose reaches the renderer here, and otherwise only at the end of the frame.
+		skeleton.notification(Skeleton3D.NOTIFICATION_UPDATE_SKELETON)
+	_process(delta)
+	_ring.turn(delta)
+
+## The camera goes into her head: what the level opens on is what she sees.
+func dive() -> void:
+	_ring.visible = false
+	if _music != null:
+		_music.fade_out(DIVE_MUSIC_FADE)
+	_track(create_tween()).tween_method(_fp_dive, 0.0, 1.0, DIVE_TIME) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+
+## Costs memory and nothing else until wake_running().
+func sleep() -> void:
+	visible = false
+	process_mode = Node.PROCESS_MODE_DISABLED
+	if _music != null:
+		_music.stop()
+
+## Back on screen as she was left, in the run. The caller has the screen covered.
+func wake_running() -> void:
+	for tween in _active_tweens:
+		if tween.is_valid():
+			tween.kill()
+	_active_tweens.clear()
+	process_mode = Node.PROCESS_MODE_INHERIT
+	visible = true
+	_menu_list.visible = false
+	_menu_list.offset_left = -480.0
+	_menu_list.offset_right = -60.0
+	_menu_list.modulate.a = 1.0
+	# The save has moved on, and so may have the records.
+	_show_main_entries()
+	_loading_orbit(1.0)
+	if _anim_player != null:
+		_anim_player.speed_scale = 1.0
+	_floor_pace = FLOOR_RUN_SPEED
+	if _music != null:
+		_music.come_back()
+
+## She slows from the run to the walk, the camera comes round, and the menu returns.
+func slow_to_walk() -> void:
+	RenderingServer.canvas_item_set_parent(get_canvas_item(), get_canvas())
+	var slow := _track(create_tween())
+	slow.tween_interval(0.6)
+	slow.tween_property(self, "_floor_pace", FLOOR_SCROLL_SPEED, 0.8) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	if _anim_player != null:
+		slow.parallel().tween_property(_anim_player, "speed_scale", 0.5, 0.8) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	slow.tween_callback(func() -> void:
+		if _anim_player != null:
+			_anim_player.speed_scale = 1.0
+			if _anim_player.has_animation(&"Walk"):
+				_anim_player.play(&"Walk", 0.5))
+	slow.tween_method(_loading_orbit, 1.0, 0.0, 1.2) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	slow.tween_callback(_beat_menu_parallax)
+	slow.tween_callback(_start_idle_drift)
+
+const DIVE_TIME := 0.75
+const DIVE_MUSIC_FADE := 1.2
 
 ## The push into first person: distance collapses toward her eye height.
 func _fp_dive(t: float) -> void:

@@ -210,7 +210,7 @@ func _build_footer() -> void:
 ## reaches a poll -- player.lock_input() in run_white_transition() is still
 ## what holds the player still under the white.
 func _input(event: InputEvent) -> void:
-	if _white != null and _white.visible:
+	if _changing_chapter or (_white != null and _white.visible):
 		_results.take(event)
 		get_viewport().set_input_as_handled()
 
@@ -439,8 +439,66 @@ func go_to_main_menu() -> void:
 		_change_scene.call(FRONT_DOOR_SCENE)
 		call_deferred("_clear_pending_scene_change")
 		return
+	var menu := MainMenu.resident
+	if is_instance_valid(menu) and get_tree().current_scene != menu and not _tutorial_is_due():
+		_return_to(menu)
+		return
 	run_white_transition(load(FRONT_DOOR_SCENE), 0.4)
 	call_deferred("_clear_pending_scene_change")
+
+
+func _tutorial_is_due() -> bool:
+	return ProgressStore.tutorial_enabled \
+		and (ProgressStore.replay_requested or not ProgressStore.tutorial_finished())
+
+
+## From the menu into a level, in one take: she runs on in front of it until it can be
+## played, then the camera goes into her head and comes out in the level.
+func enter_level(packed: PackedScene, menu: MainMenu) -> void:
+	_changing_chapter = true
+	menu.stand_in_front()
+	var frames := BuildFrames.new()
+	frames.start(get_tree(), menu.advance_run)
+	await _swap_and_warm(packed)
+	frames.stop()
+	print("[load] %d frames drawn while the level was built" % frames.drawn)
+	menu.dive()
+	await get_tree().create_timer(0.4).timeout
+	await _cover_in_white(0.4)
+	_pending_scene_change = false
+	menu.visible = false
+	_changing_chapter = false
+	await _lift()
+	# Not before: the music is still fading.
+	menu.sleep()
+
+
+## The same take backwards. The level goes under the white, and there is nothing to load.
+func _return_to(menu: MainMenu) -> void:
+	_changing_chapter = true
+	var player := _player_in_the_new_scene()
+	if player != null:
+		player.lock_input()
+	await _cover_in_white(0.3)
+	menu.wake_running()
+	get_tree().unload_current_scene()
+	for i in 3:
+		await get_tree().process_frame
+	get_tree().current_scene = menu
+	_pending_scene_change = false
+	_changing_chapter = false
+	await _lift()
+	menu.slow_to_walk()
+
+
+## A scene that is not built behind the menu brings its own way back to one, and two
+## menus would play over each other.
+func _drop_resident_menu() -> void:
+	var menu := MainMenu.resident
+	MainMenu.resident = null
+	if is_instance_valid(menu) and menu != get_tree().current_scene:
+		menu.queue_free()
+		await get_tree().process_frame
 
 func _clear_pending_scene_change() -> void:
 	_pending_scene_change = false
@@ -526,6 +584,7 @@ func _load_chapter(path: String, settled: Dictionary) -> void:
 	if packed == null:
 		push_error("[load] chapter %s did not load" % path)
 		packed = load(FRONT_DOOR_SCENE)
+		await _drop_resident_menu()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	await _swap_and_warm(packed)
 	if not settled.is_empty():
@@ -538,14 +597,10 @@ func _load_chapter(path: String, settled: Dictionary) -> void:
 
 ## The loading handoff: fade to pure white over `fade_in`, switch to
 ## `packed` UNDER the white, hold until the new level can be played, then
-## lift. Runs on this autoload so the cover outlives the caller. `running`
-## puts the figure on the sheet, for what takes longer than a blink, `stride` of
-## the way through her stride.
-func run_white_transition(packed: PackedScene, fade_in: float = 0.7, running := false,
-		stride := 0.0) -> void:
-	if running:
-		_runner.enter(stride)
+## lift. Runs on this autoload so the cover outlives the caller.
+func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
 	await _cover_in_white(fade_in)
+	await _drop_resident_menu()
 	await _swap_and_warm(packed)
 	await _lift()
 
