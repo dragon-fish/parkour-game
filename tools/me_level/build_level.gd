@@ -60,6 +60,7 @@ func _build(config_path: String, rebuild_interactions: bool) -> bool:
 	var paths := Common.output_paths(config)
 
 	_look = config.get("look", {})
+	MeLibrary.chapter = config["id"]
 	_library = MeLibrary.new()
 	if _look.has(BAKER_TINT_DIAL):
 		_library.baker_tint_strength = float(_look[BAKER_TINT_DIAL])

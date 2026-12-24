@@ -69,8 +69,20 @@ var _textures := {}
 var _lightmapped := {}
 
 
+## Names the original gives a different model in each chapter: mostly the distant
+## city, which every chapter draws round its own streets. DO NOT share these: the
+## last chapter built puts its towers in the middle of every other's way.
+const PER_CHAPTER: Array[String] = ["S_Base", "S_Policecar_01", "Vista_Ads", "Vista_Buildings_Bottom",
+	"Vista_Buildings_Left", "Vista_Buildings_Miller", "Vista_Buildings_Right", "Vista_Buildings_Top",
+	"Vista_Ground", "Vista_Miller", "Vista_Shoreline"]
+
+## The id of the chapter being built, for path_for().
+static var chapter := ""
+
+
 static func path_for(mesh_name: String) -> String:
-	return Common.LIBRARY_DIR.path_join(mesh_name.validate_filename() + ".res")
+	var file := mesh_name if mesh_name not in PER_CHAPTER else "%s_%s" % [mesh_name, chapter]
+	return Common.LIBRARY_DIR.path_join(file.validate_filename() + ".res")
 
 
 ## Builds every mesh in `meshes` whose source changed. Returns false on error.

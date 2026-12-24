@@ -26,6 +26,7 @@ func _run() -> void:
 	var config: Dictionary = Common.read_json(args[0])
 	var manifest: Dictionary = Common.read_json(
 			Common.project_path(Common.EXTRACT_DIR).path_join(config["id"]).path_join("manifest.json"))
+	MeLibrary.chapter = config["id"]
 	var paths := Common.output_paths(config)
 	# The same test the builder makes: a chapter whose Kismet is exported and
 	# RUN, rather than walked for single facts.

@@ -233,7 +233,9 @@ unstreamed packages and lists them in the report as `unstreamed`.
 (`B_Vista.SP03` and `B_Vista.SP04`), Mall two `S_Policecar_01` from different
 packages. The mesh library is keyed by name, so a clash would have one level
 draw the other's mesh: both get their path as a suffix (`name@path`), and the
-report lists them as `mesh_variants`. Imports are matched by path for the same
+report lists them as `mesh_variants`. A clash BETWEEN chapters nothing reports:
+eleven names, mostly the distant city, are a different model in each, and the
+library keeps a file per chapter for those (`PER_CHAPTER` in `mesh_library.gd`). Imports are matched by path for the same
 reason.
 
 **An import's outer can be an export.** A package cooked into a map (a forced
