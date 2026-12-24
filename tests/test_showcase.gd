@@ -31,7 +31,7 @@ func test_menu_entry_for_the_showcase_uses_the_seam_too() -> void:
 	var requested := [""]
 	menu._change_scene = func(path): requested[0] = path
 
-	menu._on_chosen(1)
+	menu._on_chosen(menu._menu_actions.find(menu._open_showcase))
 
 	assert_eq(requested[0], MainMenu.SHOWCASE_SCENE, \
 		"角色 did not request the showcase scene through the seam")
