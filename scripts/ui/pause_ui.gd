@@ -514,7 +514,7 @@ func complete_level() -> void:
 	if next == "":
 		if ProgressStore.recording:
 			RunClock.current = null
-			ProgressStore.save_run()
+			ProgressStore.end_run()
 		if settled.is_empty() or DisplayServer.get_name() == "headless":
 			go_to_main_menu()
 		else:

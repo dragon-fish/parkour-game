@@ -10,6 +10,11 @@ func before_all() -> void:
 	ProgressStore.path = "user://save_test_%d.cfg" % OS.get_process_id()
 
 
+## A clock another suite left running belongs to some other level, and stops the recording.
+func before_each() -> void:
+	RunClock.current = null
+
+
 func after_each() -> void:
 	ProgressStore.recording = false
 	ProgressStore.resume_checkpoint = ""

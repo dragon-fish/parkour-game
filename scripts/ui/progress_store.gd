@@ -100,6 +100,15 @@ static func save_run() -> void:
 	progress.run = _run_state()
 	save_progress(progress)
 
+## The story is over: there is nothing left to continue. Recording stops with it: the
+## level still runs under the curtain, and a checkpoint touched there would bring the
+## save back.
+static func end_run() -> void:
+	recording = false
+	var progress := load_progress()
+	progress.merge({save_scene = "", save_checkpoint = "", run = {}}, true)
+	save_progress(progress)
+
 static func _run_state() -> Dictionary:
 	return RunClock.current.to_dict() if RunClock.current != null and RunClock.current.saved else {}
 

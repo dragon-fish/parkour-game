@@ -92,6 +92,14 @@ func test_a_chapter_goes_on_to_the_next_in_the_playthrough_and_to_the_menu_other
 		PauseUi.complete_level()
 		assert_eq(_requested, [Story.CHAPTERS[1] if playthrough else PauseUi.FRONT_DOOR_SCENE])
 		await step(1)
+	# The last one ends the playthrough, and leaves nothing to continue.
+	level.scene_file_path = Story.CHAPTERS[-1]
+	ProgressStore.save_at(Story.CHAPTERS[-1], "Somewhere")
+	ProgressStore.recording = true
+	_requested.clear()
+	PauseUi.complete_level()
+	assert_eq(_requested, [PauseUi.FRONT_DOOR_SCENE])
+	assert_eq(ProgressStore.load_progress().save_scene, "", "a finished playthrough could still be continued")
 	ProgressStore.recording = false
 	DirAccess.remove_absolute(ProgressStore.path)
 	ProgressStore.path = real_path
