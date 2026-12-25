@@ -322,12 +322,15 @@ func stop() -> void:
 	_loop.stop()
 	_record.stop()
 
-## The menu is back on screen, long past its title: straight into the chorus.
+## The menu is back on screen, long past its title: the record from the top.
 func come_back() -> void:
 	stop()
 	_leaving = false
-	_in_chorus = false
-	to_chorus()
+	_in_chorus = true
+	_set_openness(1.0)
+	_set_record_level(CHORUS_LEVEL)
+	if _record.stream != null:
+		_record.play(0.0)
 
 func _move() -> Tween:
 	var tween := create_tween()

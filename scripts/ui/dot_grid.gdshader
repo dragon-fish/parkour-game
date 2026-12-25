@@ -64,6 +64,14 @@ uniform float fade_from : hint_range(1.0, 200.0) = 6.0;
 uniform float fade_to : hint_range(1.0, 400.0) = 26.0;
 uniform vec4 tint : source_color = vec4(0.75, 0.82, 0.92, 1.0);
 
+// A ring running out from the world's origin: how far through its life it is, 1 being
+// over, and flow_phase as it began -- the ring belongs to the ground, and slides with it.
+uniform float ripple_age : hint_range(0.0, 1.0) = 1.0;
+uniform float ripple_phase = 0.0;
+uniform float ripple_reach = 7.0;
+uniform float ripple_width = 0.45;
+uniform vec4 ripple_tint : source_color = vec4(0.902, 0.0, 0.0, 1.0);
+
 // Classic cheap 2D hash: no textures, deterministic per grid cell.
 float hash(vec2 p) {
 	return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -103,7 +111,16 @@ void fragment() {
 	vec2 grid = ground * spacing;
 	vec2 cell = floor(grid);
 	vec2 local = fract(grid) - 0.5;
-	float dot_mask = 1.0 - smoothstep(dot_size, dot_size + 0.04, length(local));
+
+	// Read at the cell's centre, so a dot swells whole.
+	float from_centre = length((cell + 0.5) / spacing - flow_dir * ripple_phase);
+	// Fast off the impact and slowing, as it thins out.
+	float front = ripple_reach * (1.0 - pow(1.0 - ripple_age, 2.0));
+	float off = (from_centre - front) / ripple_width;
+	float ripple = exp(-off * off) * (1.0 - ripple_age);
+
+	float radius = mix(dot_size, 0.4, ripple);
+	float dot_mask = 1.0 - smoothstep(radius, radius + 0.04, length(local));
 
 	float phase = hash(cell) * TAU;
 	float brightness = clamp(base + pulse * sin(TIME * speed + phase), 0.0, 1.0);
@@ -113,6 +130,6 @@ void fragment() {
 	float far = 1.0 - smoothstep(fade_from, fade_to, distance_out);
 	float horizon = smoothstep(0.0, 0.03, UV.y);
 
-	COLOR = vec4(tint.rgb,
-		tint.a * dot_mask * brightness * far * horizon * canvas_alpha);
+	COLOR = vec4(mix(tint.rgb, ripple_tint.rgb, ripple),
+		tint.a * dot_mask * mix(brightness, 1.0, ripple) * far * horizon * canvas_alpha);
 }
