@@ -1048,7 +1048,7 @@ func wake() -> void:
 	# The save has moved on, and so may have the records.
 	_show_main_entries()
 	_loading_orbit(1.0)
-	_floor_pace = 0.0
+	_floor_pace = FLOOR_RUN_SPEED
 	(_floor.material as ShaderMaterial).set_shader_parameter("ripple_age", 1.0)
 	_fall_to(0.0)
 	if _anim_player != null:
@@ -1061,53 +1061,40 @@ const DROP_TIME := 0.6
 ## Where the fall starts: metres behind her and above the floor, past the frame's top
 ## right corner.
 const DROP_FROM := Vector2(2.8, 2.6)
-## Down on the floor before she rises.
-const DROP_HOLD := 0.65
-const DROP_TURN_TIME := 1.2
+## The camera's way round to the menu, from the start of the fall.
+const DROP_TURN_TIME := 1.8
+## The roll clip opens on a dive off the feet, and its hands are down this far in. It is
+## started that long before the floor: begun on it, she lands and jumps again.
+const ROLL_DIVE := 0.33
+## From the floor to where the roll goes over to the walk.
+const ROLL_TO_WALK := 0.75
+const ROLL_BLEND := 0.35
 
-## Out of the level and into the menu: she drops in, lands hard, and the camera comes
-## round to the menu as she rises.
+## Out of the level and into the menu: she drops in at a run and rolls it off into the
+## walk. One slowing down, with nothing in it that stops: the camera and the menu are on
+## their way from the start, and the ground only ever loses speed.
 func drop_in() -> void:
 	RenderingServer.canvas_item_set_parent(get_canvas_item(), get_canvas())
 	var drop := _track(create_tween())
 	drop.tween_interval(DROP_DELAY)
-	drop.tween_method(_fall_to, 0.0, 1.0, DROP_TIME)
 	drop.tween_callback(func() -> void:
-		_strike_the_landing()
-		_ripple()
-		if _music != null:
-			_music.come_back())
-	drop.tween_interval(DROP_HOLD)
-	drop.tween_callback(_rise_to_the_menu)
+		_track(create_tween()).tween_method(_loading_orbit, 1.0, 0.0, DROP_TURN_TIME) \
+			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		_beat_menu_parallax())
+	drop.tween_method(_fall_to, 0.0, 1.0, DROP_TIME)
+	drop.parallel().tween_callback(_play_first.bind([&"Roll", &"Walk"] as Array[StringName], 0.15)) \
+		.set_delay(DROP_TIME - ROLL_DIVE)
+	drop.tween_callback(_touch_down)
+	drop.tween_interval(ROLL_TO_WALK)
+	drop.tween_callback(_play_first.bind([&"Walk"] as Array[StringName], ROLL_BLEND))
+	drop.tween_callback(_start_idle_drift)
 
-## One hand down, the other thrown back: a few hundredths of a longer clip, which holds
-## that pose from here on, slowed so that it is not a still.
-const LANDING_CLIP := &"Sword_GroundPound"
-const LANDING_AT := 0.47
-const LANDING_PACE := 0.15
-
-func _strike_the_landing() -> void:
-	# Straight to the pose: a clip that goes down to it reads as sitting.
-	_play_first([LANDING_CLIP, &"Crouch_Idle", &"Idle"], 0.06)
-	if _anim_player != null and _anim_player.current_animation == LANDING_CLIP:
-		_anim_player.seek(LANDING_AT)
-		# Once she is in it: the blend runs at the player's pace too.
-		_track(create_tween()).tween_property(_anim_player, "speed_scale", LANDING_PACE, 0.0).set_delay(0.06)
-
-func _rise_to_the_menu() -> void:
-	if _anim_player != null:
-		_anim_player.speed_scale = 1.0
-	var rise := 0.4
-	if _anim_player != null and _anim_player.has_animation(&"Crouch_Exit"):
-		rise = _anim_player.get_animation(&"Crouch_Exit").length
-	_play_first([&"Crouch_Exit", &"Idle"], 0.25)
-	_track(create_tween()).tween_method(_loading_orbit, 1.0, 0.0, DROP_TURN_TIME) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	var after := _track(create_tween())
-	after.tween_interval(rise)
-	after.tween_callback(_start_walk_loop)
-	after.tween_callback(_beat_menu_parallax)
-	after.tween_callback(_start_idle_drift)
+func _touch_down() -> void:
+	_ripple()
+	_track(create_tween()).tween_property(self, "_floor_pace", FLOOR_SCROLL_SPEED, ROLL_TO_WALK + ROLL_BLEND) \
+		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	if _music != null:
+		_music.come_back()
 
 const RIPPLE_TIME := 1.6
 
