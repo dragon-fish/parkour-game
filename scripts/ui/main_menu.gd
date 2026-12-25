@@ -1025,15 +1025,16 @@ func dive() -> void:
 	_track(create_tween()).tween_method(_fp_dive, 0.0, 1.0, DIVE_TIME) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 
-## Costs memory and nothing else until wake_running().
+## Costs memory and nothing else until wake().
 func sleep() -> void:
 	visible = false
 	process_mode = Node.PROCESS_MODE_DISABLED
 	if _music != null:
 		_music.stop()
 
-## Back on screen as she was left, in the run. The caller has the screen covered.
-func wake_running() -> void:
+## Back on screen as the run left it, with her still in the air, out of the frame. The
+## caller has the screen covered.
+func wake() -> void:
 	for tween in _active_tweens:
 		if tween.is_valid():
 			tween.kill()
@@ -1047,31 +1048,62 @@ func wake_running() -> void:
 	# The save has moved on, and so may have the records.
 	_show_main_entries()
 	_loading_orbit(1.0)
+	_floor_pace = 0.0
+	_fall_to(0.0)
 	if _anim_player != null:
 		_anim_player.speed_scale = 1.0
-	_floor_pace = FLOOR_RUN_SPEED
+		_play_first([&"Jump", &"Idle"], 0.0)
 	if _music != null:
 		_music.come_back()
 
-## She slows from the run to the walk, the camera comes round, and the menu returns.
-func slow_to_walk() -> void:
+## Seconds the white has to thin before she comes into the frame, and in the air.
+const DROP_DELAY := 0.25
+const DROP_TIME := 0.6
+## Where the fall starts: metres behind her and above the floor, past the frame's top
+## right corner.
+const DROP_FROM := Vector2(2.8, 2.6)
+## Down in the crouch before she rises.
+const DROP_HOLD := 0.4
+const DROP_TURN_TIME := 1.2
+
+## Out of the level and into the menu: she drops in, lands hard, and the camera comes
+## round to the menu as she rises.
+func drop_in() -> void:
 	RenderingServer.canvas_item_set_parent(get_canvas_item(), get_canvas())
-	var slow := _track(create_tween())
-	slow.tween_interval(0.6)
-	slow.tween_property(self, "_floor_pace", FLOOR_SCROLL_SPEED, 0.8) \
+	var drop := _track(create_tween())
+	drop.tween_interval(DROP_DELAY)
+	drop.tween_method(_fall_to, 0.0, 1.0, DROP_TIME)
+	# Straight to the crouch: the clip that goes down to it takes half a second, and
+	# reads as sitting.
+	drop.tween_callback(func() -> void: _play_first([&"Crouch_Idle", &"Idle"], 0.08))
+	drop.tween_interval(DROP_HOLD)
+	drop.tween_callback(_rise_to_the_menu)
+
+func _rise_to_the_menu() -> void:
+	var rise := 0.4
+	if _anim_player != null and _anim_player.has_animation(&"Crouch_Exit"):
+		rise = _anim_player.get_animation(&"Crouch_Exit").length
+	_play_first([&"Crouch_Exit", &"Idle"], 0.1)
+	_track(create_tween()).tween_method(_loading_orbit, 1.0, 0.0, DROP_TURN_TIME) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	if _anim_player != null:
-		slow.parallel().tween_property(_anim_player, "speed_scale", 0.5, 0.8) \
-			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	slow.tween_callback(func() -> void:
-		if _anim_player != null:
-			_anim_player.speed_scale = 1.0
-			if _anim_player.has_animation(&"Walk"):
-				_anim_player.play(&"Walk", 0.5))
-	slow.tween_method(_loading_orbit, 1.0, 0.0, 1.2) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	slow.tween_callback(_beat_menu_parallax)
-	slow.tween_callback(_start_idle_drift)
+	var after := _track(create_tween())
+	after.tween_interval(rise)
+	after.tween_callback(_start_walk_loop)
+	after.tween_callback(_beat_menu_parallax)
+	after.tween_callback(_start_idle_drift)
+
+## Along the fall, 0 its start and 1 the floor under the menu's framing.
+func _fall_to(t: float) -> void:
+	var back := _silhouette_root.basis.z.normalized() * DROP_FROM.x * (1.0 - t)
+	_silhouette_root.position = back + Vector3.UP * DROP_FROM.y * (1.0 - t * t)
+
+func _play_first(clips: Array[StringName], blend: float) -> void:
+	if _anim_player == null:
+		return
+	for clip in clips:
+		if _anim_player.has_animation(clip):
+			_anim_player.play(clip, blend)
+			return
 
 const DIVE_TIME := 0.75
 const DIVE_MUSIC_FADE := 1.2

@@ -480,15 +480,15 @@ func _return_to(menu: MainMenu) -> void:
 	if player != null:
 		player.lock_input()
 	await _cover_in_white(0.3)
-	menu.wake_running()
+	menu.wake()
 	get_tree().unload_current_scene()
 	for i in 3:
 		await get_tree().process_frame
 	get_tree().current_scene = menu
 	_pending_scene_change = false
 	_changing_chapter = false
+	menu.drop_in()
 	await _lift()
-	menu.slow_to_walk()
 
 
 ## A scene that is not built behind the menu brings its own way back to one, and two
