@@ -1069,10 +1069,12 @@ const ROLL_DIVE := 0.33
 ## From the floor to where the roll goes over to the walk.
 const ROLL_TO_WALK := 0.75
 const ROLL_BLEND := 0.35
+## From the floor to her standing upright, which is when the menu has come all the way in.
+const ROLL_UPRIGHT := 0.85
 
 ## Out of the level and into the menu: she drops in at a run and rolls it off into the
-## walk. One slowing down, with nothing in it that stops: the camera and the menu are on
-## their way from the start, and the ground only ever loses speed.
+## walk. One slowing down, with nothing in it that stops: the camera is on its way
+## from the start, the menu comes in as she comes up, and the ground only ever loses speed.
 func drop_in() -> void:
 	RenderingServer.canvas_item_set_parent(get_canvas_item(), get_canvas())
 	var drop := _track(create_tween())
@@ -1080,7 +1082,8 @@ func drop_in() -> void:
 	drop.tween_callback(func() -> void:
 		_track(create_tween()).tween_method(_loading_orbit, 1.0, 0.0, DROP_TURN_TIME) \
 			.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-		_beat_menu_parallax())
+		_track(create_tween()).tween_callback(_beat_menu_parallax) \
+			.set_delay(DROP_TIME + ROLL_UPRIGHT - MENU_PANEL_TIME))
 	drop.tween_method(_fall_to, 0.0, 1.0, DROP_TIME)
 	drop.parallel().tween_callback(_play_first.bind([&"Roll", &"Walk"] as Array[StringName], 0.15)) \
 		.set_delay(DROP_TIME - ROLL_DIVE)
