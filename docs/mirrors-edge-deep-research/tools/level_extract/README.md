@@ -73,6 +73,12 @@ stretches in one place" below). `verify_level.gd` checks all sections
 together, including interaction counts, mover targets and floors under
 checkpoints.
 
+The build puts a `.gdignore` in `mesh_library/` and every `*_lightmaps/`: their
+twenty thousand files are not listed in the FileSystem dock and cost no scan at
+editor start, and still load by path. An export takes the ones the levels reach
+through `addons/me_level_export`; without that plugin the levels do not load in
+a build.
+
 ## Traps, each of which silently lost part of a level
 
 **Coordinates.** UE3 is left-handed. The axis map `(x, z, y) / 100` has
