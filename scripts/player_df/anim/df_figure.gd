@@ -594,9 +594,10 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	var aloft: bool = state.move == &"Falling" or dodging or (state.move == &"Jump" and state.variant == "")
 	if not aloft or state.tucked:
 		leap.end()
-	elif state.move != _last_move and _last_move == &"Walking" and speed >= DfLeap.FROM_SPEED \
-			and (c.input.move.y > 0.01 if dodging else state.forward_arc):
-		leap.begin(DfLeap.pushing_foot(_playing))
+	elif state.move != _last_move and speed >= DfLeap.FROM_SPEED \
+			and (c.input.move.y > 0.01 if dodging else state.forward_arc) \
+			and (_last_move == &"Walking" or (_last_move == &"Falling" and state.move != &"Falling")):
+		leap.begin(DfLeap.pushing_foot(_playing), _playing)
 	leap.update(p_seconds, c.time_to_land)
 	state.leap = leap.foot
 	# A leap across comes down travelling outside the arc and is steered into it within a

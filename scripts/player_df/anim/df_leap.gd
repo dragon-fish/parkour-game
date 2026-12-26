@@ -20,6 +20,10 @@ static var FRONT_KNEE_DEG := 12.0
 static var BACK_THIGH_DEG := 16.0
 static var FRONT_ARM_DEG := 28.0
 static var BACK_ARM_DEG := 22.0
+## Seconds the legs take to pass each other when the jump comes with the pushing foot only
+## just down, as each of a string of jumps does; less by how far on the step already is.
+## DO NOT blend across instead: the legs change sides in an instant.
+static var PASS_TIME := 0.3
 ## Seconds to the most open, and the share of it left by the landing.
 static var OPEN_TIME := 0.13
 static var KEPT := 0.15
@@ -61,9 +65,13 @@ var _time := 0.0
 var _remaining := 0.0
 var _look_in := 0.0
 var _opened_at := 0.0
-## How far open, 0 to 1, and which way round, kept while it goes.
-var _open := 0.0
-var _way := 0
+## How far open, 0 to 1, off each foot: one goes while the other comes.
+var _open := PackedFloat64Array([0.0, 0.0])
+## The legs passing: seconds of it, the sprint's time it starts at, and how far through
+## the flight it ended.
+var _pass := 0.0
+var _pass_from := 0.0
+var _passed_at := 0.0
 var _bones: Array = []
 
 ## Cuts the two leaps out of `clips`' sprint; `bones` is the figure's by name.
@@ -89,14 +97,26 @@ func build(clips: Dictionary, bones: Dictionary) -> void:
 
 ## The foot a body running on `playing` pushes off with now, by where the sprint is.
 static func pushing_foot(playing: DfClip) -> int:
-	if playing == null or playing.name != "Sprint":
+	if playing == null:
+		return 0
+	# Straight out of another leap: the foot that one came down on.
+	if playing.name in NAMES:
+		return 1 - NAMES.find(playing.name)
+	if playing.name != "Sprint":
 		return 0
 	return 0 if fposmod(playing.time / playing.animation.length, 1.0) < FALL else 1
 
-## A leap begins, off `side`.
-func begin(side: int) -> void:
+## A leap begins, off `side`, from where `playing` has the legs.
+func begin(side: int, playing: DfClip) -> void:
 	foot = side
-	_way = side
+	_pass = 0.0
+	_passed_at = 0.0
+	if playing != null and (playing.name == "Sprint" or playing.name in NAMES):
+		var cycle := playing.animation.length
+		_pass_from = fposmod(playing.time, cycle)
+		var stride := cycle * (STRIDE + 0.5 * side)
+		# Past the stride there is nothing to pass through.
+		_pass = PASS_TIME * clampf((stride - _pass_from) / (cycle * (0.5 + STRIDE - FALL)), 0.0, 1.0)
 	_time = 0.0
 	progress = 0.0
 	_look_in = 0.0
@@ -110,8 +130,10 @@ func update(seconds: float, time_to_land: Callable) -> void:
 	var kept := 1.0 - EYE_LIFT_LESS * progress if foot >= 0 else 1.0
 	lift += (kept - lift) * (1.0 - exp(-seconds / RELEASE_EASE))
 	chest_share += ((CHEST_SHARE if foot >= 0 else 0.0) - chest_share) * (1.0 - exp(-seconds / RELEASE_EASE))
+	for side in 2:
+		if side != foot:
+			_open[side] *= exp(-seconds / RELEASE_EASE)
 	if foot < 0:
-		_open += -_open * (1.0 - exp(-seconds / RELEASE_EASE))
 		return
 	_time += seconds
 	_look_in -= seconds
@@ -122,33 +144,47 @@ func update(seconds: float, time_to_land: Callable) -> void:
 	# The rest of the way over the rest of the time: a landing seen wrong at first is
 	# made up for, never jumped to.
 	progress += (1.0 - progress) * clampf(seconds / maxf(_remaining + seconds, 1e-3), 0.0, 1.0)
-	if _time < OPEN_TIME:
-		# Fastest at the start: a push.
-		var left := 1.0 - _time / OPEN_TIME
-		_open = maxf(_open, 1.0 - left * left)
+	if _time < _pass:
+		_passed_at = progress
+	var open_time := maxf(OPEN_TIME, _pass)
+	if _time < open_time:
+		# Fastest at the start: a push. With the legs still to pass, at the end of that.
+		var share := _time / open_time
+		var push := 1.0 - (1.0 - share) * (1.0 - share)
+		_open[foot] = maxf(_open[foot], lerpf(push, share * share, clampf(_pass / maxf(PASS_TIME, 1e-3), 0.0, 1.0)))
 		_opened_at = progress
 	else:
-		_open = lerpf(1.0, KEPT, smoothstep(0.0, 1.0, (progress - _opened_at) / maxf(1.0 - _opened_at, 1e-3)))
+		_open[foot] = lerpf(1.0, KEPT, smoothstep(0.0, 1.0, (progress - _opened_at) / maxf(1.0 - _opened_at, 1e-3)))
 
 ## Where in its leap the clip is held for this frame: the flight says, not a clock.
 func place(playing: DfClip) -> void:
-	if foot >= 0 and playing != null and playing.name in NAMES:
-		playing.time = playing.from + playing.seconds * pow(progress, REACH_LATE)
+	if foot < 0 or playing == null or playing.name != NAMES[foot]:
+		return
+	if _time < _pass:
+		playing.time = lerpf(_pass_from, playing.from, _time / _pass)
+	else:
+		playing.time = playing.from + playing.seconds * pow((progress - _passed_at) / maxf(1.0 - _passed_at, 1e-3), REACH_LATE)
 
 ## Opens the limbs of `pose`: the arms about the chest's `right`, the legs about the
 ## hips', which face the way of travel; `outside` is the view's.
 func pose_limbs(pose: DfPoseBuffer, right: Vector3, hips_right: Vector3, outside: bool) -> void:
-	if _open < 1e-3 or _bones.is_empty():
+	if _bones.is_empty():
 		return
-	var back: Array = _bones[_way]
-	var front: Array = _bones[1 - _way]
-	_turn(pose, front[0], hips_right, FRONT_THIGH_DEG)
-	_turn(pose, front[1], hips_right, -FRONT_KNEE_DEG)
-	_turn(pose, back[0], hips_right, -BACK_THIGH_DEG)
-	# The arms cross the legs: the pushing foot's side is the arm in front.
-	_turn(pose, back[2], right, FRONT_ARM_DEG - (0.0 if outside else EYE_ARM_LESS_DEG))
-	_turn(pose, front[2], right, -BACK_ARM_DEG)
+	for side in 2:
+		if _open[side] > 1e-3:
+			_pose_side(pose, right, hips_right, outside, side)
 
-func _turn(pose: DfPoseBuffer, bone: int, right: Vector3, degrees: float) -> void:
+func _pose_side(pose: DfPoseBuffer, right: Vector3, hips_right: Vector3, outside: bool, side: int) -> void:
+	var open := _open[side]
+	var back: Array = _bones[side]
+	var front: Array = _bones[1 - side]
+	_turn(pose, front[0], hips_right, FRONT_THIGH_DEG, open)
+	_turn(pose, front[1], hips_right, -FRONT_KNEE_DEG, open)
+	_turn(pose, back[0], hips_right, -BACK_THIGH_DEG, open)
+	# The arms cross the legs: the pushing foot's side is the arm in front.
+	_turn(pose, back[2], right, FRONT_ARM_DEG - (0.0 if outside else EYE_ARM_LESS_DEG), open)
+	_turn(pose, front[2], right, -BACK_ARM_DEG, open)
+
+func _turn(pose: DfPoseBuffer, bone: int, right: Vector3, degrees: float, open: float) -> void:
 	if bone >= 0:
-		pose.turn_in_world(bone, Quaternion(right, deg_to_rad(degrees) * _open))
+		pose.turn_in_world(bone, Quaternion(right, deg_to_rad(degrees) * open))
