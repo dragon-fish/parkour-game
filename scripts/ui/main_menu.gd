@@ -208,6 +208,8 @@ var _active_tweens: Array[Tween] = []
 ## settled menu back to the opening close-up and replaying the click
 ## prompt over it, with nothing left able to take input.
 var _entrance_active: bool = false
+## On the way from the menu back to the title, under a white.
+var _turning_back := false
 var _beat_rise_fired: bool = false
 var _beat_title_fired: bool = false
 
@@ -785,7 +787,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_show_main_entries()
 		get_viewport().set_input_as_handled()
 		return
-	if not _entrance_active:
+	if _turning_back:
+		return
+	if event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo \
+			and (event as InputEventKey).physical_keycode == KEY_ESCAPE and _take_escape():
+		get_viewport().set_input_as_handled()
+		return
+	if not _entrance_active or _asking():
 		return
 	var is_key_press := event is InputEventKey and (event as InputEventKey).pressed and not (event as InputEventKey).echo
 	var is_click := event is InputEventMouseButton and (event as InputEventMouseButton).pressed
@@ -804,6 +812,80 @@ func _unhandled_input(event: InputEvent) -> void:
 		# under the white sheet is out of reach, and that is PauseUi._input's
 		# doing, not a guard here.
 		_skip_entrance()
+
+## Esc is always one step back: out of a question, from the menu to the title, and from
+## the title out of the game, which asks first. False where there is nowhere to go back
+## to, and it is a key like any other.
+func _take_escape() -> bool:
+	if _asking():
+		for dialog in [_quit_confirm, _new_game_confirm]:
+			if dialog != null:
+				dialog.visible = false
+		return true
+	if _entrance_active and not _beat_rise_fired:
+		_show_quit_confirm()
+		return true
+	if not _entrance_active and _menu_list.is_visible_in_tree() and not _loading:
+		_back_to_title()
+		return true
+	return false
+
+func _asking() -> bool:
+	return (_quit_confirm != null and _quit_confirm.visible) \
+		or (_new_game_confirm != null and _new_game_confirm.visible)
+
+const TITLE_WHITE_IN := 0.25
+const TITLE_WHITE_OUT := 0.45
+const TITLE_MUSIC := 0.9
+
+## Under a white, everything the entrance moves goes back to where it starts from.
+func _back_to_title() -> void:
+	_turning_back = true
+	_menu_list.set_process_unhandled_input(false)
+	var white := ColorRect.new()
+	white.color = Color(1.0, 1.0, 1.0, 0.0)
+	add_child(white)
+	white.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	if _music != null:
+		_music.to_loop(TITLE_MUSIC)
+	var cover := create_tween()
+	cover.tween_property(white, "color:a", 1.0, TITLE_WHITE_IN)
+	await cover.finished
+	for tween in _active_tweens:
+		if tween.is_valid():
+			tween.kill()
+	_active_tweens.clear()
+	position.y = _DRIFT_BASE_Y
+	_beat_rise_fired = false
+	_beat_title_fired = false
+	_menu_list.visible = false
+	_menu_list.set_process_unhandled_input(true)
+	_menu_list.offset_left = -480.0
+	_menu_list.offset_right = -60.0
+	_footer.modulate.a = 0.0
+	for label in _metadata_labels:
+		label.modulate.a = 0.0
+	_floor.modulate.a = 0.0
+	_floor_pace = 0.0
+	(_floor.material as ShaderMaterial).set_shader_parameter("ripple_age", 1.0)
+	_mirror_window.modulate.a = 0.0
+	_silhouette_root.position = Vector3.ZERO
+	_plate.reset()
+	if _silhouette != null:
+		if _anim_player != null:
+			_anim_player.speed_scale = 1.0
+		_silhouette.hold_crouch()
+	# Solved off the pose, as in _ready().
+	for i in 6:
+		await get_tree().process_frame
+	_solve_framing()
+	_frame_close()
+	_play_entrance()
+	_turning_back = false
+	var lift := create_tween()
+	lift.tween_property(white, "color:a", 0.0, TITLE_WHITE_OUT)
+	await lift.finished
+	white.queue_free()
 
 # ---------------------------------------------------------------------------
 # Menu behavior

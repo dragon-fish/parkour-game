@@ -166,6 +166,11 @@ func settle() -> void:
 	if loading_cover != null:
 		loading_cover.modulate.a = 0.0
 
+## Back to the first frame, for open() to start from: the mark, and no invitation yet.
+func reset() -> void:
+	settle()
+	logo.modulate.a = 1.0
+
 func _track(tween: Tween) -> Tween:
 	_tweens.append(tween)
 	return tween
