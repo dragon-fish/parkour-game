@@ -34,6 +34,8 @@ const SWING_STRAIGHT := 0.985
 ## Degrees each finger joint closes about what the hand holds, and seconds to do it.
 const GRIP_CURL := 55.0
 const GRIP_TIME := 0.1
+## Seconds the limbs take from one line contact to the next.
+const CONTACT_EASE := 0.11
 
 var figure: DfFigure
 ## The body hangs from a bar or a cable by its hands.
@@ -90,6 +92,8 @@ var _sink := 0.0
 ## seconds down so far.
 var _prop := 0.0
 var _prop_time := 0.0
+## The arms last came off a beam, and have caught nothing since.
+var _off_beam := false
 var _prop_targets: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 ## Seconds into the climb or vault a hand is planted through, and how long it
 ## lasts; the obstacle's ledge.
@@ -257,8 +261,20 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 				_hold_with(side, grips[side].fingers, grips[side].palm, deg_to_rad(grips[side].get("curl", GRIP_CURL)) * _curl)
 	else:
 		_curl = 0.0
-	arm_rig.blend_contact(contact, figure.seconds, 0.11)
-	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds, 0.11)
+	arm_rig.blend_contact(contact, figure.seconds, _arm_ease(contact))
+	rig.blend_contact(contact if contact in ["Ladder", "Balance", "Swing"] else "", figure.seconds, CONTACT_EASE)
+
+## Seconds the arms take into `contact` or, with none, out of the last one. Up onto a
+## beam and down off it they are only balancing; anywhere else they have something to
+## catch, and DO NOT keep them waiting for that, off a beam either.
+func _arm_ease(contact: String) -> float:
+	if contact == "Balance":
+		_off_beam = true
+		return DfBeamPose.ARMS_UP
+	var catching := contact != "" or _ledge != null or _plant_ledge != null or (hands != null and hands.weight > 1e-3)
+	if catching:
+		_off_beam = false
+	return DfBeamPose.ARMS_DOWN if _off_beam else CONTACT_EASE
 
 ## The legs bent after every other turn of the bones: the stride stretched to
 ## the ground speed, the feet put on the ground under them, the hips lowered for

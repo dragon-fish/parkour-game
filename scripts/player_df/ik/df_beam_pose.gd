@@ -37,6 +37,10 @@ static var FLAP_RATE := 1.3
 static var EYE_UPPER_DEG := 30.0
 static var EYE_FOREARM_DEG := 60.0
 const EYE_EASE := 0.12
+## Seconds the arms take to come up onto the beam and to go down off it: a hand's to a
+## wall and from it.
+static var ARMS_UP := DfWallTouch.RAISE
+static var ARMS_DOWN := DfWallTouch.RELEASE
 ## Seconds the legs and the waist follow the lean by, and once off the beam.
 static var LEGS_EASE := 0.05
 static var WAIST_EASE := 0.12
