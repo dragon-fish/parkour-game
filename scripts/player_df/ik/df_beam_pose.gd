@@ -1,8 +1,8 @@
 class_name DfBeamPose
 extends RefCounted
 
-# The body on a beam, leaning. Seen from outside the view keeps level, so this
-# pose is all there is to tell the lean by. It grows from the feet up: they stay on
+# The body on a beam, leaning. Seen from outside the view hardly banks, so this
+# pose is what the lean is told by. It grows from the feet up: they stay on
 # the beam, the legs lean a little over them, the waist more, the arms most. The low
 # arm drops toward the side. The high one's upper arm rises no further than the line
 # of the shoulders and its forearm flies up from the elbow. Each part follows at its

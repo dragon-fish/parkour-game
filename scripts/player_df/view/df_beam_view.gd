@@ -13,7 +13,10 @@ extends RefCounted
 
 ## Degrees the view is banked at the full lean.
 static var ROLL_DEG := 22.0
-## How much of that comes early: 0 is in proportion to the lean, higher shows more
+## The share of it seen from outside, where the figure's own lean (DfBeamPose) tells
+## the most: a hint, more of it turns the stomach.
+static var ROLL_OUTSIDE := 0.3
+## How much of the bank comes early: 0 is in proportion to the lean, higher shows more
 ## of a small lean and less of what is added to a large one.
 static var ROLL_EARLY := 1.7
 ## Seconds the bank follows the lean by. [ME:CONFIRMED TdAnimNodeBalanceBlend]

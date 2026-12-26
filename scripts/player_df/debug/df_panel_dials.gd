@@ -82,7 +82,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"TURN_ROLL_RATE_REF", "TURN_ROLL_SPEED_REF", "TURN_ROLL_SMOOTH", "WALL_ROLL_DEG", "WALL_ROLL_SPEED",
 		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
 	var line: DfLineMoveConfig = c.move(DfLineMoveConfig)
-	var beam := DfDials.static_fields(DfBeamView, ["ROLL_DEG", "ROLL_EARLY", "ROLL_EASE", "STEP_DEG",
+	var beam := DfDials.static_fields(DfBeamView, ["ROLL_DEG", "ROLL_OUTSIDE", "ROLL_EARLY", "ROLL_EASE", "STEP_DEG",
 		"FEAR_DARK", "FEAR_WIDTH", "FEAR_DIM", "FEAR_EASE",
 		"BREATH_FROM", "BREATH_TIME", "BREATH_DEPTH"])
 	beam.append_array(DfDials.fields_of(line).filter(func(f: Dictionary) -> bool: return String(f.property).begins_with("balance_")))

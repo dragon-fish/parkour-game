@@ -11,7 +11,7 @@ extends RefCounted
 # that cuts a take-off short does not snap.
 #
 # Seen from outside, the nods and the turn roll are THIRD_PERSON_SCALE of the
-# eye's and a beam does not bank the view, the figure shows its lean (DfBeamPose); the hard landing's sink and the wall run's
+# eye's and a beam's bank DfBeamView.ROLL_OUTSIDE of it; the hard landing's sink and the wall run's
 # and the vault's banks are not scaled.
 #
 # Its dials are static vars, as dfgk's NOD is one shared object: the F1 panel
@@ -167,7 +167,7 @@ func update(seconds: float, yaw: float, outside: bool, vault_bank: Variant) -> V
 			vault = sin(PI * clampf(c.moves.time / pose.duration if pose.duration > 0.0 else 1.0, 0.0, 1.0))
 	_vault_roll += (deg_to_rad(VAULT_ROLL_DEG) * vault - _vault_roll) * (1.0 - exp(-seconds / maxf(VAULT_ROLL_EASE, 1e-3)))
 	var facing := yaw if is_nan(pose.facing) else pose.facing
-	var beam := 0.0 if outside else -DfBeamView.bank(pose.lean) * cos(facing - yaw)
+	var beam := -DfBeamView.bank(pose.lean) * cos(facing - yaw) * (DfBeamView.ROLL_OUTSIDE if outside else 1.0)
 	_beam_roll += (beam - _beam_roll) * (1.0 - exp(-seconds / maxf(DfBeamView.ROLL_EASE, 1e-3)))
 	return Vector2(pitch, _bank(seconds, yaw) * scale + _beam_roll + _wall_roll + _vault_roll)
 
