@@ -598,28 +598,36 @@ func _bend_arms(line_owns_arms: bool) -> void:
 			var inward := right * (1.0 if side == 0 else -1.0)
 			_relax_hand(side, inward, free)
 
-## What the hands go out to, for DfReachAhead: a bar; off a bar, a ladder or a wall too.
+## What the hands go out to, for DfReachAhead: a bar, a ladder or a pipe, a lip to hang
+## from; off a bar any wall too.
 func _hold_ahead(seconds: float) -> Dictionary:
 	var character: DfCharacter = figure.character
-	var bar := (character.moves.registered(MoveNames.SWING) as DfSwingMove).bar_ahead(seconds)
-	if not bar.is_empty() or not reach_ahead.off_bar:
-		return bar
-	if character.moves.current_name not in [MoveNames.JUMP, MoveNames.FALLING]:
-		return {}
-	if character.moves.has(MoveNames.LADDER):
+	if character.moves.has(MoveNames.SWING):
+		var bar := (character.moves.registered(MoveNames.SWING) as DfSwingMove).bar_ahead(seconds)
+		if not bar.is_empty():
+			return bar
+	var flying := character.moves.current_name in [MoveNames.JUMP, MoveNames.FALLING]
+	if flying and character.moves.has(MoveNames.LADDER):
 		var ladder := (character.moves.registered(MoveNames.LADDER) as DfLadderMove).ladder_ahead(seconds)
 		if not ladder.is_empty():
 			return ladder
-	return character.wall_in_flight(seconds)
+	if (flying or character.moves.current_name == MoveNames.INTO_GRAB) and character.moves.has(MoveNames.INTO_GRAB):
+		var ledge := (character.moves.registered(MoveNames.INTO_GRAB) as DfIntoGrabMove).ledge_ahead(seconds)
+		if not ledge.is_empty():
+			return ledge
+	return character.wall_in_flight(seconds) if flying and reach_ahead.off_bar else {}
 
 ## The hands out to a hold the flight is about to come to.
 func _reach_ahead(line_owns_arms: bool) -> void:
-	var moves: DfMoveMachine = figure.character.moves
-	if not hand_grip or line_owns_arms or not moves.has(MoveNames.SWING):
+	if not hand_grip or line_owns_arms:
 		reach_ahead.reset()
 		reach_ahead.reset_arms()
 		return
-	reach_ahead.update(figure.seconds, figure.grounded, _hold_ahead)
+	# On the lip: up where they are until the grip has them. DO NOT let them down first.
+	if _ledge == null:
+		reach_ahead.update(figure.seconds, figure.grounded, _hold_ahead)
+	elif hands.weight > 0.95:
+		reach_ahead.reset()
 	if not reach_ahead.at_work:
 		reach_ahead.reset_arms()
 		return

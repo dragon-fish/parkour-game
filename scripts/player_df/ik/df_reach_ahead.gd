@@ -1,8 +1,9 @@
 class_name DfReachAhead
 extends RefCounted
 
-# The hands going out to a bar before the body is on it. The flight says when it will be
-# caught (DfSwingMove.bar_ahead, by the catch's own rules), and the hands set off so as to
+# The hands going out to a hold before the body is on it: a bar, a ladder, a pipe, a lip.
+# The flight says when it will be caught (bar_ahead, ladder_ahead and ledge_ahead of the
+# moves that catch them, by the catch's own rules), and the hands set off so as to
 # be there then. Without it they jump from the run's swing to the bar in a tenth of a
 # second.
 #
@@ -81,6 +82,7 @@ var _point := Vector3.ZERO
 var _way := Vector3.FORWARD
 ## The side whose hand was in front when they set off; -1 before.
 var _first := -1
+var _solid := false
 ## Where the hands were from the shoulders on the bar just let go of, and how much of that
 ## they still start from, 1 to 0.
 var _held: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
@@ -136,7 +138,8 @@ func reset() -> void:
 	_look_in = 0.0
 	_seen = false
 
-## `look` is asked for the hold ahead: {point, way, time}, or empty.
+## `look` is asked for the hold ahead: {point, way, time, solid}, or empty;
+## `solid` for one the hands stop at instead of going round.
 func update(seconds: float, landed: bool, look: Callable) -> void:
 	_look_in -= seconds
 	_remaining -= seconds
@@ -147,6 +150,7 @@ func update(seconds: float, landed: bool, look: Callable) -> void:
 		if _seen:
 			_point = found.point
 			_way = found.way
+			_solid = found.get("solid", false)
 			_remaining = found.time
 	if _seen:
 		# The rest of the way over the rest of the time, however late it was seen.
@@ -198,6 +202,8 @@ func pose_arms(arms: DfLegRig, outside: bool) -> Array[Vector3]:
 			along = now.slerp(_toward(high, deg_to_rad(WIDE_END_DEG), outward), s)
 			length = lerpf(lerpf(_held[side].length(), from.length(), down), full * EXTENT, s) \
 				- full * (BEND_OFF_BAR if outside else BEND_EYE) * half
+		if _solid:
+			length = lerpf(length, minf(length, to.length()), s)
 		# The elbow on the arm's under side, as elbows bend: behind one that hangs, below
 		# one held out, before one held up. DO NOT turn it out or up: it then leads the
 		# hand at the bar, and the forearm lies across the face.

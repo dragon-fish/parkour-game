@@ -18,6 +18,8 @@ extends DfMove
 ## PKG SAFE_ZONE_SAMPLES: offsets tried on each side when sliding the grab off a
 ## corner.
 const SAFE_ZONE_SAMPLES := 4
+## How far down a face the body may go from where it met it to the lip it takes, metres.
+const SLID_DOWN := 0.8
 ## Heights above the feet at which a lip in front of a fence is looked for, metres.
 const LIP_HEIGHTS := [0.2, 0.6, 1.0, 1.4]
 
@@ -83,6 +85,54 @@ func offer(from: DfMove) -> bool:
 		return refuse("no room to hang there")
 	_found = ledge
 	return true
+
+## The lip the flight is about to take hold of, for the hands to go out to: {point, way,
+## time, solid}, as DfSwingMove.bar_ahead; empty when none is within `seconds`.
+##
+## Only a wall come to on the way down. DO NOT promise one the body meets still rising: a
+## wall climb or a vault takes it there.
+func ledge_ahead(seconds: float) -> Dictionary:
+	var c = character
+	if c.moves.current_name == name:
+		return {} if _aborted or _ledge == null else _held_out_to(_ledge, 0.0 if _touched else _time_to(_ledge))
+	if c.grounded or c.input.crouch_held or c.input.move.y < 0.0 or not can_enter(MoveNames.GRAB):
+		return {}
+	var reach_cfg: DfIntoGrabMoveConfig = cfg
+	var wall: Dictionary = c.wall_in_flight(seconds)
+	if wall.is_empty():
+		# Up against the face already, which has stopped the flight, and going down it.
+		var chest: Vector3 = c.footing + Vector3.UP * (c.standing_height * 0.75)
+		var face = c.probes.ray(chest, chest + c.forward * reach_cfg.max_reach_distance)
+		if face == null or absf(face.normal.y) > 0.5:
+			return {}
+		wall = {time = 0.0, way = -Vector3(face.normal.x, 0.0, face.normal.z).normalized()}
+	var t: float = wall.time
+	var fall: float = c.velocity.y - c.effective_gravity * t
+	if fall > 0.0 or c.forward.dot(wall.way) < 0.5:
+		return {}
+	var feet: Vector3 = c.footing + Vector3(c.velocity.x, (c.velocity.y + fall) * 0.5, c.velocity.z) * t
+	var ledge := DfLedgeQuery.query(c.probes, reach_cfg.min_wall_height - SLID_DOWN, reach_cfg.ledge_max_height,
+		reach_cfg.max_reach_distance, feet, null, true)
+	if ledge == null or c.recent_wall_refuses_climb_onto(ledge.edge):
+		return {}
+	# Met with the lip still too low to take, the body goes on down the face to it.
+	var over: float = feet.y - (ledge.edge.y - reach_cfg.min_wall_height)
+	if over > 0.0:
+		t += (fall + sqrt(fall * fall + 2.0 * c.effective_gravity * over)) / c.effective_gravity
+		if t > seconds or c.body.sweeper.raycast(feet + Vector3.UP * 0.1, feet + Vector3.DOWN * over).hit:
+			return {}
+	return _held_out_to(ledge, t)
+
+func _held_out_to(ledge: DfLedgeQuery.Ledge, time: float) -> Dictionary:
+	var out := Vector3(ledge.face_normal.x, 0.0, ledge.face_normal.z).normalized()
+	return {point = ledge.edge + out * DfLedgeQuery.ANCHOR_MARGIN, way = -out, time = time, solid = true}
+
+## Seconds until the body touches the face of `ledge`, as it moves now.
+func _time_to(ledge: DfLedgeQuery.Ledge) -> float:
+	var c = character
+	var off := Vector3(ledge.face_point.x - c.footing.x, 0.0, ledge.face_point.z - c.footing.z)
+	var closing: float = c.velocity.dot(off.normalized())
+	return maxf(off.length() - contact_reach(), 0.0) / maxf(closing, 0.5)
 
 func enter(_from: StringName, _payload: Variant = null) -> void:
 	var reach_cfg: DfIntoGrabMoveConfig = cfg
