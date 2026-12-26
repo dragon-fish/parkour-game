@@ -42,6 +42,16 @@ static func project_path(relative: String) -> String:
 	return ProjectSettings.globalize_path("res://").path_join(relative)
 
 
+## Keeps the editor's scan out of a folder of generated resources: a library of
+## twenty thousand files cost every editor start half its time. They still load
+## by path, as the levels do; an export gets them from addons/me_level_export.
+static func hide_from_editor(dir: String) -> void:
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(dir))
+	var marker := dir.path_join(".gdignore")
+	if not FileAccess.file_exists(marker):
+		FileAccess.open(marker, FileAccess.WRITE).close()
+
+
 static func read_json(path: String) -> Variant:
 	var text := FileAccess.get_file_as_string(path)
 	if text.is_empty():

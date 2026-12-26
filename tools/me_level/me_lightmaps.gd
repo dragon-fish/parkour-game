@@ -40,7 +40,7 @@ func _init(extract_dir: String, level_dir: String, mesh_library) -> void:
 	source_dir = extract_dir
 	target_dir = level_dir
 	library = mesh_library
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(target_dir))
+	Common.hide_from_editor(target_dir)
 
 
 ## A coefficient texture of the chapter's, as the extractor wrote it: the

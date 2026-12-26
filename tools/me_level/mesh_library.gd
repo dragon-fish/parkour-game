@@ -91,6 +91,7 @@ func build(meshes: Dictionary, bakes: Dictionary) -> bool:
 	_cubes = bakes.get(CUBES_KEY, {})
 	_bake_hashes = {}
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(Common.LIBRARY_DIR.path_join("materials")))
+	Common.hide_from_editor(Common.LIBRARY_DIR)
 	var built := 0
 	for mesh_name: String in meshes:
 		var record: Dictionary = meshes[mesh_name]
