@@ -33,6 +33,6 @@ func tick(dt: float) -> StringName:
 		return &"" if standing_step(dt, crouched.speed_modifier) else MoveNames.FALLING
 	var taken := try_offers(c.movement.transitions.ground)
 	if taken != &"":
-		return taken
+		return jump_now() if taken == MoveNames.JUMP else taken
 	# Off the last of the floor: the fall begins from here, with no speed downward.
 	return &"" if standing_step(dt) else MoveNames.FALLING

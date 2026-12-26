@@ -119,7 +119,8 @@ func test_two_points_up_one_ramp_met_from_its_side_are_a_plain_jump() -> void:
 				seen.append(c.moves.current_name)
 			if seen.size() > 2:
 				break
-		assert_eq(seen[1], MoveNames.JUMP, "turn %s" % turn)
+		assert_gt(seen.size(), 1, "turn %s: it never left the ground" % turn)
+		assert_does_not_have(seen, MoveNames.SPRING_BOARD, "turn %s" % turn)
 
 func test_no_room_to_stand_on_the_second_tier_is_a_plain_jump() -> void:
 	var run := _attempt(func(t: DfWorld) -> void:

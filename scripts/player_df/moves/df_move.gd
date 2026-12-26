@@ -178,6 +178,14 @@ func hand_to(move_name: StringName, payload: Variant) -> StringName:
 	character.moves.carry(move_name, payload)
 	return move_name
 
+## Return it from tick() for a jump taken before this tick has moved the body: the
+## jump's first tick is run at once. DO NOT return JUMP bare there: the body then
+## stands still in the air for a tick, a hitch at every take-off. A move that has
+## moved the body itself (a kick off a wall) does return it bare.
+func jump_now() -> StringName:
+	character.moves.unspent = character.config.jump.moves_at_once
+	return MoveNames.JUMP
+
 ## The first of `names` that can be entered now. The last is the fallback and
 ## is returned regardless.
 func first_available(names: Array) -> StringName:

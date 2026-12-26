@@ -15,6 +15,9 @@ extends Resource
 ## the two is a wall. ME flies the body onto such an edge first and jumps from there
 ## (TdMove_Jump's ledge assist).
 @export var clears_edge := 0.5
+## Not dfgk's: the body travels on the tick the jump is taken on. Off is dfgk's own
+## tick of standing still, for the parity harness.
+@export var moves_at_once := true
 ## Dial: seconds after walking off an edge in which a jump still counts.
 @export var coyote_time := 0.12
 ## Dial: seconds before touching down in which a jump press is kept.
