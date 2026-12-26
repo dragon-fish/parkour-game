@@ -17,6 +17,10 @@ extends DfScriptedMove
 const LET_GO_STEP := 0.05
 ## How far under the feet a top has to be to hold the body up, metres.
 const ON_TOP_WITHIN := 0.1
+## The step the turn's cost is worked out in, seconds, and how many steps the
+## velocity is given to come round after the view has.
+const TURN_TICK := 1.0 / 60.0
+const TURN_SETTLE_TICKS := 12
 
 ## What offer() decided, kept for enter(): {hit: DfVaultQuery.VaultHit,
 ## variant: Dictionary}, or null.
@@ -35,9 +39,6 @@ var _face_normal := Vector3.ZERO
 var _landing := Vector3.ZERO
 var _exit_direction := Vector3.ZERO
 var _exit_speed := 0.0
-## The exit velocity as a run on the ground would have turned it by now; see
-## _turn_as_a_run().
-var _run := Vector3.ZERO
 var _path_time := 0.0
 var _apex_y := 0.0
 var _control_bias := 0.0
@@ -254,7 +255,6 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	var top_speed := minf(clamp_max, limit)
 	_exit_speed = minf(maxf(speed + float(variant.speed_addition), float(variant.clamp_speed_min)), top_speed)
 	_exit_direction = _direction()
-	_run = _exit_direction * _exit_speed
 	_landing = _landing_for(hit, _exit_direction)
 
 	var by_travel: float = (c.footing as Vector3).distance_to(_landing) / maxf(speed, 0.5)
@@ -275,7 +275,6 @@ func carried(motion: Transform3D) -> void:
 	_face_normal = motion.basis * _face_normal
 	_landing = motion * _landing
 	_exit_direction = motion.basis * _exit_direction
-	_run = motion.basis * _run
 	_apex_y += motion.origin.y
 
 func tick(dt: float) -> StringName:
@@ -284,7 +283,6 @@ func tick(dt: float) -> StringName:
 	if _aborted:
 		return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
 
-	_turn_as_a_run(dt)
 	if not _touched:
 		if not touching(_face_point):
 			# The contact the commit predicted never came: jumped short, or the
@@ -308,27 +306,40 @@ func tick(dt: float) -> StringName:
 		c.velocity = _onto_exit_velocity()
 	return MoveNames.WALKING
 
-## A turn made on the way up costs what it costs a run: the ground's own speed
-## model, fed this tick's view and keys. Never faster for it: DO NOT let the run
-## win back here what the turn took, a vault is not a place to accelerate.
-func _turn_as_a_run(dt: float) -> void:
+## The speed left of the vault's after turning from the way in to `way`: what a
+## run on the ground keeps through that turn made in onto_turn_time, by the
+## ground's own speed model.
+##
+## Settled ONCE, on the angle between the two. DO NOT charge the view tick by
+## tick on the way up: looking about and back again then adds up to a dead stop,
+## though the body leaves the way it came.
+func _speed_after_turning_to(way: Vector3) -> float:
 	var c = character
-	if c.input.move.y <= 0.0:
-		return
-	var state: DfLocomotion.State = c.locomotion_state(false)
-	state.velocity = _run
-	var asked := DfLocomotion.sprint_acceleration(state, c.config.speed, c.accel_curve, c.input.move.y, c.input.move.x, c.turn_this_tick, dt)
-	_run = DfLocomotion.ground_velocity(_run, asked, dt, 1.0, c.config.speed).limit_length(_run.length())
+	var vault: DfSpeedVaultMoveConfig = cfg
+	var turn := _exit_direction.signed_angle_to(way, Vector3.UP)
+	var ticks := maxi(roundi(vault.onto_turn_time / TURN_TICK), 1)
+	var run := _exit_direction * _exit_speed
+	var state := DfLocomotion.State.new()
+	for i in ticks + TURN_SETTLE_TICKS:
+		var turning := i < ticks
+		state.forward = _exit_direction.rotated(Vector3.UP, turn * minf(float(i + 1) / ticks, 1.0))
+		state.velocity = run
+		var asked := DfLocomotion.sprint_acceleration(state, c.config.speed, c.accel_curve, 1.0, 0.0,
+			DfLocomotion.turn_units(turn / ticks) if turning else 0.0, TURN_TICK)
+		# Never faster for it: what the turn took is not won back here.
+		run = DfLocomotion.ground_velocity(run, asked, TURN_TICK, 1.0, c.config.speed).limit_length(run.length())
+	return run.length()
 
-## What a body set down on top leaves with: the speed the turn has left it, the
-## way the keys point NOW, and without the forward key only what of it goes along the view. DO
-## NOT hand it back along the way in whatever the view: a jump on landing adds
-## next to nothing of its own, so with the view turned on the way up it goes off
-## sideways, as if shoved.
+## What a body set down on top leaves with: the speed the turn leaves it, the way
+## the keys point NOW, and without the forward key only what of it goes along the
+## view. DO NOT hand it back along the way in whatever the view: a jump on landing
+## adds next to nothing of its own, so with the view turned on the way up it goes
+## off sideways, as if shoved.
 func _onto_exit_velocity() -> Vector3:
 	var c = character
 	if c.input.move.y > 0.0:
-		return c.wish_direction() * _run.length()
+		var way: Vector3 = c.wish_direction()
+		return way * _speed_after_turning_to(way)
 	return c.forward * maxf(_exit_direction.dot(c.forward), 0.0) * _exit_speed
 
 func exit(to_name: StringName) -> void:

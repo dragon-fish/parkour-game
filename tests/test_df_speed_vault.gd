@@ -325,3 +325,32 @@ func test_a_jump_off_the_top_goes_the_way_the_view_was_turned_on_the_way_up_and_
 			assert_lt(left_with[45.0], left_with[0.0] - 0.1)
 			assert_lt(left_with[90.0], left_with[45.0] - 0.1)
 		assert_gt(left_with[90.0], 0.5)
+
+func test_looking_about_during_a_vault_and_back_again_costs_nothing() -> void:
+	var left_with := []
+	for shaken: bool in [false, true]:
+		DfWorld.drop(w)
+		w = DfWorld.make(self)
+		w.box(Vector3(0, 0.7, -8), Vector3(12, 1.4, 10))
+		w.place(Vector3(0, 0, 3))
+		w.input.set_move(0, 1)
+		var c := w.character
+		for i in 200:
+			if c.footing.z < -1.7:
+				break
+			w.step(1)
+		w.input.press_jump()
+		var straight := c.yaw
+		var ticks := 0
+		for i in 120:
+			w.step(1)
+			if c.moves.current_name == MoveNames.SPEED_VAULT:
+				ticks += 1
+				# Left and right by a quarter turn, and square again before the end.
+				c.yaw = straight + (PI / 2.0 * (1 if ticks % 4 < 2 else -1) if shaken and ticks < 30 else 0.0)
+			elif ticks > 0:
+				break
+		assert_gt(ticks, 30)
+		assert_eq(c.moves.current_name, MoveNames.WALKING)
+		left_with.append(c.horizontal_speed)
+	assert_almost_eq(left_with[1], left_with[0], 1e-3)

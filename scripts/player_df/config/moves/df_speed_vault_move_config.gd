@@ -136,6 +136,9 @@ func body_lengths() -> PackedStringArray:
 ## as it ends, not the way it came in. See DfGrabMoveConfig.mantle_exit_along_input,
 ## the same for the pull-up.
 @export var onto_exit_along_input := true
+## Dial: a view turned during such a vault costs what a run pays for the same turn
+## made in this many seconds. Shorter costs more.
+@export var onto_turn_time := 0.15
 ## PKG approach_timeout: seconds the ballistic approach waits for contact
 ## before giving up.
 @export var approach_timeout := 0.6
