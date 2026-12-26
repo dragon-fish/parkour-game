@@ -527,6 +527,9 @@ func _bend_arms(line_owns_arms: bool) -> void:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
 	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
 	var speed := Vector2(f.velocity.x, f.velocity.z).length()
+	# The push of a side jump comes sooner than the running arms' own ease.
+	if f.dodging != 0:
+		run_arms.weight = maxf(run_arms.weight, f.dodge_arms.weight)
 	run_arms.update(arm_rig, forward, f.view_pitch, speed, (f.on_foot or f.leap.foot >= 0 or f.dodging != 0) and not line_owns_arms and not f.worn.third_person, f.body_height / 1.8 * f.leap.lift * f.dodge_arms.lift(), f.seconds)
 	if hand_grip and f.on_foot and not line_owns_arms \
 			and hands.weight < 1e-3 and _prop < 1e-3 and plant.weights[0] < 1e-3 and plant.weights[1] < 1e-3:
