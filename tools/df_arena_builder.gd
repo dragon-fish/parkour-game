@@ -494,7 +494,10 @@ func _board(p: Part, x: float, y: float, z: float, title: String, dimensions: St
 	var quad := QuadMesh.new()
 	quad.size = Vector2(5.2, 2.6)
 	panel.mesh = quad
-	panel.material_override = _unlit("#152438")
+	# A back as well: without one the text hangs in the air, mirrored, from behind.
+	var paint := _unlit("#152438")
+	paint.cull_mode = BaseMaterial3D.CULL_DISABLED
+	panel.material_override = paint
 	board.add_child(panel)
 	# The 1024 x 512 canvas over 5.2 x 2.6 m: baseline, size, colour per line.
 	var texel := 5.2 / 1024.0
@@ -514,6 +517,7 @@ func _board(p: Part, x: float, y: float, z: float, title: String, dimensions: St
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		label.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		label.width = 930.0
+		label.double_sided = false
 		label.position = Vector3(-2.6 + 48.0 * texel, 1.3 - float(line[1]) * texel, 0.01)
 		board.add_child(label)
 	_attach(p.node, board)
