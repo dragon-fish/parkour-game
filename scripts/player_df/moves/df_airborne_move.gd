@@ -86,6 +86,13 @@ func lose_control() -> StringName:
 		return &""
 	return MoveNames.FALL_UNCONTROLLED if can_enter(MoveNames.FALL_UNCONTROLLED) else &""
 
+## The world height up to which an edge does not stop the body: a jump's, over the
+## ground it left. DO NOT measure it from the feet: near the top of the arc that is
+## half a metre more of wall got up for free.
+func _clears_to() -> float:
+	var c = character
+	return c.ground_reference_y + c.config.jump.clears_edge if c.jumped else -INF
+
 ## Moves the body one tick through the air and, if it came down on a floor,
 ## settles the landing: &"" while still airborne, else the move to go to.
 ##
@@ -97,8 +104,9 @@ func lose_control() -> StringName:
 func settle_landing(dt: float, uncontrolled: bool = false) -> StringName:
 	var c = character
 	var t = c.telemetry
-	var report: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt)
+	var report: DfKinematicBody.FallReport = c.body.fall(c.velocity, dt, _clears_to())
 	c.velocity = report.velocity
+	t.stepped = report.stepped
 	t.wall = report.wall
 	t.wanted_speed = c.horizontal_speed
 	var contact := report.contact

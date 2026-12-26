@@ -46,4 +46,5 @@ func set_body_height(height: float) -> void:
 	body.crouch_height *= k
 	view.eye_height *= k
 	body.max_step_height *= k
+	jump.clears_edge *= k
 	body.max_step_down_height *= k
