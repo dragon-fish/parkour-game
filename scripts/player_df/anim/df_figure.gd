@@ -177,6 +177,9 @@ var beam := DfBeamPose.new()
 var leap := DfLeap.new()
 ## Landed from a leap across and not yet running the way it is steered.
 var _off_leap := false
+## The way of a side jump with no leap in it, to its landing: 1 right, -1 left, 0 none.
+var dodging := 0
+var dodge_arms := DfDodgeArms.new()
 var _swing_offset := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _head_yaw := 0.0
@@ -283,6 +286,7 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 
 	_load_clips(profile, model, skeleton)
 	leap.build(clips, _bones)
+	dodge_arms.build(clips, ARM_CHAIN.map(func(n: String) -> int: return _bones.get(n, -1)))
 	var count := skeleton.get_bone_count()
 	_w_pos.resize(count)
 	_w_rot.resize(count)
@@ -590,16 +594,21 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	state.pushing = c.input.move.length() > 0.01
 	state.tucked = c.posture.tucked
 	# A dodge with forward held is a leap across; one with the strafe key alone is not.
-	var dodging := state.move == &"DodgeJump"
-	var aloft: bool = state.move == &"Falling" or dodging or (state.move == &"Jump" and state.variant == "")
+	var sideways := state.move == &"DodgeJump"
+	var aloft: bool = state.move == &"Falling" or sideways or (state.move == &"Jump" and state.variant == "")
 	if not aloft or state.tucked:
 		leap.end()
 	elif state.move != _last_move and speed >= DfLeap.FROM_SPEED \
-			and (c.input.move.y > 0.01 if dodging else state.forward_arc) \
+			and (c.input.move.y > 0.01 if sideways else state.forward_arc) \
 			and (_last_move == &"Walking" or (_last_move == &"Falling" and state.move != &"Falling")):
 		leap.begin(DfLeap.pushing_foot(_playing), _playing)
 	leap.update(p_seconds, c.time_to_land)
 	state.leap = leap.foot
+	if sideways and leap.foot < 0:
+		dodging = state.side
+	elif state.move != &"Falling" or leap.foot >= 0:
+		dodging = 0
+	dodge_arms.update(dodging, worn.third_person, p_seconds)
 	# A leap across comes down travelling outside the arc and is steered into it within a
 	# few steps. The sprint takes it up at once: through the jog's sideways clip, the hips
 	# swing to the front and out again.
@@ -686,6 +695,9 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 		# The run goes on from the foot the leap comes down on.
 		if name == "Sprint" and _playing != null and _playing.name in DfLeap.NAMES:
 			next.time = fposmod(_playing.until, next.animation.length)
+		var swung := dodge_arms.goes_on_at(next)
+		if swung >= 0.0:
+			next.time = swung
 		_playing = next
 		clip = name
 		if not (next in _active):
@@ -854,6 +866,7 @@ func _turn_head() -> void:
 	_sampled.to_world = global_transform * _skeleton_in_root
 	ik.begin_pose()
 	_overlay_arms()
+	dodge_arms.overlay(_sampled)
 	# The clip's own lean, before the head's turn reaches the hips.
 	var measured: Dictionary = _vault_lean.get(_playing, {}) if _playing != null else {}
 	if not measured.is_empty():

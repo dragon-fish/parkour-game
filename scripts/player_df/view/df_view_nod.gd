@@ -58,6 +58,12 @@ static var TURN_ROLL_SMOOTH := 8.0
 ## on and off, deg/s. Not scaled from outside.
 static var WALL_ROLL_DEG := 8.0
 static var WALL_ROLL_SPEED := 56.0
+## Dial: a side jump throws the top of the view over the way it goes, at once, and it
+## comes back slowly: the push, told once. DO NOT let it swing past level or repeat, a
+## view that rocks is what makes people sick.
+static var DODGE_ROLL_DEG := 7.0
+static var DODGE_ROLL_RISE := 0.07
+static var DODGE_ROLL_RECOVER := 0.55
 ## [PKG vault_roll_deg] The bank through a vault, negative leaning the top of
 ## the view right, toward the hand SafetyVault plants. A clip that plants the
 ## other hand banks the other way (DfFigure.vault_bank). Not for a step-up: no
@@ -87,6 +93,13 @@ var _turn_roll := 0.0
 var _wall_roll := 0.0
 var _vault_roll := 0.0
 var _beam_roll := 0.0
+var _dodge_roll := 0.0
+## A side jump began, its side read at the next update; then where the roll started
+## from, where it goes, and how long ago.
+var _dodge_due := false
+var _dodge_from := 0.0
+var _dodge_peak := 0.0
+var _dodge_time := INF
 var _swing_pitch := 0.0
 var _last_yaw := NAN
 
@@ -101,6 +114,8 @@ func on_move_changed(_from: StringName, to: StringName) -> void:
 	# [PKG JumpMove.enter] Every take-off, a kick off a wall's as well.
 	if to == MoveNames.JUMP:
 		_take_off(_character.horizontal_speed)
+	if to == MoveNames.DODGE_JUMP:
+		_dodge_due = true
 	# A hold caught out of a throw: the arms take the weight.
 	if _from == MoveNames.GRAB_TRANSFER and (to == MoveNames.LADDER or to == MoveNames.GRAB) \
 			and _character.moves.registered(_from).was_thrown():
@@ -122,6 +137,9 @@ func reset() -> void:
 	_wall_roll = 0.0
 	_vault_roll = 0.0
 	_beam_roll = 0.0
+	_dodge_roll = 0.0
+	_dodge_due = false
+	_dodge_time = INF
 	_swing_pitch = 0.0
 	_last_yaw = NAN
 
@@ -169,7 +187,21 @@ func update(seconds: float, yaw: float, outside: bool, vault_bank: Variant) -> V
 	var facing := yaw if is_nan(pose.facing) else pose.facing
 	var beam := -DfBeamView.bank(pose.lean) * cos(facing - yaw) * (DfBeamView.ROLL_OUTSIDE if outside else 1.0)
 	_beam_roll += (beam - _beam_roll) * (1.0 - exp(-seconds / maxf(DfBeamView.ROLL_EASE, 1e-3)))
-	return Vector2(pitch, _bank(seconds, yaw) * scale + _beam_roll + _wall_roll + _vault_roll)
+	_roll_dodge(seconds, pose.side if move == MoveNames.DODGE_JUMP else 0)
+	return Vector2(pitch, (_bank(seconds, yaw) + _dodge_roll) * scale + _beam_roll + _wall_roll + _vault_roll)
+
+func _roll_dodge(seconds: float, side: int) -> void:
+	if _dodge_due and side != 0:
+		_dodge_from = _dodge_roll
+		_dodge_peak = -deg_to_rad(DODGE_ROLL_DEG) * side
+		_dodge_time = 0.0
+	_dodge_due = false
+	_dodge_time += seconds
+	var rise := maxf(DODGE_ROLL_RISE, 1e-3)
+	if _dodge_time < rise:
+		_dodge_roll = lerpf(_dodge_from, _dodge_peak, 1.0 - pow(1.0 - _dodge_time / rise, 3.0))
+	else:
+		_dodge_roll = _dodge_peak * (1.0 - smoothstep(0.0, 1.0, (_dodge_time - rise) / maxf(DODGE_ROLL_RECOVER, 1e-3)))
 
 ## [PKG kick_takeoff] Down a little from a standstill, up from a run.
 func _take_off(speed: float) -> void:
