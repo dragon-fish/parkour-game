@@ -32,6 +32,8 @@ class BodyState:
 	var pushing := false
 	## [PKG] coil_capsule_held: still tucked from a coil, until the landing.
 	var tucked := false
+	## In the air out of a run: the foot it was left by, 0 the left (DfLeap); -1 else.
+	var leap := -1
 
 	func with_move(name: StringName) -> BodyState:
 		var out := BodyState.new()
@@ -44,6 +46,7 @@ class BodyState:
 		out.walk_held = walk_held
 		out.pushing = pushing
 		out.tucked = tucked
+		out.leap = leap
 		return out
 
 ## [PKG] run_animation_speed_threshold: under this the body stands.
@@ -134,12 +137,15 @@ func candidates(state: BodyState) -> Array:
 			# reads mirrored, flip both together.
 			if state.variant == "kick":
 				return _join(_join(_side(state, "WallRun_Jump_L", "WallRun_Jump_R"), ["Jump_Start"]), AIRBORNE)
-			return _join(["Jump_Start", "NinjaJump_Start"], AIRBORNE)
+			var jump := _join(["Jump_Start", "NinjaJump_Start"], AIRBORNE)
+			return _join([DfLeap.NAMES[state.leap]], jump) if state.leap >= 0 else jump
 		"Falling":
 			# [PKG] STILL TUCKED while the coil's body is: the legs stay up to the
 			# landing. Faded to the airborne loop in the air, the thighs swing open
 			# the moment the body starts down.
-			return COIL.duplicate() if state.tucked else AIRBORNE.duplicate()
+			if state.tucked:
+				return COIL.duplicate()
+			return _join([DfLeap.NAMES[state.leap]], AIRBORNE) if state.leap >= 0 else AIRBORNE.duplicate()
 		"SoftLanding", "FallUncontrolled":
 			return _join(["LiftAir_Fall_Air"], AIRBORNE)
 		"Landing":
@@ -285,6 +291,8 @@ func play_rate(clip: String, clip_seconds: float, looping: bool, state: BodyStat
 	if not looping and duration > 0.0 and clip_seconds > 0.0:
 		# [PKG] SCRIPTED_FIT_MIN / MAX.
 		return clampf(clip_seconds / duration, 0.25, 4.0)
+	if clip in DfLeap.NAMES:
+		return 0.0
 	var family := family_of(clip)
 	if family == "" or not looping or clip.ends_with("_Idle"):
 		return 1.0

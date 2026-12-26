@@ -173,6 +173,8 @@ var _up := Vector3.UP
 var _root_turn := Quaternion.IDENTITY
 ## The body's lean on a beam.
 var beam := DfBeamPose.new()
+## The jump at a run.
+var leap := DfLeap.new()
 var _swing_offset := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _head_yaw := 0.0
@@ -278,6 +280,7 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	_head_rest = _rest_in_root(_head[_head.size() - 1]) * scale_factor
 
 	_load_clips(profile, model, skeleton)
+	leap.build(clips, _bones)
 	var count := skeleton.get_bone_count()
 	_w_pos.resize(count)
 	_w_rot.resize(count)
@@ -584,6 +587,13 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	state.walk_held = c.input.walk_held
 	state.pushing = c.input.move.length() > 0.01
 	state.tucked = c.posture.tucked
+	var aloft: bool = state.move == &"Falling" or (state.move == &"Jump" and state.variant == "")
+	if not aloft or state.tucked:
+		leap.end()
+	elif state.move != _last_move and _last_move == &"Walking" and speed >= DfLeap.FROM_SPEED and state.forward_arc:
+		leap.begin(DfLeap.pushing_foot(_playing))
+	leap.update(p_seconds, c.time_to_land)
+	state.leap = leap.foot
 
 	if step_round != "" and clips.has(step_round):
 		_once = step_round
@@ -651,6 +661,9 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 		# A clip asked for again while it is still running starts over.
 		next.stop()
 		next.start()
+		# The run goes on from the foot the leap comes down on.
+		if name == "Sprint" and _playing != null and _playing.name in DfLeap.NAMES:
+			next.time = fposmod(_playing.until, next.animation.length)
 		_playing = next
 		clip = name
 		if not (next in _active):
@@ -717,6 +730,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 func _animate(dt: float) -> void:
 	for each in _active:
 		each.advance(dt)
+	leap.place(_playing)
 	var total := 0.0
 	for each in _active:
 		total += each.weight
@@ -847,6 +861,7 @@ func _turn_head() -> void:
 	for b in _head:
 		_turn_bone(b, (_head_yaw - spine_yaw) / m, (_head_pitch - spine_pitch) / m, right,
 			poses.turn(_names[b], _root_turn))
+	leap.pose_limbs(_sampled, right, worn.third_person)
 	if poses.touches_limbs:
 		for limb in _limbs:
 			_turn_bone(limb[1], 0.0, 0.0, right, poses.turn(limb[0], _root_turn))

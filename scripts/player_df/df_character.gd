@@ -19,6 +19,9 @@ extends RefCounted
 ## Seconds between the samples of output().trajectory, and how many there are.
 const TRAJECTORY_STEP := 0.1
 const TRAJECTORY_SAMPLES := 8
+## How finely, seconds, a flight is followed for time_to_land(), and how far.
+const FLIGHT_STEP := 0.06
+const FLIGHT_MOST := 1.6
 
 ## How much slimmer than it walks a body is carried, metres: to ME's 0.3 half-width.
 const CARRIED_SLIMMER := 0.1
@@ -909,6 +912,32 @@ func output() -> Dictionary:
 		grounded = _is_grounded, floor_normal = body.floor_normal, trajectory = trajectory,
 		trajectory_step = TRAJECTORY_STEP, contacts = [],
 	}
+
+## Seconds until a body in flight comes down on something to stand on, by its arc from
+## here; FLIGHT_MOST when that is further off. For presentation: the feet's middle is
+## followed, so by an edge it can be wrong, and it is to be asked again on the way.
+func time_to_land() -> float:
+	var at := footing
+	var v := velocity
+	var time := 0.0
+	while time < FLIGHT_MOST:
+		var next := v
+		next.y = maxf(v.y - effective_gravity * FLIGHT_STEP, -config.air.terminal_velocity)
+		var to := at + (v + next) * (0.5 * FLIGHT_STEP)
+		v = next
+		var hit: DfShapeSweeper.Hit = body.sweeper.raycast(at, to)
+		if hit.hit:
+			if hit.normal.y > 0.7:
+				if v.y <= 0.0:
+					return time + FLIGHT_STEP * at.distance_to(hit.point) / maxf(at.distance_to(to), 1e-4)
+			else:
+				# Along a wall it goes on down.
+				v.x = 0.0
+				v.z = 0.0
+				to = Vector3(at.x, to.y, at.z)
+		at = to
+		time += FLIGHT_STEP
+	return FLIGHT_MOST
 
 ## dfgk core math wrapAngle(): an angle brought into (-PI, PI].
 static func wrap_angle(radians: float) -> float:

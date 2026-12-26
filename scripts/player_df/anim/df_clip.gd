@@ -19,6 +19,8 @@ var looping := false
 var seconds := 0.0
 ## The time it is started from.
 var from := 0.0
+## The time it ends at, short of the animation's own end; 0 for that.
+var until := 0.0
 var weight := 0.0
 var time := 0.0
 ## Running on its clock: started, and not yet run out (a looping clip never does).
@@ -73,7 +75,7 @@ func advance(dt: float) -> void:
 	if not playing:
 		return
 	time += dt * speed_ratio
-	var length := animation.length
+	var length := until if until > 0.0 else animation.length
 	if looping:
 		if seconds <= 0.0:
 			time = from
