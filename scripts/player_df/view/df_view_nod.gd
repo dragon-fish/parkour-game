@@ -58,6 +58,12 @@ static var TURN_ROLL_SMOOTH := 8.0
 ## on and off, deg/s. Not scaled from outside.
 static var WALL_ROLL_DEG := 8.0
 static var WALL_ROLL_SPEED := 56.0
+## Dial: going sideways, the view leans the way it goes, as into a turn: all of it at
+## this sideways speed (m/s), eased at this rate (1/s). It is HELD while the body goes
+## that way. DO NOT swing it with the steps.
+static var STRAFE_ROLL_DEG := 2.0
+static var STRAFE_ROLL_SPEED_REF := 4.0
+static var STRAFE_ROLL_SMOOTH := 8.0
 ## Dial: a side jump throws the top of the view over the way it goes, at once, and it
 ## comes back slowly: the push, told once. DO NOT let it swing past level or repeat, a
 ## view that rocks is what makes people sick.
@@ -77,6 +83,9 @@ static var SWING_PITCH_DEG := 14.0
 ## Dial: seconds the view takes to come back level once the bar is let go.
 static var SWING_LEVEL_TIME := 0.25
 
+## The moves a body goes sideways in of its own accord.
+const STRAFING: Array[StringName] = [MoveNames.WALKING, MoveNames.CROUCH, MoveNames.JUMP, MoveNames.FALLING, MoveNames.DODGE_JUMP]
+
 enum Easing { CUBIC_OUT, SINE_IN_OUT }
 
 var _character: DfCharacter
@@ -93,6 +102,7 @@ var _turn_roll := 0.0
 var _wall_roll := 0.0
 var _vault_roll := 0.0
 var _beam_roll := 0.0
+var _strafe_roll := 0.0
 var _dodge_roll := 0.0
 ## A side jump began, its side read at the next update; then where the roll started
 ## from, where it goes, and how long ago.
@@ -137,6 +147,7 @@ func reset() -> void:
 	_wall_roll = 0.0
 	_vault_roll = 0.0
 	_beam_roll = 0.0
+	_strafe_roll = 0.0
 	_dodge_roll = 0.0
 	_dodge_due = false
 	_dodge_time = INF
@@ -188,7 +199,17 @@ func update(seconds: float, yaw: float, outside: bool, vault_bank: Variant) -> V
 	var beam := -DfBeamView.bank(pose.lean) * cos(facing - yaw) * (DfBeamView.ROLL_OUTSIDE if outside else 1.0)
 	_beam_roll += (beam - _beam_roll) * (1.0 - exp(-seconds / maxf(DfBeamView.ROLL_EASE, 1e-3)))
 	_roll_dodge(seconds, pose.side if move == MoveNames.DODGE_JUMP else 0)
-	return Vector2(pitch, (_bank(seconds, yaw) + _dodge_roll) * scale + _beam_roll + _wall_roll + _vault_roll)
+	_roll_strafe(seconds, yaw, move)
+	# The side jump's throw takes the lean's place and hands it back, not one on the other.
+	var thrown := clampf(absf(_dodge_roll) / maxf(deg_to_rad(DODGE_ROLL_DEG), 1e-3), 0.0, 1.0)
+	return Vector2(pitch, (_bank(seconds, yaw) + _strafe_roll * (1.0 - thrown) + _dodge_roll) * scale + _beam_roll + _wall_roll + _vault_roll)
+
+func _roll_strafe(seconds: float, yaw: float, move: StringName) -> void:
+	var sideways := 0.0
+	if move in STRAFING:
+		var v := _character.velocity
+		sideways = clampf((v.x * cos(yaw) - v.z * sin(yaw)) / maxf(STRAFE_ROLL_SPEED_REF, 1e-3), -1.0, 1.0)
+	_strafe_roll += (-deg_to_rad(STRAFE_ROLL_DEG) * sideways - _strafe_roll) * (1.0 - exp(-STRAFE_ROLL_SMOOTH * seconds))
 
 func _roll_dodge(seconds: float, side: int) -> void:
 	if _dodge_due and side != 0:
