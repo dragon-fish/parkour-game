@@ -287,7 +287,8 @@ func _ready() -> void:
 	# capture a pointer with -- ARCHIVED by Task 1 and NOT in the running
 	# suite, so nothing currently exercises this path; the reasoning still
 	# holds for whoever rewrites that test.
-	if capture_mouse and DisplayServer.get_name() != "headless":
+	# Nor out of focus: PauseUi stops the level then, and takes the mouse on resuming.
+	if capture_mouse and not RunResults.showing and DisplayServer.window_is_focused() and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 	var panel := get_node_or_null("TuningPanel")

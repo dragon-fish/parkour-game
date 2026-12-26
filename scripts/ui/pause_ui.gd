@@ -44,6 +44,8 @@ var _runner: RunLoop
 ## What the chapter just won cost, over the runner.
 var _results: RunResults
 var _changing_chapter: bool = false
+## The player asked for the menu while the next chapter loads.
+var _leaving := false
 ## Whether the settings page (rather than the menu list) is the currently
 ## shown sub-page. Reset to false whenever the whole layer hides, so a fresh
 ## pause always opens back on the list -- see _set_shown().
@@ -125,6 +127,7 @@ func _ready() -> void:
 	_white.add_child(_runner)
 	_results = RunResults.new()
 	_white.add_child(_results)
+	_results.left.connect(func() -> void: _leaving = true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	# ABOVE ScreenEffects, which sits at 100 so a death blackout can cover the
 	# crosshair and the HUD. The pause menu is the one thing that must be
@@ -211,6 +214,9 @@ func _build_footer() -> void:
 ## what holds the player still under the white.
 func _input(event: InputEvent) -> void:
 	if _changing_chapter or (_white != null and _white.visible):
+		# The sheet's own buttons; it lets none of it through.
+		if event is InputEventMouse and _results.visible:
+			return
 		_results.take(event)
 		get_viewport().set_input_as_handled()
 
@@ -266,6 +272,23 @@ func toggle_pause() -> void:
 		_resume()
 	else:
 		_pause()
+
+## A window that is not the one in front stops, and lets go of the mouse. DO NOT leave a
+## level holding it there: a click back on the window takes the mouse without the keys,
+## and neither the game nor anything else can then be used.
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and is_node_ready():
+		_pause_out_of_focus()
+
+
+## Not in the middle of a change of scene: _lift() asks again at the end of it.
+func _pause_out_of_focus() -> void:
+	if _pending_scene_change or _changing_chapter or _white.visible or get_tree().paused \
+			or get_tree().current_scene == null or _is_main_menu_scene() \
+			or not _current_scene_wants_mouse_capture():
+		return
+	_pause()
+
 
 func _pause() -> void:
 	get_tree().paused = true
@@ -481,7 +504,8 @@ func _return_to(menu: MainMenu) -> void:
 		player.lock_input()
 	await _cover_in_white(0.3)
 	menu.wake()
-	get_tree().unload_current_scene()
+	if get_tree().current_scene != null:
+		get_tree().unload_current_scene()
 	for i in 3:
 		await get_tree().process_frame
 	get_tree().current_scene = menu
@@ -551,46 +575,75 @@ func _settle_clock(scene: Node) -> Dictionary:
 func _show_result_then_menu(settled: Dictionary) -> void:
 	_changing_chapter = true
 	_runner.enter()
-	_results.show_result(settled)
+	_results.show_result(settled, false)
 	await _cover_in_white(0.7)
 	get_tree().paused = true
-	_results.offer()
-	await _results.dismissed
+	if not _leaving:
+		_results.offer()
+		await _results.answered
+	_leave_the_sheet()
+
+
+func _leave_the_sheet() -> void:
+	_leaving = false
 	_changing_chapter = false
 	_results.visible = false
 	_runner.visible = false
 	go_to_main_menu()
 
 
+## A threaded load cannot be called off. Read out and dropped, or it is kept for good.
+func _let_go_of(path: String) -> void:
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+		await get_tree().process_frame
+	ResourceLoader.load_threaded_get(path)
+
+
 ## White, the running figure on it, and the next chapter loaded behind.
 ##
-## THE KEY IS OFFERED LAST, over a level that is built, warm and drawn. DO NOT offer
+## THE WAY BACK is there from the first frame: every wait in here ends when `_leaving` is
+## set. DO NOT add one that does not.
+##
+## THE WAY ON IS OFFERED LAST, over a level that is built, warm and drawn. DO NOT offer
 ## it once the files are read: building and first drawing the level takes as long
 ## again, and the player has been told it is ready.
 func _load_chapter(path: String, settled: Dictionary) -> void:
 	_changing_chapter = true
 	_runner.enter()
 	if not settled.is_empty():
-		_results.show_result(settled)
+		_results.show_result(settled, true)
 	await _cover_in_white(0.7)
 	# THE OLD CHAPTER GOES FIRST. Held until the new one is in, both are in memory
 	# at once, and a chapter is gigabytes.
 	get_tree().unload_current_scene()
 	await get_tree().process_frame
 	ResourceLoader.load_threaded_request(path)
-	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS:
+	while ResourceLoader.load_threaded_get_status(path) == ResourceLoader.THREAD_LOAD_IN_PROGRESS and not _leaving:
 		await get_tree().process_frame
+	if _leaving:
+		_let_go_of(path)
+		_leave_the_sheet()
+		return
 	var packed := ResourceLoader.load_threaded_get(path) as PackedScene
 	if packed == null:
 		push_error("[load] chapter %s did not load" % path)
 		packed = load(FRONT_DOOR_SCENE)
 		await _drop_resident_menu()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var frames := BuildFrames.new()
+	frames.start(get_tree(), _results.turn_ring)
 	await _swap_and_warm(packed)
+	frames.stop()
 	if not settled.is_empty():
-		_results.offer()
-		await _results.dismissed
+		if not _leaving:
+			_results.offer()
+			await _results.answered
+		if _leaving:
+			_leave_the_sheet()
+			return
 		_results.visible = false
+		if _current_scene_wants_mouse_capture():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	_changing_chapter = false
 	await _lift()
 
@@ -643,7 +696,8 @@ func _swap_and_warm(packed: PackedScene) -> void:
 	var scene := get_tree().current_scene
 	if scene is Arena:
 		if not (scene as Arena).is_level_ready:
-			await (scene as Arena).level_ready
+			while not (scene as Arena).is_level_ready and not _leaving:
+				await get_tree().process_frame
 			print("[load] level ready: %d ms after the swap" % (Time.get_ticks_msec() - swap_started))
 		# Its opening scene starts now, and must not play out under the sheet. Two
 		# frames, for that scene's camera to be the one drawn.
@@ -663,7 +717,7 @@ func _draw_until_smooth() -> void:
 	var stalls := 0
 	var frames := 0
 	var smooth := 0
-	while (frames < 20 or smooth < SMOOTH_FRAMES) and frame_started - started < SMOOTH_GIVE_UP_MS:
+	while not _leaving and (frames < 20 or smooth < SMOOTH_FRAMES) and frame_started - started < SMOOTH_GIVE_UP_MS:
 		await get_tree().process_frame
 		var now := Time.get_ticks_msec()
 		var frame := now - frame_started
@@ -694,6 +748,8 @@ func _lift() -> void:
 	# Back to the resting state: the layer only shows when paused.
 	if not get_tree().paused:
 		visible = false
+	if not DisplayServer.window_is_focused():
+		_pause_out_of_focus()
 
 
 ## The Player of whichever scene is current, or null before one exists.

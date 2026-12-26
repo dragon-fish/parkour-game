@@ -67,7 +67,8 @@ of it instancing the sections) and the first frame (0.68 s).
 
 **The figure runs on the sheet until the level can be played.** `PauseUi` swaps,
 warms and first-draws the level under her, pauses it at its first moment, and only
-then offers "press any key"; the key does nothing but lift the sheet. She holds
+then offers the next chapter; the click does nothing but lift the sheet. The way back
+to the menu is offered all along, and every wait ends when it is taken. She holds
 still while the main thread is held: about 4 s in all on Convoy, and about 13 s the
 first time on a machine with an empty shader cache, 10 s of it in the first frame
 drawn. Waiting before the swap does not shorten that: a shader is compiled when
