@@ -81,6 +81,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"COIL_LAND_RISE", "COIL_LAND_RECOVER", "COIL_LAND_BOUNCE_DEG", "HARD_LANDING_DEG", "TURN_ROLL_MAX_DEG",
 		"TURN_ROLL_RATE_REF", "TURN_ROLL_SPEED_REF", "TURN_ROLL_SMOOTH", "WALL_ROLL_DEG", "WALL_ROLL_SPEED",
 		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
+	dials.add_group("蹲下起立", DfDials.static_fields(DfFigure, ["CROUCH_RATE"]))
 	dials.add_group("跨步跳", DfDials.static_fields(DfLeap, ["FRONT_THIGH_DEG", "FRONT_KNEE_DEG", "BACK_THIGH_DEG", "FRONT_ARM_DEG",
 		"BACK_ARM_DEG", "PASS_TIME", "OPEN_TIME", "KEPT", "REACH_LATE", "HIPS_TURN_DEG", "CHEST_SHARE", "EYE_ARM_LESS_DEG", "EYE_LIFT_LESS", "FROM_SPEED"]))
 	dials.add_group("侧跳甩手", DfDials.static_fields(DfDodgeArms, ["RATE", "LIFT", "LIFT_HELD", "LIFT_GONE", "LIFT_BACK", "COME", "GO"]))

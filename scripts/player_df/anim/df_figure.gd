@@ -15,6 +15,9 @@ signal posed(figure: DfFigure)
 
 ## [PKG] body_animation_blend_time: seconds one clip takes to give way to the next.
 const BLEND_TIME := 0.15
+## Dial: how fast a body on the spot goes down into a crouch and stands up out of it,
+## against the clips' own 0.83 s.
+static var CROUCH_RATE := 1.4
 ## [PKG CoilConfig.landing_hold_time] Seconds a coil's landing keeps whatever
 ## clip is on screen: through the one tick of Crouch it passes on its way to
 ## Walking, and no longer. Without it the landing fades into a crouch-walk
@@ -714,7 +717,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 			_active.append(next)
 	poses.update(clip, p_seconds)
 	if _playing != null:
-		_playing.speed_ratio = 1.0 if _once != "" else ik.play_rate(clip,
+		_playing.speed_ratio = (CROUCH_RATE if _once.begins_with("Crouch_") else 1.0) if _once != "" else ik.play_rate(clip,
 			policy.play_rate(clip, _playing.seconds, _playing.looping, state, move_pose.duration), speed, c.grounded)
 
 	var step := p_seconds / BLEND_TIME if BLEND_TIME > 0.0 else 1.0
