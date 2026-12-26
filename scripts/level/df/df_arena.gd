@@ -169,14 +169,17 @@ func _open_ragdoll_labs(on: bool) -> void:
 		impact_lab = null
 
 ## dfgk InteractionButton.pick: the nearest button whose padded face the
-## view ray crosses from the front, within its reach of the eye, with nothing
-## solid between.
+## view ray crosses from the front, within its reach of the body's head, with
+## nothing solid between the head and it. The camera only aims: from outside it
+## stands metres behind the body, and reach measured from it asks the body to
+## touch the button.
 func _aimed_button() -> Node3D:
 	var camera := get_viewport().get_camera_3d()
-	if camera == null:
+	if camera == null or player == null:
 		return null
 	var eye := camera.global_position
 	var direction := -camera.global_basis.z
+	var head := player.global_position + Vector3.UP * float(player.eye_height())
 	var space := get_world_3d().direct_space_state
 	var best: Node3D = null
 	var nearest := INF
@@ -187,12 +190,12 @@ func _aimed_button() -> Node3D:
 		var data: Dictionary = button.get_meta(DfLevelData.META_BUTTON)
 		var center: Vector3 = data["center"]
 		var reach: float = data["reach"]
-		if eye.distance_squared_to(center) > reach * reach:
+		if head.distance_squared_to(center) > reach * reach:
 			continue
 		var yaw: float = data["yaw"]
 		var normal := Vector3(sin(yaw), 0.0, cos(yaw))
 		var facing := normal.dot(direction)
-		if facing >= -1e-6 or normal.dot(eye - center) <= 0.0:
+		if facing >= -1e-6 or normal.dot(eye - center) <= 0.0 or normal.dot(head - center) <= 0.0:
 			continue
 		var t := -normal.dot(eye - center) / facing
 		if t <= 0.0 or t >= nearest:
@@ -203,9 +206,8 @@ func _aimed_button() -> Node3D:
 		var half_height: float = float(data["height"]) * 0.5 + float(data["padding"])
 		if absf(across) > half_width or absf(offset.y) > half_height:
 			continue
-		var query := PhysicsRayQueryParameters3D.create(eye, center)
-		if player != null:
-			query.exclude = [player.get_rid()]
+		var query := PhysicsRayQueryParameters3D.create(head, center)
+		query.exclude = [player.get_rid()]
 		if not space.intersect_ray(query).is_empty():
 			continue
 		best = button
