@@ -83,7 +83,8 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
 	var line: DfLineMoveConfig = c.move(DfLineMoveConfig)
 	var beam := DfDials.static_fields(DfBeamView, ["ROLL_DEG", "ROLL_EARLY", "ROLL_EASE", "STEP_DEG",
-		"FEAR_DARK", "FEAR_WIDTH", "FEAR_DIM", "FEAR_EASE"])
+		"FEAR_DARK", "FEAR_WIDTH", "FEAR_DIM", "FEAR_EASE",
+		"BREATH_FROM", "BREATH_TIME", "BREATH_DEPTH"])
 	beam.append_array(DfDials.fields_of(line).filter(func(f: Dictionary) -> bool: return String(f.property).begins_with("balance_")))
 	dials.add_group("平衡木", beam)
 	dials.add_group("eye", DfDials.fields_of(view.first_person_eye, PackedStringArray(["gait_scale"])))

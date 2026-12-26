@@ -23,12 +23,19 @@ static var ROLL_EASE := 0.3
 static var STEP_DEG := 1.5
 ## At the full lean: how dark the corners are, how far in from them that reaches,
 ## and how much the whole picture is dimmed. The corners go with the lean from its
-## first hundredth; the dimming with its square, so a small lean stays clear to
-## see by. And the seconds both ease by.
-static var FEAR_DARK := 0.95
-static var FEAR_WIDTH := 0.85
-static var FEAR_DIM := 0.4
+## first hundredth; the dimming with its square. And the seconds both ease by. DO
+## NOT raise the dimming or the reach to frighten more: the middle is where the
+## beam is, and it has to be seen to be saved.
+static var FEAR_DARK := 0.9
+static var FEAR_WIDTH := 0.7
+static var FEAR_DIM := 0.08
 static var FEAR_EASE := 0.12
+## From this share of the full lean the dark breathes, drawing back and closing in
+## again: the seconds a breath takes, and the share of the dark and of its reach it
+## gives up at the full lean, less in proportion below it.
+static var BREATH_FROM := 0.5
+static var BREATH_TIME := 0.9
+static var BREATH_DEPTH := 0.35
 
 ## The full lean's share, -1 to 1, of a pose's `lean`; 0 off a beam.
 static func share(lean: float) -> float:
@@ -39,6 +46,8 @@ static func bank(lean: float) -> float:
 	var s := share(lean)
 	return deg_to_rad(ROLL_DEG) * (tanh(ROLL_EARLY * s) / tanh(ROLL_EARLY) if ROLL_EARLY > 0.01 else s)
 
-## Draws the fear of a lean `amount` of the full one, 0 to 1.
-static func show_fear(effects: ScreenEffects, amount: float) -> void:
-	effects.set_fear(FEAR_DARK * amount, FEAR_WIDTH, FEAR_DIM * amount * amount)
+## Draws the fear of a lean `amount` of the full one, 0 to 1, `seconds` after it began.
+static func show_fear(effects: ScreenEffects, amount: float, seconds: float) -> void:
+	var depth := BREATH_DEPTH * clampf((amount - BREATH_FROM) / maxf(1.0 - BREATH_FROM, 1e-3), 0.0, 1.0)
+	var kept := 1.0 - depth * (0.5 - 0.5 * cos(TAU * seconds / maxf(BREATH_TIME, 0.1)))
+	effects.set_fear(FEAR_DARK * amount * kept, FEAR_WIDTH * kept, FEAR_DIM * amount * amount)
