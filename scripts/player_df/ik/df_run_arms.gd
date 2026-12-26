@@ -17,6 +17,15 @@ extends RefCounted
 static var UP := 0.28
 static var AHEAD := 0.25
 static var OUT := 0.08
+## The hands keep their place in the picture as the view tilts. Looking down, less and
+## less of it, none by this many degrees: the clip's own hands are in the picture there.
+static var GONE_DOWN_DEG := 50.0
+## Looking up, a hand comes this many metres higher by these degrees; beyond them all of
+## it goes, over so many degrees more. DO NOT keep it for a view of the sky: hands
+## flung up before the eyes are an ape's run.
+static var MORE_UP := 0.18
+static var MORE_UP_DEG := 30.0
+static var GONE_UP_OVER_DEG := 15.0
 ## The speeds, m/s, it begins at and is whole at.
 static var FROM_SPEED := 3.0
 static var FULL_SPEED := 6.0
@@ -32,11 +41,18 @@ var weight := 0.0
 func reset() -> void:
 	weight = 0.0
 
-func update(arm_rig: DfLegRig, forward: Vector3, speed: float, running: bool, scale: float, seconds: float) -> void:
+## `pitch` is the view's, radians, up positive.
+func update(arm_rig: DfLegRig, forward: Vector3, pitch: float, speed: float, running: bool, scale: float, seconds: float) -> void:
 	var wanted := smoothstep(FROM_SPEED, maxf(FULL_SPEED, FROM_SPEED + 0.01), speed) if running else 0.0
 	weight += (wanted - weight) * (1.0 - exp(-seconds / maxf(EASE, 1e-3)))
 	if weight < 1e-3:
 		return
+	var tilt := rad_to_deg(pitch)
+	var kept := 1.0 - clampf(-tilt / maxf(GONE_DOWN_DEG, 0.1), 0.0, 1.0) \
+		- smoothstep(MORE_UP_DEG, MORE_UP_DEG + maxf(GONE_UP_OVER_DEG, 0.1), tilt)
+	if kept <= 0.0:
+		return
+	var up := UP + MORE_UP * clampf(tilt / maxf(MORE_UP_DEG, 0.1), 0.0, 1.0)
 	var pose := arm_rig.pose
 	var right := forward.cross(Vector3.UP)
 	for side in 2:
@@ -45,9 +61,9 @@ func update(arm_rig: DfLegRig, forward: Vector3, speed: float, running: bool, sc
 		var elbow := pose.world_position(arm.calf)
 		var wrist := pose.world_position(arm.foot)
 		var swing := (wrist - shoulder).dot(forward) / arm_rig.length(side)
-		var share := smoothstep(SWING_BACK, SWING_FRONT, swing) * weight * scale
+		var share := smoothstep(SWING_BACK, SWING_FRONT, swing) * weight * kept * scale
 		var out := right * (1.0 if side == 1 else -1.0)
-		var target := wrist + (Vector3.UP * UP + forward * AHEAD + out * OUT) * share
+		var target := wrist + (Vector3.UP * up + forward * AHEAD + out * OUT) * share
 		arm_rig.reach(side, target, forward, true)
 		# The hand stays in line with its forearm.
 		var before := (wrist - elbow).normalized()
