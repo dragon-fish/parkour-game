@@ -175,6 +175,8 @@ var _root_turn := Quaternion.IDENTITY
 var beam := DfBeamPose.new()
 ## The jump at a run.
 var leap := DfLeap.new()
+## Landed from a leap across and not yet running the way it is steered.
+var _off_leap := false
 var _swing_offset := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _head_yaw := 0.0
@@ -587,13 +589,25 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	state.walk_held = c.input.walk_held
 	state.pushing = c.input.move.length() > 0.01
 	state.tucked = c.posture.tucked
-	var aloft: bool = state.move == &"Falling" or (state.move == &"Jump" and state.variant == "")
+	# A dodge with forward held is a leap across; one with the strafe key alone is not.
+	var dodging := state.move == &"DodgeJump"
+	var aloft: bool = state.move == &"Falling" or dodging or (state.move == &"Jump" and state.variant == "")
 	if not aloft or state.tucked:
 		leap.end()
-	elif state.move != _last_move and _last_move == &"Walking" and speed >= DfLeap.FROM_SPEED and state.forward_arc:
+	elif state.move != _last_move and _last_move == &"Walking" and speed >= DfLeap.FROM_SPEED \
+			and (c.input.move.y > 0.01 if dodging else state.forward_arc):
 		leap.begin(DfLeap.pushing_foot(_playing))
 	leap.update(p_seconds, c.time_to_land)
 	state.leap = leap.foot
+	# A leap across comes down travelling outside the arc and is steered into it within a
+	# few steps. The sprint takes it up at once: through the jog's sideways clip, the hips
+	# swing to the front and out again.
+	if leap.foot >= 0:
+		_off_leap = true
+	elif state.move != &"Walking" or state.forward_arc or c.input.move.y <= 0.01:
+		_off_leap = false
+	elif _off_leap:
+		state.forward_arc = true
 
 	if step_round != "" and clips.has(step_round):
 		_once = step_round
@@ -639,10 +653,17 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	# direction, so the hips carry the way of travel. ZERO wherever the eight-way
 	# set is playing: those clips turn the hips themselves, and a turn on top of
 	# an authored one judders. Measured from where the hips face, which trails
-	# the view here.
-	var twisting := state.move == &"Walking" and speed > DfClipPolicy.RUN_REFERENCE * DfClipPolicy.SPEED_SCALE_MIN \
-		and state.forward_arc and _once == ""
-	var twist_wanted := _clamp_abs(_wrap(atan2(-v.x, -v.z) - body_yaw), LOWER_TWIST_LIMIT) if twisting else 0.0
+	# the view here. A leap keeps it: let go in the air, the legs swing round to the
+	# view and back again at the landing.
+	var leaping := state.leap >= 0
+	var twisting := (state.move == &"Walking" or leaping) and speed > DfClipPolicy.RUN_REFERENCE * DfClipPolicy.SPEED_SCALE_MIN \
+		and (state.forward_arc or leaping) and _once == ""
+	var across := _wrap(atan2(-v.x, -v.z) - body_yaw)
+	# The view swung round in the air: past this the legs would flick from one side to
+	# the other.
+	if leaping and absf(across) > deg_to_rad(120.0):
+		across = 0.0
+	var twist_wanted := _clamp_abs(across, deg_to_rad(DfLeap.HIPS_TURN_DEG) if leaping else LOWER_TWIST_LIMIT) if twisting else 0.0
 	# Eased: it swings 45 degrees the instant a strafe key goes down.
 	_twist += _clamp_abs(twist_wanted - _twist, HEAD_RATE * p_seconds)
 
@@ -853,15 +874,17 @@ func _turn_head() -> void:
 	# [PKG] The hips first: turning them carries the legs, and the chest with
 	# them; the chest takes that straight back off, so the turn is at the waist.
 	_turn_bone(_hips, _twist, 0.0, right, poses.turn("Hips", _root_turn))
+	# In a leap the chest goes some of the way with the hips; the head does not.
+	var with_hips := _twist * leap.chest_share
 	for i in n:
 		var b := _spine[i]
-		_turn_bone(b, (spine_yaw - _twist) * float(i + 1) / total, spine_pitch * float(i + 1) / total, right,
+		_turn_bone(b, (spine_yaw + with_hips - _twist) * float(i + 1) / total, spine_pitch * float(i + 1) / total, right,
 			poses.turn(_names[b], _root_turn))
 	var m := float(_head.size())
 	for b in _head:
-		_turn_bone(b, (_head_yaw - spine_yaw) / m, (_head_pitch - spine_pitch) / m, right,
+		_turn_bone(b, (_head_yaw - spine_yaw - with_hips) / m, (_head_pitch - spine_pitch) / m, right,
 			poses.turn(_names[b], _root_turn))
-	leap.pose_limbs(_sampled, right, worn.third_person)
+	leap.pose_limbs(_sampled, right.rotated(Vector3.UP, with_hips), right.rotated(Vector3.UP, _twist), worn.third_person)
 	if poses.touches_limbs:
 		for limb in _limbs:
 			_turn_bone(limb[1], 0.0, 0.0, right, poses.turn(limb[0], _root_turn))

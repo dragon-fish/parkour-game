@@ -163,7 +163,8 @@ func candidates(state: BodyState) -> Array:
 		"Coil":
 			return COIL.duplicate()
 		"DodgeJump":
-			return _join(_side(state, "Dodge_Left", "Dodge_Right"), ["Jump_Start", "Idle"])
+			var dodge := _join(_side(state, "Dodge_Left", "Dodge_Right"), ["Jump_Start", "Idle"])
+			return _join([DfLeap.NAMES[state.leap]], dodge) if state.leap >= 0 else dodge
 		"SpringBoard":
 			return AIRBORNE.duplicate() if state.variant == "rise" else ["StepUp", "Jump_Start", "Idle"]
 		"SpeedVault":

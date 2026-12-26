@@ -30,6 +30,10 @@ static var REACH_LATE := 1.6
 ## be the highest the hand comes: the eye has little else to know it by.
 static var EYE_ARM_LESS_DEG := 16.0
 static var EYE_LIFT_LESS := 0.35
+## A leap across the way the body faces: the most the hips turn to it, degrees, and the
+## share of that the chest turns with them.
+static var HIPS_TURN_DEG := 60.0
+static var CHEST_SHARE := 0.35
 ## The speed, m/s, a jump or a walk off an edge is a leap from.
 static var FROM_SPEED := 3.6
 
@@ -50,6 +54,8 @@ var progress := 0.0
 
 ## The share of the running arms' lift kept, for the eye.
 var lift := 1.0
+## The share of the hips' turn the chest has now.
+var chest_share := 0.0
 
 var _time := 0.0
 var _remaining := 0.0
@@ -103,6 +109,7 @@ func end() -> void:
 func update(seconds: float, time_to_land: Callable) -> void:
 	var kept := 1.0 - EYE_LIFT_LESS * progress if foot >= 0 else 1.0
 	lift += (kept - lift) * (1.0 - exp(-seconds / RELEASE_EASE))
+	chest_share += ((CHEST_SHARE if foot >= 0 else 0.0) - chest_share) * (1.0 - exp(-seconds / RELEASE_EASE))
 	if foot < 0:
 		_open += -_open * (1.0 - exp(-seconds / RELEASE_EASE))
 		return
@@ -128,15 +135,16 @@ func place(playing: DfClip) -> void:
 	if foot >= 0 and playing != null and playing.name in NAMES:
 		playing.time = playing.from + playing.seconds * pow(progress, REACH_LATE)
 
-## Opens the limbs of `pose`, about the body's own `right`; `outside` is the view's.
-func pose_limbs(pose: DfPoseBuffer, right: Vector3, outside: bool) -> void:
+## Opens the limbs of `pose`: the arms about the chest's `right`, the legs about the
+## hips', which face the way of travel; `outside` is the view's.
+func pose_limbs(pose: DfPoseBuffer, right: Vector3, hips_right: Vector3, outside: bool) -> void:
 	if _open < 1e-3 or _bones.is_empty():
 		return
 	var back: Array = _bones[_way]
 	var front: Array = _bones[1 - _way]
-	_turn(pose, front[0], right, FRONT_THIGH_DEG)
-	_turn(pose, front[1], right, -FRONT_KNEE_DEG)
-	_turn(pose, back[0], right, -BACK_THIGH_DEG)
+	_turn(pose, front[0], hips_right, FRONT_THIGH_DEG)
+	_turn(pose, front[1], hips_right, -FRONT_KNEE_DEG)
+	_turn(pose, back[0], hips_right, -BACK_THIGH_DEG)
 	# The arms cross the legs: the pushing foot's side is the arm in front.
 	_turn(pose, back[2], right, FRONT_ARM_DEG - (0.0 if outside else EYE_ARM_LESS_DEG))
 	_turn(pose, front[2], right, -BACK_ARM_DEG)
