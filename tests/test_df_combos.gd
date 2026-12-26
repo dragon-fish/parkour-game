@@ -14,7 +14,7 @@ const MISSED_CUE_TICKS := 600
 const RUNS := [
 	{chain = [&"WallRun", &"Jump", &"Grab"], kick = 15.5},
 	{chain = [&"WallRun", &"Jump", &"Grab"], turn = 15.4, delay = 6},
-	{chain = [&"WallClimb", &"Turn180", &"Jump", &"SpeedVault"], climb = 10},
+	{chain = [&"WallClimb", &"Turn180", &"Jump", &"SpeedVault"], climb = 10, settle = 135},
 	{chain = [&"WallRun", &"Jump", &"WallClimb", &"Grab"], kick = 14.6},
 	{chain = [&"WallRun", &"Jump", &"WallClimb", &"Turn180", &"Jump", &"SpeedVault", &"Grab"], turn = 14.1, delay = 4, climb = 6},
 	{chain = [&"Grab", &"Crouch", &"Walking", &"Jump", &"Coil", &"Crouch"], window = true},
@@ -86,7 +86,8 @@ func _run_station(index: int) -> void:
 		_input.press_crouch()
 		_advance(10)
 		_input.release_crouch()
-	_advance(120 if plan.has("window") else 155)
+	# The forward key stays down: longer, and a body on the target walks off its far edge.
+	_advance(120 if plan.has("window") else plan.get("settle", 155))
 	if _missed:
 		fail_test("%s: missed cue: %s" % [station.name, " -> ".join(_chain)])
 		return
