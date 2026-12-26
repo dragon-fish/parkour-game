@@ -237,6 +237,8 @@ static func footer_label(text: String) -> Label:
 ## so the retention line reads the same everywhere -- a bare quit/restart
 ## button feels too abrupt without one final "are you sure" step. Backdrop
 ## click or the stay button hides the overlay; the go button runs `on_go`.
+## THE STAY BUTTON IS THE BRIGHT ONE. The go button is what loses something: DO NOT
+## give it the brand colour, which everywhere else marks the button to press.
 ## Caller add_child()s the result
 ## and re-shows it with `visible = true` on later opens.
 const LEAVE_QUESTION := "你确定吗？没有保存的状态都会丢失。"
@@ -285,7 +287,7 @@ static func confirm_dialog(question_text: String, stay_text: String,
 	row.add_theme_constant_override("separation", 20.0)
 	column.add_child(row)
 
-	var stay := confirm_button(stay_text, Color(0.55, 0.62, 0.72),
+	var stay := confirm_button(stay_text, BRAND_RED,
 		func() -> void: overlay.visible = false)
 	row.add_child(stay)
 	# FOCUSED WHENEVER IT IS UP, on the harmless answer: the menu behind still
@@ -294,7 +296,7 @@ static func confirm_dialog(question_text: String, stay_text: String,
 	overlay.visibility_changed.connect(func() -> void:
 		if stay.is_visible_in_tree():
 			stay.grab_focus())
-	row.add_child(confirm_button(go_text, BRAND_RED, on_go))
+	row.add_child(confirm_button(go_text, Color(0.55, 0.62, 0.72), on_go))
 	return overlay
 
 static func confirm_button(text: String, bg: Color, handler: Callable) -> Button:
