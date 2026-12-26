@@ -198,6 +198,13 @@ func _shuffle(dt: float) -> float:
 		_last_side = _side
 	return along * line_cfg.shuffle_speed
 
+## The keys on a beam: x leans to the right of the way faced, y travels along it.
+## [ME:CONFIRMED TdMove_Balance] they are the beam's own and not the view's. DO NOT
+## turn them by the view: a look aside then leaves the body no way to right itself.
+func _beam_keys() -> Vector2:
+	var keys: Vector2 = character.input.move
+	return Vector2.ZERO if keys.length() < 0.01 else keys.normalized()
+
 func pose() -> DfMovePose:
 	if name == MoveNames.BALANCE:
 		var reverse: bool = character.velocity.dot(_direction) < -0.01
@@ -249,11 +256,11 @@ func tick(dt: float) -> StringName:
 		if not c.body.sweep(delta).hit and not c.body.overlaps_at(c.body.position + delta):
 			_drop = outward * 4.0
 			return &""
-	var wish: Vector3 = c.wish_direction()
+	var keys := _beam_keys() if balance else Vector2.ZERO
 	if balance:
 		# Unstable equilibrium: move into the high side to cancel accumulated
 		# angular velocity. A periodic gust keeps a motionless runner tipping.
-		var correction := wish.dot(lateral)
+		var correction := keys.x
 		var gust: float = 0.32 * sin(2.6 * c.moves.time)
 		_rate += (_lean / 0.8 ** 2 + correction * (2.5 + 5.5 * absf(_lean) ** 3) + gust) * dt
 		_lean += _rate * dt
@@ -269,7 +276,7 @@ func tick(dt: float) -> StringName:
 				_drop = lateral * (4.0 * signf(_lean))
 				return &""
 			_slipping += dt
-	var speed := wish.dot(_direction) * line_cfg.balance_speed if balance else _shuffle(dt)
+	var speed := keys.y * line_cfg.balance_speed if balance else _shuffle(dt)
 	offset += _sign * speed * dt
 	var sample := path.at(offset)
 	var position := _contact_on(path, sample.position)

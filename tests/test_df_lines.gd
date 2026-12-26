@@ -106,6 +106,27 @@ func test_a_beam_left_leaning_all_the_way_throws_the_body_off_and_a_correction_i
 			w.step(60)
 			assert_ne(c.moves.current_name, MoveNames.BALANCE)
 
+func test_the_keys_on_a_beam_are_the_beams_whatever_is_looked_at() -> void:
+	for look: int in [0, 60, 90, -90, 180]:
+		_fresh()
+		var c := w.character
+		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
+		_install([{kind = "balance", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)]}])
+		w.place(Vector3(0, 4, -3))
+		w.input.set_move(0, 1)
+		_until(MoveNames.BALANCE)
+		w.input.set_move(0, 0)
+		w.step(1)
+		c.yaw = deg_to_rad(look)
+		var z: float = c.footing.z
+		w.input.set_move(1, 0)
+		w.step(15)
+		assert_gt(c.moves.pose.lean, 0.02, "view %d" % look)
+		assert_almost_eq(c.footing.z, z, 0.01, "view %d" % look)
+		w.input.set_move(0, 1)
+		w.step(15)
+		assert_gt(z - c.footing.z, 0.3, "view %d" % look)
+
 func test_crouch_steps_off_a_beam_only_to_a_side_the_view_is_turned_to() -> void:
 	# Degrees left of the beam, and the side it is left by: 1 right, -1 left, 0 stays.
 	for look: Vector2i in [Vector2i(0, 0), Vector2i(20, 0), Vector2i(-20, 0), Vector2i(180, 0), Vector2i(-80, 1), Vector2i(80, -1)]:
