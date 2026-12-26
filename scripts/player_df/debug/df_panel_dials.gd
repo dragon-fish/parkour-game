@@ -83,7 +83,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
 	dials.add_group("蹲下起立", DfDials.static_fields(DfFigure, ["CROUCH_RATE"]))
 	dials.add_group("跨步跳", DfDials.static_fields(DfLeap, ["FRONT_THIGH_DEG", "FRONT_KNEE_DEG", "BACK_THIGH_DEG", "FRONT_ARM_DEG",
-		"BACK_ARM_DEG", "PASS_TIME", "OPEN_TIME", "BOARD_PUSH", "KEPT", "REACH_LATE", "HIPS_TURN_DEG", "CHEST_SHARE", "EYE_ARM_LESS_DEG", "EYE_LIFT_LESS", "EDGE_OUT", "EDGE_OUT_WIDE", "EDGE_OUT_TIME", "EDGE_LIFT", "FROM_SPEED"]))
+		"BACK_ARM_DEG", "PASS_TIME", "OPEN_TIME", "BOARD_PUSH", "KEPT", "REACH_LATE", "GATHERED_BY", "HIPS_TURN_DEG", "CHEST_SHARE", "EYE_ARM_LESS_DEG", "EYE_LIFT_LESS", "EDGE_OUT", "EDGE_OUT_WIDE", "EDGE_OUT_TIME", "EDGE_LIFT", "FROM_SPEED"]))
 	dials.add_group("侧跳甩手", DfDials.static_fields(DfDodgeArms, ["RATE", "LIFT", "LIFT_HELD", "LIFT_GONE", "LIFT_BACK", "COME", "GO"]))
 	dials.add_group("横移歪头", DfDials.static_fields(DfViewNod, ["STRAFE_ROLL_DEG", "STRAFE_ROLL_SPEED_REF", "STRAFE_ROLL_SMOOTH"]))
 	dials.add_group("侧跳歪头", DfDials.static_fields(DfViewNod, ["DODGE_ROLL_DEG", "DODGE_ROLL_RISE", "DODGE_ROLL_RECOVER"]))

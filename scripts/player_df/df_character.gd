@@ -939,6 +939,14 @@ func time_to_land() -> float:
 		time += FLIGHT_STEP
 	return FLIGHT_MOST
 
+## Seconds until the body is `depth` metres under where it left the ground, falling
+## free; 0 once it is. For presentation.
+func time_to_fall(depth: float) -> float:
+	var left := depth - fall.fall_height
+	if left <= 0.0:
+		return 0.0
+	return (velocity.y + sqrt(velocity.y * velocity.y + 2.0 * effective_gravity * left)) / effective_gravity
+
 ## What a body in flight comes up against within `seconds`, chest first, by its arc from
 ## here: a wall, a ladder, a pipe. {point, way, time}, `way` level and into it; empty for
 ## nothing, or a floor first. For presentation.

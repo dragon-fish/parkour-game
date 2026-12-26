@@ -48,6 +48,10 @@ static var EDGE_OUT_TIME := 0.2
 static var EDGE_LIFT := 0.5
 ## How late the foot reaches down for the ground: 1 evenly over the flight, more later.
 static var REACH_LATE := 1.6
+## Metres under where the flight began by which the limbs are in and the foot is down,
+## ground in sight or none. DO NOT wait on the landing alone: off a tall building it is
+## seconds away, and the body falls wide open until it is out of control all at once.
+static var GATHERED_BY := 6.0
 ## Degrees less the front arm goes forward seen from the eye, where it is lifted
 ## already (DfRunArms), and the share of that lift gone by the landing. The push has to
 ## be the highest the hand comes: the eye has little else to know it by.
@@ -71,6 +75,8 @@ const STAND := 0.64
 const TREAD: Array[float] = [0.64, 0.58]
 const NAMES := ["Leap_L", "Leap_R"]
 const RELEASE_EASE := 0.08
+## Seconds a pushed leap takes to go over to the tread.
+const TREAD_TIME := 0.4
 ## Seconds between looks at where the flight comes down.
 const LOOK_AHEAD_EVERY := 0.1
 
@@ -102,6 +108,10 @@ var _board_to := 0.0
 var _board_time := 0.0
 var _board_for := 0.0
 
+## No ground in sight before the limbs have to be in, and how far the pushed leap has
+## gone over to an edge's tread for it, 0 to 1.
+var _bottomless := false
+var _tread := 0.0
 var _time := 0.0
 var _remaining := 0.0
 var _look_in := 0.0
@@ -173,6 +183,8 @@ func begin(side: int, playing: DfClip, pushed := true, stride := 0.0) -> void:
 	progress = 0.0
 	_look_in = 0.0
 	_opened_at = 0.0
+	_bottomless = false
+	_tread = 0.0
 
 ## The step `phase` of a spring board begins, `seconds` long, on from where `playing` has
 ## the legs: the next foot comes down on the plant as the body gets there.
@@ -193,8 +205,9 @@ func step_on(phase: String, playing: DfClip, seconds: float) -> void:
 func end() -> void:
 	foot = -1
 
-## `time_to_land` is asked for the seconds left of the flight.
-func update(seconds: float, time_to_land: Callable) -> void:
+## `time_to_land` is asked for the seconds left of the flight, `time_to_fall` for those
+## until it is a number of metres under where it began.
+func update(seconds: float, time_to_land: Callable, time_to_fall: Callable) -> void:
 	var kept := 1.0
 	if foot >= 0:
 		kept = 1.0 - EYE_LIFT_LESS * progress if _push > 0.0 else EDGE_LIFT
@@ -219,7 +232,13 @@ func update(seconds: float, time_to_land: Callable) -> void:
 	_remaining -= seconds
 	if _look_in <= 0.0:
 		_look_in = LOOK_AHEAD_EVERY
-		_remaining = time_to_land.call()
+		var landing: float = time_to_land.call()
+		var deep: float = time_to_fall.call(GATHERED_BY)
+		_bottomless = deep < landing
+		_remaining = minf(landing, deep)
+	# A footfall is a wide step: with no ground to meet it, the foot goes on in under the
+	# body. Gone over to slowly, and back when the ground shows.
+	_tread = move_toward(_tread, 1.0 if _bottomless else 0.0, seconds / TREAD_TIME)
 	# The rest of the way over the rest of the time: a landing seen wrong at first is
 	# made up for, never jumped to.
 	progress += (1.0 - progress) * clampf(seconds / maxf(_remaining + seconds, 1e-3), 0.0, 1.0)
@@ -254,11 +273,12 @@ func place(playing: DfClip) -> void:
 		playing.time = lerpf(_pass_from, playing.from + playing.seconds * _held, _time / _pass)
 	else:
 		# Off an edge the tread goes on all the way, evenly.
-		var last := 1.0 if _push > 0.0 else playing.animation.length * (TREAD[foot] - STRIDE) / playing.seconds
-		var late := REACH_LATE if _push > 0.0 else 1.0
+		var tread := smoothstep(0.0, 1.0, _tread) if _push > 0.0 else 1.0
+		var last := lerpf(1.0, playing.animation.length * (TREAD[foot] - STRIDE) / playing.seconds, tread)
+		var late := lerpf(REACH_LATE, 1.0, tread)
 		var at := playing.from + playing.seconds * lerpf(_held, last, pow((progress - _passed_at) / maxf(1.0 - _passed_at, 1e-3), late))
 		# The right foot's step runs over the sprint's end: past it the clip only holds.
-		playing.time = at if _push > 0.0 else fposmod(at, playing.animation.length)
+		playing.time = at if tread <= 0.0 else fposmod(at, playing.animation.length)
 
 ## Opens the limbs of `pose`: the arms about the chest's `right`, the legs about the
 ## hips', which face the way of travel; `outside` is the view's.
