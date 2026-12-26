@@ -296,7 +296,22 @@ func tick(dt: float) -> StringName:
 	c.velocity = _exit_direction * _exit_speed
 	# Not declared grounded here: past a thin obstacle the end may be over open
 	# air. The floor is asked for, not assumed.
-	return MoveNames.WALKING if c.body.probe_floor(true) else MoveNames.FALLING
+	if not c.body.probe_floor(true):
+		return MoveNames.FALLING
+	if _lands_on_top and vault.onto_exit_along_input:
+		c.velocity = _onto_exit_velocity()
+	return MoveNames.WALKING
+
+## What a body set down on top leaves with: the vault's speed the way the keys
+## point NOW, and without the forward key only what of it goes along the view. DO
+## NOT hand it back along the way in whatever the view: a jump on landing adds
+## next to nothing of its own, so with the view turned on the way up it goes off
+## sideways, as if shoved.
+func _onto_exit_velocity() -> Vector3:
+	var c = character
+	if c.input.move.y > 0.0:
+		return c.wish_direction() * _exit_speed
+	return c.forward * maxf(_exit_direction.dot(c.forward), 0.0) * _exit_speed
 
 func exit(to_name: StringName) -> void:
 	super.exit(to_name)

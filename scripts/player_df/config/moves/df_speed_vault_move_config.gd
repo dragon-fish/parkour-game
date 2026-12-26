@@ -132,6 +132,10 @@ func body_lengths() -> PackedStringArray:
 ## PKG vault_exit_forward: how far past the found point (top, or floor beyond)
 ## the path ends, along the exit direction, metres.
 @export var exit_forward := 0.6
+## Not dfgk's: a vault ONTO something leaves the way the keys and the view point
+## as it ends, not the way it came in. See DfGrabMoveConfig.mantle_exit_along_input,
+## the same for the pull-up.
+@export var onto_exit_along_input := true
 ## PKG approach_timeout: seconds the ballistic approach waits for contact
 ## before giving up.
 @export var approach_timeout := 0.6
