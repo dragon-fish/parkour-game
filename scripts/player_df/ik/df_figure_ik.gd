@@ -47,6 +47,7 @@ var arm_rig: DfLegRig
 var stride := DfStrideWarp.new()
 var swing_legs := DfSwingLegs.new()
 var run_arms := DfRunArms.new()
+var reach_ahead := DfReachAhead.new()
 ## Null until the figure is given a world (set_world()).
 var placement: DfFootPlacement = null
 var hands: DfHandGrip = null
@@ -531,6 +532,7 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	if f.dodging != 0:
 		run_arms.weight = maxf(run_arms.weight, f.dodge_arms.weight)
 	run_arms.update(arm_rig, forward, f.view_pitch, speed, (f.on_foot or f.leap.foot >= 0 or f.dodging != 0) and not line_owns_arms and not f.worn.third_person, f.body_height / 1.8 * f.leap.lift * f.dodge_arms.lift(), f.seconds)
+	_reach_ahead(line_owns_arms)
 	if hand_grip and f.on_foot and not line_owns_arms \
 			and hands.weight < 1e-3 and _prop < 1e-3 and plant.weights[0] < 1e-3 and plant.weights[1] < 1e-3:
 		_touch_wall(forward)
@@ -591,6 +593,23 @@ func _bend_arms(line_owns_arms: bool) -> void:
 		if free > 0.0:
 			var inward := right * (1.0 if side == 0 else -1.0)
 			_relax_hand(side, inward, free)
+
+## The hands out to a bar the flight is about to catch.
+func _reach_ahead(line_owns_arms: bool) -> void:
+	var moves: DfMoveMachine = figure.character.moves
+	if not hand_grip or line_owns_arms or not moves.has(MoveNames.SWING):
+		reach_ahead.reset()
+		return
+	reach_ahead.update(figure.seconds, (moves.registered(MoveNames.SWING) as DfSwingMove).bar_ahead)
+	if reach_ahead.weight < 1e-3:
+		return
+	var along := reach_ahead.pose_arms(arm_rig, figure.body_height / 1.8)
+	for side in 2:
+		var ahead := along[side]
+		var palm := reach_ahead.way() - ahead * reach_ahead.way().dot(ahead)
+		# Straight under the bar, or level with it, the palm still faces over it.
+		palm = palm.normalized() if palm.length() > 0.05 else Vector3.DOWN
+		_flatten_palm(side, ahead, reach_ahead.weight, palm)
 
 func _relax_hand(side: int, inward: Vector3, free: float) -> void:
 	var arm := arm_rig.legs[side]

@@ -60,9 +60,33 @@ func covers(edge: Vector3) -> bool:
 ## which it may catch, with nothing between. What is in front of such a bar is not
 ## to be taken hold of.
 func flown_to(seconds: float) -> bool:
+	return not _flight_to(seconds).is_empty()
+
+## The bar the flight is about to catch, for the hands to go out to: {point, way, time},
+## where it is held, the way the body comes at it and the seconds until then; empty when
+## none is caught within `seconds`.
+func bar_ahead(seconds: float) -> Dictionary:
+	var c = character
+	if c.moves.current_name not in [MoveNames.JUMP, MoveNames.FALLING] or not can_enter(MoveNames.SWING) \
+			or c.body.shape_height < c.standing_height - 0.001:
+		return {}
+	var found := _flight_to(seconds)
+	if found.is_empty():
+		return {}
+	var bar: DfLinePath = found.bar
+	var margin := minf(line_cfg.swing_end_margin, bar.length / 2.0)
+	var sample := bar.at(clampf(found.along, margin, bar.length - margin))
+	if _blocked(bar, found.hand, sample.position):
+		return {}
+	var normal := DfLinePath.right_of(sample.tangent)
+	return {point = sample.position, time = found.time,
+		way = normal * signf((sample.position - c.footing).dot(normal))}
+
+## flown_to()'s flight: {bar, along, hand, time} at the catch, or empty.
+func _flight_to(seconds: float) -> Dictionary:
 	var c = character
 	if c.grounded or c.input.crouch_held:
-		return false
+		return {}
 	var hand := _contact()
 	var speed: Vector3 = c.velocity
 	var dt := 0.05
@@ -72,7 +96,7 @@ func flown_to(seconds: float) -> bool:
 		speed.y -= c.effective_gravity * dt
 		var next := hand + speed * dt
 		if c.body.sweeper.raycast(hand, next).hit:
-			return false
+			return {}
 		hand = next
 		for bar: DfLinePath in paths:
 			if bar.ready_at > c.telemetry.tick:
@@ -80,8 +104,8 @@ func flown_to(seconds: float) -> bool:
 			var along := bar.nearest(hand)
 			var sample := bar.at(along)
 			if hand.distance_squared_to(sample.position) <= bar.reach ** 2 and _accepts(bar, sample.position, sample.tangent, along):
-				return true
-	return false
+				return {bar = bar, along = along, hand = hand, time = t}
+	return {}
 
 func _attach() -> void:
 	var c = character

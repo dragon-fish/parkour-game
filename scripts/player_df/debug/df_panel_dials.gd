@@ -87,6 +87,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 	dials.add_group("侧跳甩手", DfDials.static_fields(DfDodgeArms, ["RATE", "LIFT", "LIFT_HELD", "LIFT_GONE", "LIFT_BACK", "COME", "GO"]))
 	dials.add_group("横移歪头", DfDials.static_fields(DfViewNod, ["STRAFE_ROLL_DEG", "STRAFE_ROLL_SPEED_REF", "STRAFE_ROLL_SMOOTH"]))
 	dials.add_group("侧跳歪头", DfDials.static_fields(DfViewNod, ["DODGE_ROLL_DEG", "DODGE_ROLL_RISE", "DODGE_ROLL_RECOVER"]))
+	dials.add_group("伸手够杆", DfDials.static_fields(DfReachAhead, ["AHEAD", "LET_GO", "EXTENT"]))
 	dials.add_group("跑步摆手", DfDials.static_fields(DfRunArms, ["UP", "AHEAD", "OUT", "GONE_DOWN_DEG", "MORE_UP", "MORE_UP_DEG", "FROM_SPEED", "FULL_SPEED", "EASE"]))
 	var line: DfLineMoveConfig = c.move(DfLineMoveConfig)
 	var beam := DfDials.static_fields(DfBeamView, ["ROLL_DEG", "ROLL_OUTSIDE", "ROLL_EARLY", "ROLL_EASE", "STEP_DEG",
