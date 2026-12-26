@@ -242,8 +242,7 @@ func candidates(state: BodyState) -> Array:
 			if state.variant == "wall":
 				return _join(["WallRun_Jump_L"], AIRBORNE)
 			# [PKG] In the air the turn is a passenger's descent, LiftAir_Fall_Air,
-			# finished by the landing on the back (LayOnGround). A standing jump
-			# turned round lands on its feet out of it.
+			# finished by the landing on the back (LayOnGround).
 			if state.variant == "ground":
 				return ["Turn180_R", "Turn180_L", "Idle"]
 			return _join(["LiftAir_Fall_Air"], AIRBORNE)

@@ -9,9 +9,10 @@ extends DfAirborneMove
 #   on falling while the view comes round, and a jump pressed within the kick
 #   window leaves at once, out along the wall's normal: a climb's jump off a
 #   wall ahead, a wall kick off one beside. Otherwise it drops.
-# - In the air off no wall (out of an airborne move): a passenger. No steering,
-#   nothing to catch; it ends by landing or by losing control, and a flight
-#   still going the way the body faced lands on its back.
+# - In the air off no wall (out of an airborne move): only for a body going the
+#   way it faces, as ME; a jump on the spot has no turn in it and the key does
+#   nothing. A passenger: no steering, nothing to catch; it ends by losing
+#   control or by landing on the back.
 # - On the ground: the entry velocity bleeds to nothing over the turn, and the
 #   sprint budget is cut to the keep ceiling.
 #
@@ -24,7 +25,8 @@ extends DfAirborneMove
 ## entry angle: head-on, the usual case, would leave it to float noise.
 const CLOCKWISE := -1.0
 ## PKG FORWARD_TRAVEL_M_S: below this a body is not going forward, it is
-## drifting (a standing jump has a few centimetres a second of its own). Not a
+## drifting (a standing jump has a few centimetres a second of its own), and is
+## not turned in the air. Not a
 ## speed gate: any real forward jump clears it many times over.
 const FORWARD_TRAVEL := 0.5
 
@@ -75,6 +77,9 @@ func offer(from: DfMove) -> bool:
 		_found_ahead = ahead != null
 	else:
 		_found_mode = MODE_AIR if from is DfAirborneMove and not c.grounded else MODE_GROUND
+	# [ME:CONFIRMED decompile] TdMove_180TurnInAir.CanDoMove asks for the same.
+	if _found_mode == MODE_AIR and c.velocity.dot(facing) <= FORWARD_TRAVEL:
+		return refuse("not going forward")
 	if not c.consume_buffered_turn():
 		return refuse("no turn pressed")
 	return true
@@ -90,10 +95,9 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_entry_velocity = Vector3(c.velocity.x, 0.0, c.velocity.z)
 	_normal = Vector3.ZERO
 	_target_yaw = DfCharacter.wrap_angle(c.yaw + CLOCKWISE * PI)
-	# PKG: turned round in the air while travelling the way it WAS facing, the
-	# flight ends on the body's back (DfLayOnGroundMove). Read before the sweep
-	# moves the facing.
-	if _mode == MODE_AIR and _entry_velocity.dot(c.forward) > FORWARD_TRAVEL:
+	# PKG: turned round in the air, always while travelling the way it WAS
+	# facing (offer()), the flight ends on the body's back (DfLayOnGroundMove).
+	if _mode == MODE_AIR:
 		c.back_landing_pending = true
 	c.sweep_look(CLOCKWISE * PI, _duration())
 

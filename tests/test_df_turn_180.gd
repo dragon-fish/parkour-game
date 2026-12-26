@@ -67,7 +67,7 @@ func test_in_the_air_off_any_wall_the_turn_is_a_passenger_and_a_forward_jump_tur
 	assert_almost_eq(c.velocity.z, vz, 1e-6)
 	assert_eq(_step_out(MoveNames.TURN_180), MoveNames.LAY_ON_GROUND)
 
-func test_a_standing_jump_turned_round_in_the_air_lands_on_its_feet() -> void:
+func test_a_jump_on_the_spot_is_not_turned_in_the_air() -> void:
 	_world()
 	var c := w.character
 	w.step(10)
@@ -76,8 +76,8 @@ func test_a_standing_jump_turned_round_in_the_air_lands_on_its_feet() -> void:
 	assert_eq(c.moves.current_name, MoveNames.JUMP)
 	w.input.press_turn()
 	w.step(1)
-	assert_eq(c.moves.current_name, MoveNames.TURN_180)
-	assert_eq(_step_out(MoveNames.TURN_180), MoveNames.WALKING)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_almost_eq(c.yaw, 0.0, 1e-6)
 
 func _forward_jump_onto_the_back() -> void:
 	_world()
