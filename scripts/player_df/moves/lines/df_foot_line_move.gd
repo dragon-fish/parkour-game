@@ -17,6 +17,8 @@ extends DfAlongLineMove
 
 ## The lean a body falls off a beam at, radians.
 const FALL_LEAN := PI / 10.0
+## Metres a body at that lean stands aside of the beam's middle.
+const LEAN_ASIDE := 0.15
 ## A thin body's half width.
 const THIN_HALF_WIDTH := 0.1
 ## How far above and below such a line its floor is looked for.
@@ -280,7 +282,7 @@ func tick(dt: float) -> StringName:
 		position += path.front * _aside
 	_direction = DfLinePath.flat(sample.tangent) * _sign
 	if balance:
-		position += lateral * (_lean * 0.15)
+		position += lateral * (_lean * LEAN_ASIDE)
 	if not _place(position, dt):
 		if not narrow:
 			return MoveNames.FALLING

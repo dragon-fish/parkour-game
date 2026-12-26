@@ -1,8 +1,8 @@
 class_name DfLinePose
 extends RefCounted
 
-# dfgk body/line-pose.ts: the hands and feet on a line -- ladder rungs, the
-# beam's centre line, a swing bar, a zipline handle, the wall behind a ledge
+# dfgk body/line-pose.ts: the hands and feet on a line (a beam's are
+# DfBeamPose's) -- ladder rungs, a swing bar, a zipline handle, the wall behind a ledge
 # walk. Targets are in world space on the worn rig.
 
 ## Metres from a ladder's middle to each upright, and half an upright's
@@ -18,10 +18,6 @@ const PIPE_HALF := 0.075
 ## degrees each finger joint is bent on it.
 const PIPE_ROUND := 0.6
 const PIPE_CURL := 30.0
-
-## Amplifies small corrections without changing the physics or the camera's bank.
-static func balance_tilt(lean: float) -> float:
-	return 0.32 * tanh(lean * 6.0)
 
 ## A diagonal hand/foot pair scored at the middle of its planted phase. From the
 ## body's proportions, not the animated shoulder's bob: a held rung must stay
@@ -136,7 +132,7 @@ static func _rung(origin: Vector3, grid: Dictionary, side: int, forward: Vector3
 	target.y = bottom + spacing * (start + (end - start) * t * t * (3.0 - 2.0 * t))
 	return target
 
-## Ladders, the beam, a ledge walk and two-handed rides: the contacts for
+## Ladders, a ledge walk and two-handed rides: the contacts for
 ## `move` from its pose. `feet` is where the body is drawn, `gait` the ladder's
 ## (LadderGait.update). Returns per hand {fingers, palm}, the ways a hand closed
 ## on what it holds points and faces, with `curl` where it does not make a fist,
@@ -159,20 +155,9 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 		var sign := 1.0 if side == 1 else -1.0
 		var arm := arms.legs[side]
 		var shoulder := p.world_position(arm.thigh)
-		var ankle := legs.pose.world_position(legs.legs[side].foot)
 		var target: Vector3
 		var fingers: Vector3
-		if move == "Balance":
-			# The wind tips the spine. The feet stay near the beam's centre line.
-			var lateral := (ankle - feet).dot(right)
-			var foot := ankle + right * (sign * 0.055 * scale - lateral)
-			legs.reach(side, foot, forward)
-			var angle := balance_tilt(0.0 if is_nan(pose.lean) else pose.lean) * 1.8
-			fingers = right * (sign * cos(angle))
-			fingers.y = -sign * sin(angle)
-			target = shoulder + fingers * (0.59 * scale) + forward * (0.08 * scale)
-			target.y -= 0.05 * scale
-		elif move == "Ladder" and anchor != null and pose.ladder != null and gait != null:
+		if move == "Ladder" and anchor != null and pose.ladder != null and gait != null:
 			var foot := _rung(feet, pose.ladder, 1 - side, forward, gait.height, gait.stride, gait.foot)
 			foot += right * (sign * (0.1 if pose.ladder.pipe else lerpf(0.16, RAIL_OUT, gait.sliding)) * scale) + forward * (0.21 * scale)
 			foot.y += 0.09 * scale + gait.slip

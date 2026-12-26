@@ -239,7 +239,11 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 		anchor = (anchor as Vector3) + figure.feet - figure.character.footing
 	var gait: Variant = _ladder_gait.update(move_pose, figure.feet.y, figure.body_height / 1.8, figure.seconds)
 	_bend_arms(contact in ["Ladder", "Swing", "Zipline", "Balance", "LedgeWalk"])
-	if contact != "":
+	if contact == "Balance":
+		_curl = 0.0
+		var ahead := Vector3(-sin(move_pose.facing), 0.0, -cos(move_pose.facing))
+		figure.beam.pose_limbs(figure.feet, ahead, Vector3(-ahead.z, 0.0, ahead.x), figure.body_height / 1.8, arm_rig, rig)
+	elif contact != "":
 		var grips := DfLinePose.pose_line(contact, move_pose, figure.body_height, figure.feet, anchor, arm_rig, rig, gait)
 		if hanging:
 			var straight := SWING_STRAIGHT if contact == "Swing" else HANG_STRAIGHT

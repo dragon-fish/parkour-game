@@ -171,7 +171,8 @@ var _lag_carried := 0.0
 var _chest_lag_carried := 0.0
 var _up := Vector3.UP
 var _root_turn := Quaternion.IDENTITY
-var _beam_tilt := 0.0
+## The body's lean on a beam.
+var beam := DfBeamPose.new()
 var _swing_offset := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _head_yaw := 0.0
@@ -850,16 +851,18 @@ func _turn_head() -> void:
 		for limb in _limbs:
 			_turn_bone(limb[1], 0.0, 0.0, right, poses.turn(limb[0], _root_turn))
 
-	# When balance is lost the spine carries both shoulders into the fall.
-	# Snapping it upright would jerk the hands despite the arm blend.
-	var lean_value := 0.0 if is_nan(_move_pose.lean) else _move_pose.lean
-	var tilt := 0.32 * tanh(lean_value * 6.0)
-	_beam_tilt += (tilt - _beam_tilt) * _ease(seconds, 0.09 if is_nan(_move_pose.lean) else 0.035)
-	if absf(_beam_tilt) > 1e-4 and n > 0:
+	# Eased off once the beam is left: snapping the spine upright would jerk the
+	# hands despite the arm blend.
+	beam.update(_move_pose.lean, seconds)
+	if not beam.idle() and n > 0:
 		var forward := Vector3(-sin(body_yaw), 0.0, -cos(body_yaw))
-		var lean := Quaternion(forward, _beam_tilt / float(n))
+		_sampled.turn_in_world(_hips, Quaternion(forward, beam.legs))
+		var lean := Quaternion(forward, (beam.waist - beam.legs) / float(n))
 		for b in _spine:
 			_sampled.turn_in_world(b, lean)
+		var level := Quaternion(forward, -beam.waist * DfBeamPose.HEAD_LEVEL / m)
+		for b in _head:
+			_sampled.turn_in_world(b, level)
 
 	# [PKG] set_clip_lift_cancelled. A clip that plays in place still lifts its
 	# HIPS as far as the real action rose (StepUp 0.48 m, SafetyVault 0.83,
