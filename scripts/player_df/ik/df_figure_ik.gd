@@ -46,6 +46,7 @@ var rig: DfLegRig
 var arm_rig: DfLegRig
 var stride := DfStrideWarp.new()
 var swing_legs := DfSwingLegs.new()
+var run_arms := DfRunArms.new()
 ## Null until the figure is given a world (set_world()).
 var placement: DfFootPlacement = null
 var hands: DfHandGrip = null
@@ -525,6 +526,8 @@ func _bend_arms(line_owns_arms: bool) -> void:
 	else:
 		hands.update(_ledge, _shoulders, f.scale_factor, f.seconds, _shimmy_travel, cycle)
 	var forward := Vector3(-sin(f.body_yaw), 0.0, -cos(f.body_yaw))
+	var speed := Vector2(f.velocity.x, f.velocity.z).length()
+	run_arms.update(arm_rig, forward, speed, f.on_foot and not line_owns_arms and not f.worn.third_person, f.body_height / 1.8, f.seconds)
 	if hand_grip and f.on_foot and not line_owns_arms \
 			and hands.weight < 1e-3 and _prop < 1e-3 and plant.weights[0] < 1e-3 and plant.weights[1] < 1e-3:
 		_touch_wall(forward)
