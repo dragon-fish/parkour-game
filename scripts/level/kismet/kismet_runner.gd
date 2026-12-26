@@ -127,6 +127,7 @@ const KNOCKDOWN_STANDS_S := 0.1
 
 ## Class -> how often a class with no meaning here was passed through.
 var unknown: Dictionary = {}
+var _veil: CutsceneVeil = null
 ## True while the consequences of a cutscene's END are run: see TdCheckpoint.
 var _carried: bool = false
 ## Seconds of a scripted hit's wash still to show.
@@ -1131,6 +1132,21 @@ func _leads_on(node: Dictionary, output: String) -> bool:
 	return (node["outs"] as Array).any(func(out: Dictionary) -> bool: return out["name"] == output and not (out["to"] as Array).is_empty())
 
 
+## Whether the cutscene playing is to be taken to its end now. One on the screen goes
+## under a white first (CutsceneVeil); one that runs on while the player plays has
+## nothing to hide, and DO NOT whiten the screen for it: the key is the jump.
+func _skips() -> bool:
+	var down := Input.is_physical_key_pressed(SKIP_KEY)
+	var player: Node = _player()
+	var own: Camera3D = player.get_camera() if player != null and player.has_method("get_camera") else null
+	if own == null or get_viewport().get_camera_3d() == own:
+		return down
+	if _veil == null:
+		_veil = CutsceneVeil.new()
+		add_child(_veil)
+	return _veil.offer(down)
+
+
 ## Whether there is anything of this sequence to WATCH: a cutscene whose
 ## characters are built is played out, one with nobody in it is played through.
 func _has_a_cast(node: Dictionary) -> bool:
@@ -1199,7 +1215,7 @@ func _advance_interp(id: String, delta: float) -> void:
 	# ... or the player has had enough of one that IS played out: the
 	# original's cutscenes are skipped with the jump key, and a skip is the
 	# sequence taken to its end (kismet.py, mark_cutscenes).
-	var skipped: bool = node.get("cutscene", false) and _has_a_cast(node) and Input.is_physical_key_pressed(SKIP_KEY)
+	var skipped: bool = node.get("cutscene", false) and direction > 0 and _has_a_cast(node) and _skips()
 	if node.get("cutscene", false) and direction > 0 and (skipped or not _has_a_cast(node)):
 		after = length
 		_seek_matinee(id, length)
