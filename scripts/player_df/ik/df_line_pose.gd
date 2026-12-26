@@ -212,8 +212,8 @@ static func pose_line(move: String, pose: DfMovePose, body_height: float, feet: 
 				target = (anchor as Vector3) + across * (sign * 0.23 * scale) - fingers * (0.07 * scale)
 				target -= (palm - fingers * palm.dot(fingers)).normalized() * (0.03 * scale)
 			grips[side] = {fingers = fingers, palm = palm}
-			# Keep the elbows behind the load line even at the top of the arc.
-			arms.ways[side] = right * sign * 0.65 + right.cross(fingers)
+			# DO NOT turn the elbows back or out: they then lead the hands onto the bar.
+			arms.ways[side] = DfReachAhead.under(fingers, right) + right * (sign * DfReachAhead.ELBOW_OUT)
 		else:
 			return grips
 		var soft := 1.0 - DfFigureIk.SWING_STRAIGHT if move == "Swing" else DfLegRig.SOFT_REACH

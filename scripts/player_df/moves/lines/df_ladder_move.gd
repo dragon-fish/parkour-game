@@ -174,6 +174,30 @@ func covers(edge: Vector3) -> bool:
 			return true
 	return false
 
+## The ladder or pipe the flight is about to catch, for the hands to stay up for:
+## {point, way, time}, as DfSwingMove.bar_ahead; empty when none is within `seconds`.
+## DO NOT look for one with a ray instead: it goes between the rungs.
+func ladder_ahead(seconds: float) -> Dictionary:
+	var c = character
+	if c.grounded or c.input.crouch_held or not can_enter(MoveNames.LADDER):
+		return {}
+	var hand := _contact()
+	var speed: Vector3 = c.velocity
+	var dt := 0.05
+	var t := 0.0
+	while t < seconds:
+		t += dt
+		speed.y -= c.effective_gravity * dt
+		hand += speed * dt
+		for candidate: DfLinePath in paths:
+			if candidate.ready_at > c.telemetry.tick:
+				continue
+			var along := candidate.nearest(hand)
+			var sample := candidate.at(along)
+			if _within(candidate, hand, sample) and _accepts(candidate, sample.position, sample.tangent, along):
+				return {point = sample.position, way = -candidate.front, time = t}
+	return {}
+
 ## For a transfer to another hold; see DfGrabTransferMove.
 func hold() -> Dictionary:
 	return {normal = path.front, hand = path.at(offset).position, ladder = path}

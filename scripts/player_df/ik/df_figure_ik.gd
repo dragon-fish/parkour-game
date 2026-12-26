@@ -261,6 +261,8 @@ func bend(move: StringName, move_pose: DfMovePose) -> void:
 		for side in 2:
 			if grips[side] != null:
 				_hold_with(side, grips[side].fingers, grips[side].palm, deg_to_rad(grips[side].get("curl", GRIP_CURL)) * _curl)
+		if contact == "Swing":
+			reach_ahead.hold(arm_rig, Vector3(-sin(move_pose.facing), 0.0, -cos(move_pose.facing)))
 	else:
 		_curl = 0.0
 	arm_rig.blend_contact(contact, figure.seconds, _arm_ease(contact))
@@ -594,22 +596,39 @@ func _bend_arms(line_owns_arms: bool) -> void:
 			var inward := right * (1.0 if side == 0 else -1.0)
 			_relax_hand(side, inward, free)
 
-## The hands out to a bar the flight is about to catch.
+## What the hands go out to, for DfReachAhead: a bar; off a bar, a ladder or a wall too.
+func _hold_ahead(seconds: float) -> Dictionary:
+	var character: DfCharacter = figure.character
+	var bar := (character.moves.registered(MoveNames.SWING) as DfSwingMove).bar_ahead(seconds)
+	if not bar.is_empty() or not reach_ahead.off_bar:
+		return bar
+	if character.moves.current_name not in [MoveNames.JUMP, MoveNames.FALLING]:
+		return {}
+	if character.moves.has(MoveNames.LADDER):
+		var ladder := (character.moves.registered(MoveNames.LADDER) as DfLadderMove).ladder_ahead(seconds)
+		if not ladder.is_empty():
+			return ladder
+	return character.wall_in_flight(seconds)
+
+## The hands out to a hold the flight is about to come to.
 func _reach_ahead(line_owns_arms: bool) -> void:
 	var moves: DfMoveMachine = figure.character.moves
 	if not hand_grip or line_owns_arms or not moves.has(MoveNames.SWING):
 		reach_ahead.reset()
+		reach_ahead.reset_arms()
 		return
-	reach_ahead.update(figure.seconds, (moves.registered(MoveNames.SWING) as DfSwingMove).bar_ahead)
-	if reach_ahead.weight < 1e-3:
+	reach_ahead.update(figure.seconds, figure.grounded, _hold_ahead)
+	if not reach_ahead.at_work:
+		reach_ahead.reset_arms()
 		return
-	var along := reach_ahead.pose_arms(arm_rig, figure.body_height / 1.8)
+	var along := reach_ahead.pose_arms(arm_rig, figure.worn.third_person)
 	for side in 2:
 		var ahead := along[side]
 		var palm := reach_ahead.way() - ahead * reach_ahead.way().dot(ahead)
 		# Straight under the bar, or level with it, the palm still faces over it.
 		palm = palm.normalized() if palm.length() > 0.05 else Vector3.DOWN
-		_flatten_palm(side, ahead, reach_ahead.weight, palm)
+		# Loose in line with the forearm while it is thrown, opened to the bar at the end.
+		_flatten_palm(side, ahead, smoothstep(0.3, 1.0, reach_ahead.share(side)), palm)
 
 func _relax_hand(side: int, inward: Vector3, free: float) -> void:
 	var arm := arm_rig.legs[side]

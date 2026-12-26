@@ -939,6 +939,31 @@ func time_to_land() -> float:
 		time += FLIGHT_STEP
 	return FLIGHT_MOST
 
+## What a body in flight comes up against within `seconds`, chest first, by its arc from
+## here: a wall, a ladder, a pipe. {point, way, time}, `way` level and into it; empty for
+## nothing, or a floor first. For presentation.
+func wall_in_flight(seconds: float) -> Dictionary:
+	var up := Vector3.UP * (standing_height * 0.75)
+	var at := footing
+	var v := velocity
+	var time := 0.0
+	while time < seconds:
+		var next := v
+		next.y = maxf(v.y - effective_gravity * FLIGHT_STEP, -config.air.terminal_velocity)
+		var to := at + (v + next) * (0.5 * FLIGHT_STEP)
+		v = next
+		# Its own half width further: the chest stops that far off.
+		var ahead := Vector3(v.x, 0.0, v.z).normalized() * body.shape_half_width
+		var hit: DfShapeSweeper.Hit = body.sweeper.raycast(at + up, to + up + ahead)
+		if hit.hit and absf(hit.normal.y) < 0.5:
+			return {point = hit.point, time = time,
+				way = -Vector3(hit.normal.x, 0.0, hit.normal.z).normalized()}
+		if v.y <= 0.0 and body.sweeper.raycast(at + Vector3.UP * 0.1, to).hit:
+			return {}
+		at = to
+		time += FLIGHT_STEP
+	return {}
+
 ## dfgk core math wrapAngle(): an angle brought into (-PI, PI].
 static func wrap_angle(radians: float) -> float:
 	var wrapped := fposmod(radians, TAU)
