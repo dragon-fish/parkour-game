@@ -10,8 +10,7 @@ extends CanvasLayer
 # let it see layer 1 instead: that is the world.
 #
 # Seen from the BODY's front quarter, not the view's, so a turn of the head
-# shows as one. Lit by an ambient fill of its own, as dfgk's inset light; the
-# world's lights still reach it here.
+# shows as one. Unlit: it is there for the pose.
 
 ## dfgk's viewport: x, y from the bottom-left, width, height, shares of the screen.
 const VIEWPORT := Rect2(0.0, 0.06, 0.2, 0.36)
@@ -47,6 +46,8 @@ func _init(first_layers: int, third_layers: int) -> void:
 	add_child(_container)
 	_viewport = SubViewport.new()
 	_viewport.transparent_bg = true
+	# The levels' lights are as bright as their exposure undoes, which does not run here.
+	_viewport.debug_draw = Viewport.DEBUG_DRAW_UNSHADED
 	_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	_container.add_child(_viewport)
 	camera = Camera3D.new()
@@ -55,10 +56,12 @@ func _init(first_layers: int, third_layers: int) -> void:
 	camera.cull_mask = third_layers | DOLL_LAYER
 	var environment := Environment.new()
 	environment.background_mode = Environment.BG_CLEAR_COLOR
-	environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	environment.ambient_light_color = Color(0.7, 0.7, 0.72)
-	environment.ambient_light_energy = 0.58
 	camera.environment = environment
+	# DO NOT leave these to the world's: its compositor (me_tone_map.gd) keeps ONE
+	# adapted exposure, and a second camera running it feeds that this dark inset,
+	# so the player's own view flickers.
+	camera.compositor = Compositor.new()
+	camera.attributes = CameraAttributesPractical.new()
 	_viewport.add_child(camera)
 	visible = false
 
