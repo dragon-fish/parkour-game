@@ -697,6 +697,7 @@ func apply_settings(settings: Dictionary) -> void:
 	config.view.mouse_sensitivity = float(settings.get("sensitivity", config.view.mouse_sensitivity))
 	config.view.fov_base = float(settings.get("fov", config.view.fov_base))
 	_view.ragdoll_eye = bool(settings.get("ragdoll_first_person", false))
+	_view.ragdoll_eye_from_chase = bool(settings.get("ragdoll_first_person_from_chase", false))
 
 # --- contract: body presentation -------------------------------------------
 

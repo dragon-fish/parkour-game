@@ -27,9 +27,11 @@ extends Node3D
 # pelvis (DfDeathRagdoll.orbit(): the place eased, the direction the mouse's,
 # turned toward where it flies), and the eye view rides its head, from the first
 # dying frame on the clip's head, with the head hidden and the look locked.
-# Which of the two is the setting's alone (`ragdoll_eye`), for every cause of
-# death and whichever view the player was alive in. V changes it at any time until the respawn, and the setting
-# with it.
+# Which of the two is a setting for each view the player was alive in
+# (`ragdoll_eye`, `ragdoll_eye_from_chase`), for every cause of death. DO NOT make
+# them one: a player mostly in the eye, out in the chase view for once, is then
+# thrown into the head by dying. V changes the view of this death at any time until
+# the respawn, and the setting it was taken from with it.
 
 ## [PKG CameraRig third person] The chase camera hangs off the same rig as the
 ## eye -- the steps eased out, the head's movement ridden -- pulled back over
@@ -64,8 +66,10 @@ var show_doll := false
 ## The death ragdoll (DfDeathRagdoll) of this death, from the death to the
 ## respawn; its camera takes over once its doll has the body.
 var ragdoll: DfDeathRagdoll = null
-## The settings page's 「第一人称布娃娃」: every death is seen from the head.
+## The settings page's two: whether a death met in the eye view, and one met in the
+## chase view, is seen from the head.
 var ragdoll_eye := false
+var ragdoll_eye_from_chase := false
 ## Whether this death is seen from the head; null until one has a ragdoll.
 var _death_inside: Variant = null
 ## This death was seen from the head at some time: the way out starts at it.
@@ -138,16 +142,20 @@ var chase: bool:
 			player.character.view_from_outside = on
 
 ## V: the view the player chose, kept. While dead it is the ragdoll's view that is
-## chosen, and kept as the setting (`ragdoll_eye`); the living view stays.
+## chosen, and kept as the setting for the living view, which stays.
 func toggle_chase() -> void:
 	if player == null:
 		return
 	if player.rules.dead:
 		if _death_inside != null:
 			_death_inside = not _death_inside
-			ragdoll_eye = _death_inside
 			var settings := SettingsStore.load_settings()
-			settings.ragdoll_first_person = ragdoll_eye
+			if chase:
+				ragdoll_eye_from_chase = _death_inside
+				settings.ragdoll_first_person_from_chase = ragdoll_eye_from_chase
+			else:
+				ragdoll_eye = _death_inside
+				settings.ragdoll_first_person = ragdoll_eye
 			SettingsStore.save_settings(settings)
 		return
 	chase = not chase
@@ -201,7 +209,7 @@ func frame(alpha: float, seconds: float) -> void:
 	var physical: DfDeathRagdoll = ragdoll if ragdoll != null and ragdoll.corpse != null else null
 	var chase_on := chase
 	if dead and ragdoll != null and _death_inside == null:
-		_death_inside = ragdoll_eye
+		_death_inside = ragdoll_eye_from_chase if chase_on else ragdoll_eye
 	var to_head: bool = dead and ragdoll != null and _death_inside
 	_through_head = _through_head or to_head
 	# On the way back in the death camera goes on aiming until the head has the view.

@@ -57,7 +57,9 @@ const PLAYER_MODEL_LABELS := {"me": "ME 原味", "df": "DF 特调"}
 var show_player_model := false
 
 ## Stepper rows that are an on/off switch.
-const _SWITCH_KEYS := ["ragdoll_first_person", "physics_props", "run_timer"]
+const _SWITCH_KEYS := ["ragdoll_first_person", "ragdoll_first_person_from_chase", "physics_props", "run_timer"]
+## Those whose two states are the views, on for first person.
+const _VIEW_SWITCH_KEYS := ["ragdoll_first_person", "ragdoll_first_person_from_chase"]
 
 ## Rows that are a BUTTON rather than a value: they do something once and have
 ## nothing to save. THE THIRD ROW KIND -- before this there were only steppers
@@ -72,7 +74,8 @@ const _ROWS := [
 	{"key": "sensitivity", "label": "鼠标灵敏度", "desc": "调整视角转动的鼠标灵敏度。"},
 	{"key": "fov", "label": "视野 FOV", "desc": "调整摄像机基准视野角度。"},
 	{"key": "volume", "label": "总音量", "desc": "调整主音量大小。"},
-	{"key": "ragdoll_first_person", "label": "第一人称布娃娃", "desc": "开启后，不论怎么死、死前是什么视角，都从角色头上看着身体摔下去；关闭则一律用第三人称。死亡期间随时可以按切换视角键换过来，这个设置会跟着改。只对“DF 特调”动作模式生效。"},
+	{"key": "ragdoll_first_person", "label": "第一人称死亡视角", "desc": "用第一人称游玩时死亡，用哪个视角看布娃娃。第一人称从角色头上看着身体摔下去，第三人称在旁边看，不容易晕。死亡期间按切换视角键可以换过来，这个设置会跟着改。只对“DF 特调”动作模式生效。"},
+	{"key": "ragdoll_first_person_from_chase", "label": "第三人称死亡视角", "desc": "用第三人称游玩时死亡，用哪个视角看布娃娃，和上一项互不影响。死亡期间按切换视角键可以换过来，这个设置会跟着改。只对“DF 特调”动作模式生效。"},
 	{"key": "physics_props", "label": "物理模拟", "desc": "布料会随风飘动、被人推开，纸箱可以撞开。关闭后布料停在原本的形状，纸箱不再移动，能提高帧数。"},
 	{"key": "run_timer", "label": "显示速通计时器", "desc": "游玩章节时在屏幕右下角显示本章用时和水平时速，计时停住时用时会闪烁，到达存档点时显示与自己最佳纪录的差距。关闭后仍会计时，过关时和主菜单的“纪录”里都能看到。"},
 	{"key": "lighting", "label": "光照", "desc": "只对镜之边缘的关卡生效。经典 ME 光照使用原版烘焙的光照贴图，还原原作的画面，开销也小。混合光照保留烘焙的灯光与环境光，太阳换成实时的，场景投下实时阴影，开销略高于经典。现代光照改用实时的太阳与灯光，加上全局光照，一切物体都投下实时阴影，但更吃性能。"},
@@ -824,7 +827,8 @@ func _refresh_controls() -> void:
 	_stepper_value_labels["window_mode"].text = WINDOW_MODE_LABELS.get(_working.window_mode, _working.window_mode)
 	_stepper_value_labels["window_size"].text = "%d×%d" % [_working.window_size.x, _working.window_size.y]
 	for key in _SWITCH_KEYS:
-		_stepper_value_labels[key].text = "开启" if bool(_working[key]) else "关闭"
+		var names := ["第三人称", "第一人称"] if key in _VIEW_SWITCH_KEYS else ["关闭", "开启"]
+		_stepper_value_labels[key].text = names[int(bool(_working[key]))]
 	_stepper_value_labels["antialiasing"].text = 			ANTIALIASING_LABELS.get(_working.antialiasing, _working.antialiasing)
 	_stepper_value_labels["lighting"].text = LIGHTING_LABELS.get(_working.lighting, _working.lighting)
 	if _stepper_value_labels.has("player_model"):

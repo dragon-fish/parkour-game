@@ -73,8 +73,10 @@ static func defaults() -> Dictionary:
 		# inverted hull (shaders/matcap_outline.gdshader), which is a sub-pixel
 		# edge at any normal viewing distance and crawls without multisampling.
 		antialiasing = "msaa_2x",
-		# The df player's: every death is seen from the ragdoll's head.
+		# The df player's: a death is seen from the ragdoll's head, one for a player
+		# alive in first person and one for third.
 		ragdoll_first_person = false,
+		ragdoll_first_person_from_chase = false,
 		# On: it is the original's look. Off takes every cloth and loose box
 		# out of the physics server, which is most of what they cost.
 		physics_props = true,
