@@ -93,6 +93,54 @@ func test_a_thin_obstacle_is_vaulted_over_carried_past_to_the_floor_beyond_never
 	assert_almost_eq(run.end_y, 0.0, 0.05)
 	assert_lt(run.peak_y, 1.3)
 
+func test_a_run_goes_over_a_thin_obstacle_early_or_late_and_never_stops_at_it() -> void:
+	for height: float in [0.8, 1.1, 1.45]:
+		for jump_at: float in [0.8, 1.5, 2.2, 3.0, 3.8]:
+			_fresh()
+			w.box(Vector3(0, height / 2.0, FACE - 0.33), Vector3(6, height, 0.66))
+			# A plank where the body comes down.
+			w.box(Vector3(0, 0.025, FACE - 2.0), Vector3(6, 0.05, 0.4))
+			w.place(Vector3(0, 0, LONG_RUN_Z))
+			w.input.set_move(0, 1)
+			var c := w.character
+			var what := "%.2f m, jumped %.1f m short" % [height, jump_at]
+			var slowest := INF
+			var stood_on_it := false
+			var vaulted := false
+			for i in 400:
+				if c.footing.z <= FACE + jump_at and c.footing.z > FACE + jump_at - 0.2:
+					w.input.press_jump()
+				var was := c.footing.z
+				w.step(1)
+				if c.moves.current_name == MoveNames.SPEED_VAULT:
+					vaulted = true
+				# The tick it ends on is the vault's too.
+				if vaulted and c.footing.z > FACE - 2.0:
+					slowest = minf(slowest, (was - c.footing.z) * 60.0)
+				stood_on_it = stood_on_it or (vaulted and c.grounded and c.footing.y > height - 0.1)
+				if c.footing.z < FACE - 3.0:
+					break
+			assert_lt(c.footing.z, FACE - 3.0, what)
+			assert_false(stood_on_it, what)
+			assert_gt(slowest, 2.5, what)
+
+func test_a_jump_from_a_standstill_against_it_climbs_onto_it() -> void:
+	_fresh()
+	w.box(Vector3(0, 0.6, FACE - 0.33), Vector3(6, 1.2, 0.66))
+	w.place(Vector3(0, 0, FACE + 0.5))
+	w.input.set_move(0, 1)
+	w.step(30)
+	w.input.press_jump()
+	var vaulting := 0
+	for i in 90:
+		w.step(1)
+		if w.character.moves.current_name == MoveNames.SPEED_VAULT:
+			vaulting += 1
+		elif vaulting > 0:
+			break
+	assert_between(vaulting, 1, 45)
+	assert_almost_eq(w.character.footing.y, 1.2, 0.05)
+
 func test_a_deep_obstacle_is_vaulted_onto_the_body_ends_standing_on_its_top() -> void:
 	var run := _run_at(_deep_box(1.0), 1.0)
 	assert_has(run.seen, MoveNames.SPEED_VAULT)
@@ -347,10 +395,10 @@ func test_looking_about_during_a_vault_and_back_again_costs_nothing() -> void:
 			if c.moves.current_name == MoveNames.SPEED_VAULT:
 				ticks += 1
 				# Left and right by a quarter turn, and square again before the end.
-				c.yaw = straight + (PI / 2.0 * (1 if ticks % 4 < 2 else -1) if shaken and ticks < 30 else 0.0)
+				c.yaw = straight + (PI / 2.0 * (1 if ticks % 4 < 2 else -1) if shaken and ticks < 20 else 0.0)
 			elif ticks > 0:
 				break
-		assert_gt(ticks, 30)
+		assert_gt(ticks, 20)
 		assert_eq(c.moves.current_name, MoveNames.WALKING)
 		left_with.append(c.horizontal_speed)
 	assert_almost_eq(left_with[1], left_with[0], 1e-3)

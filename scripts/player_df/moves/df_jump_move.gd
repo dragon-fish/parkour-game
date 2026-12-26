@@ -39,6 +39,12 @@ func tick(dt: float) -> StringName:
 	if taken == &"":
 		taken = probe_transition()
 	if taken != &"":
+		if taken == MoveNames.SPEED_VAULT and character.velocity.y > 0.0:
+			# A run into a vault does not stand still for the tick it is decided on.
+			# The face may be met on it, and the vault is owed the speed it was met at.
+			var met: Vector3 = character.velocity
+			settle_landing(dt)
+			character.velocity = met
 		return taken
 	# The body travels on the tick it hands over, too.
 	var landed := settle_landing(dt)

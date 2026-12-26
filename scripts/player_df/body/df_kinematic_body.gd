@@ -42,6 +42,8 @@ class FallReport:
 	var landed := false
 	## Normal of the last non-floor surface met, if any.
 	var wall: Variant = null
+	## Height gained by lifting the feet over an edge, metres; 0 when none was met.
+	var stepped := 0.0
 	## The velocity handed in, with what a surface stopped taken out of it.
 	var velocity := Vector3.ZERO
 
@@ -274,6 +276,20 @@ func _step_up(rest: Vector3, report: WalkReport) -> String:
 	report.stepped = position.y - start.y
 	return ""
 
+## Lifts the body, by `rise` at the most, over the edge in the way of `rest`, and
+## carries it on. Nothing is asked of what lies past the edge: the body is in the
+## air. Returns the height gained; 0 when it is no low edge, the body put back.
+func _over_edge(rest: Vector3, rise: float) -> float:
+	var start := position
+	move(Vector3.UP * rise)
+	var forward := move(Vector3(rest.x, 0.0, rest.z))
+	if forward.hit:
+		position = start
+		return 0.0
+	# No higher than it takes.
+	move(Vector3.DOWN * (position.y - start.y))
+	return position.y - start.y
+
 ## The part of `rest` that runs along a wall with horizontal normal taken from
 ## `normal`. Returns that horizontal normal, or null for a floor or a ceiling.
 func _slide_along(rest: Vector3, normal: Vector3) -> Variant:
@@ -360,7 +376,10 @@ func _under_sole(hit: DfShapeSweeper.Hit, offset: Vector3) -> bool:
 ## report's velocity: the body keeps pushing into what stopped it, and a run
 ## round a ring of faces loses the clip each face makes. Lands on any walkable
 ## floor it meets.
-func fall(velocity: Vector3, dt: float) -> FallReport:
+##
+## An edge no higher than `clear_to`, a world height, is lifted over by a body still
+## rising instead of stopping it.
+func fall(velocity: Vector3, dt: float, clear_to: float = -INF) -> FallReport:
 	var report := FallReport.new()
 	var delta := velocity * dt
 	var i := 0
@@ -387,6 +406,11 @@ func fall(velocity: Vector3, dt: float) -> FallReport:
 			probe_floor(true)
 			report.velocity = velocity
 			return report
+		if velocity.y > 0.0 and clear_to > feet.y:
+			var lifted := _over_edge(delta * (1.0 - hit.moved), clear_to - feet.y)
+			if lifted > 0.0:
+				report.stepped += lifted
+				break
 		report.wall = hit.normal
 		# Held by a surface that is not in the way: the base's rim is a few
 		# millimetres over the lip of a top, and the face under it is what the

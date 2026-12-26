@@ -616,7 +616,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	_was_thrown = thrown
 	leap.step_on(state.variant if state.move == &"SpringBoard" and state.variant.begins_with("step") else "",
 		_playing, move_pose.duration * 0.5)
-	leap.update(p_seconds, c.time_to_land)
+	leap.update(p_seconds, c.time_to_land, c.time_to_fall)
 	state.leap = leap.foot
 	if sideways and leap.foot < 0:
 		dodging = state.side

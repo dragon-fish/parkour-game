@@ -33,9 +33,11 @@ extends DfMoveConfig
 # The table, in two readings, to be compared by playing. ORDER IS SIGNIFICANT
 # in both: the first row that admits the approach is taken.
 #
-# PKG is the hand-tuned one: the hand-plant rows start at the waist (0.9 m) and
-# the step-up below them has no speed ceiling, so a run steps up low things and
-# gets no bonus for it.
+# PKG is the hand-tuned one. Its step-up is for a slow approach only, and the
+# hand-plant rows take everything from the same height up at a run. DO NOT start
+# those at the waist: heights are from the feet, which rise with the jump, and a
+# run that jumped a moment early then steps up onto what it should go over, which
+# reads as catching a foot.
 #
 # ME is the original's table as transcribed: the hand-plant rows start at
 # 0.64 m, need 4 m/s, leave with at least 4 m/s plus the bonus; the step-up is
@@ -52,10 +54,10 @@ const VAULT_TABLES := {
 	# Heights overlap on purpose (1.45..1.48): a fast rising approach there
 	# gets the sweet spot.
 	"PKG": [
-		{name = "vault_over", min_height = 0.9, max_height = 1.48, onto = false,
+		{name = "vault_over", min_height = 0.48, max_height = 1.48, onto = false,
 			min_speed_z = 0.0, max_speed_z = 100.0, entry_speed_min = 4.0, entry_speed_max = INF,
 			clamp_speed_min = 0.0, clamp_speed_max = null, speed_addition = 0.8, duration = 0.65, max_distance_time = 0.4},
-		{name = "vault_onto", min_height = 0.9, max_height = 1.48, onto = true,
+		{name = "vault_onto", min_height = 0.48, max_height = 1.48, onto = true,
 			min_speed_z = 0.0, max_speed_z = 100.0, entry_speed_min = 4.0, entry_speed_max = INF,
 			clamp_speed_min = 0.0, clamp_speed_max = null, speed_addition = 0.8, duration = 0.65, max_distance_time = 0.4},
 		{name = "vault_over_high", min_height = 1.45, max_height = 1.92, onto = false,
@@ -65,7 +67,7 @@ const VAULT_TABLES := {
 			min_speed_z = 0.5, max_speed_z = 100.0, entry_speed_min = 0.0, entry_speed_max = INF,
 			clamp_speed_min = 2.0, clamp_speed_max = 4.0, speed_addition = 0.0, duration = 1.17, max_distance_time = 0.4},
 		{name = "step_up_right_leg_88", min_height = 0.48, max_height = 1.48, onto = true,
-			min_speed_z = 0.0, max_speed_z = 7.0, entry_speed_min = 0.0, entry_speed_max = INF,
+			min_speed_z = 0.0, max_speed_z = 7.0, entry_speed_min = 0.0, entry_speed_max = 4.0,
 			clamp_speed_min = 0.0, clamp_speed_max = 7.0, speed_addition = 0.0, duration = 0.65, max_distance_time = 0.4},
 		# PKG auto_step_up_right_leg, except entry_speed 1..3: that gate kept a
 		# running body, the one this row exists for, out of it.
@@ -147,6 +149,11 @@ func body_lengths() -> PackedStringArray:
 ## held between this share and the whole). 1 keeps every vault at its row's
 ## time, which is what the original does.
 @export var duration_floor_pct := 1.0
+## Dial: the slowest the path carries a body, as a share of the speed the vault
+## leaves with. A row's duration counts from the commit, as the original's does, so
+## one committed to late has most of it left at the face: spent there, the body
+## stops dead against the obstacle and picks its speed up again.
+@export var slowest_share := 0.55
 ## Dial: how far the path's highest point sits above the obstacle's top for a
 ## vault OVER, metres, of the FOOTING. Negative: the feet never clear a vaulted
 ## obstacle, the hands carry the body past it. PKG vault_over_apex_above_top
@@ -157,8 +164,9 @@ func body_lengths() -> PackedStringArray:
 ## onto at this value.
 @export var onto_apex_above_top := 0.33 - 0.9
 ## Dial: where the path's control point sits between the end (0) and the start
-## (1), vault over. PKG vault_over_control_bias.
-@export var over_control_bias := 0.7
+## (1), vault over. 0.5 carries the body forward at one pace. DO NOT go back to
+## PKG's 0.7: it starts at under half that pace, which reads as catching a foot.
+@export var over_control_bias := 0.5
 ## Dial: the same, vault onto. PKG vault_onto_control_bias.
 @export var onto_control_bias := 0.7
 ## Dial: ease on the path's pace; 1 is steady. PKG vault_path_ease.
@@ -189,6 +197,13 @@ func _init() -> void:
 
 func deep_over_distance(speed: float) -> float:
 	return clampf(speed * over_depth_time, over_depth_min, over_depth_max) - over_box_half_width
+
+## The longest before contact any row commits, seconds.
+func commit_time() -> float:
+	var longest := 0.0
+	for row: Dictionary in variants:
+		longest = maxf(longest, float(row.max_distance_time))
+	return longest
 
 func use_table(name: String) -> void:
 	table = name

@@ -40,6 +40,8 @@ var _landing := Vector3.ZERO
 var _exit_direction := Vector3.ZERO
 var _exit_speed := 0.0
 var _path_time := 0.0
+var _row_time := 0.0
+var _arrival_speed := 0.0
 var _apex_y := 0.0
 var _control_bias := 0.0
 
@@ -92,7 +94,7 @@ func _detect() -> String:
 		return "not pushing into it"
 	var falling: bool = c.velocity.y < 0.0
 	var limits := DfVaultQuery.Limits.new()
-	limits.reach = vault.vault_reach
+	limits.reach = maxf(vault.vault_reach, c.horizontal_speed * vault.commit_time())
 	limits.max_edge_above_feet = vault.max_edge_above_feet
 	limits.table_ceiling = vault.table_ceiling()
 	limits.surface_origin_height = vault.surface_origin_height
@@ -125,6 +127,17 @@ func _detect() -> String:
 	var variant := vault.pick_variant(hit.height, hit.over, c.velocity.y, speed)
 	if variant.is_empty():
 		return "no row for %.2f m %s at %.1f m/s, vz %.1f" % [hit.height, "over" if hit.over else "onto", speed, c.velocity.y]
+	# A jump that clears it by itself is faster than any vault.
+	if not falling and not touching(hit.face_point) and _feet_when_met(hit, speed) >= hit.top.y - vault.edge_catch:
+		return "clears it"
+	# From further off only what stands on the ground jumped from, by a row that keeps
+	# the body's speed. A slow one may still turn into a fast one as the jump rises.
+	# DO NOT look that far for anything else: the ledge or the pipe a leap across a gap
+	# is meant for is then vaulted instead of caught.
+	if hit.distance > vault.vault_reach:
+		var stands: float = hit.top.y - c.ground_reference_y
+		if not c.jumped or stands > float(variant.max_height) or variant.clamp_speed_max != null:
+			return "%.2f m off" % hit.distance
 	# Every vault carries the body through the space over the top, and has to
 	# leave it somewhere it can stand.
 	var landing := _landing_for(hit, _direction())
@@ -166,8 +179,7 @@ func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 	var against := touching(hit.face_point)
 	if speed <= 0.01 and not against:
 		return "falling with no speed toward it"
-	var t := 0.0 if against else maxf(hit.distance - c.body.shape_half_width, 0.0) / speed
-	var feet_at_contact: float = c.footing.y + c.velocity.y * t - 0.5 * c.effective_gravity * t * t
+	var feet_at_contact: float = c.footing.y if against else _feet_when_met(hit, speed)
 	var vault: DfSpeedVaultMoveConfig = cfg
 	if feet_at_contact >= hit.top.y - vault.edge_catch:
 		return "comes down on top of it"
@@ -175,6 +187,28 @@ func _met_in_the_air(hit: DfVaultQuery.VaultHit, speed: float) -> String:
 	if floor_before != null and floor_before.y >= feet_at_contact and hit.top.y - floor_before.y <= c.body.max_step_height:
 		return "lands short of it, a step below the top"
 	return ""
+
+## How high the feet are when the body's side reaches the face, flying on as it is.
+func _feet_when_met(hit: DfVaultQuery.VaultHit, speed: float) -> float:
+	var c = character
+	var t := _time_to(hit.distance, speed)
+	return c.footing.y + c.velocity.y * t - 0.5 * c.effective_gravity * t * t
+
+func _time_to(distance: float, speed: float) -> float:
+	return maxf(distance - character.body.shape_half_width, 0.0) / maxf(speed, 0.01)
+
+## Seconds the path from `from` takes when it begins `spent` seconds into the vault:
+## what is left of `duration`, but no faster than the body runs, no slower than the
+## config's slowest, and never more than `duration`.
+func _path_seconds(from: Vector3, spent: float, duration: float, speed: float) -> float:
+	var vault: DfSpeedVaultMoveConfig = cfg
+	var travel := from.distance_to(_landing)
+	var wanted := minf(maxf(travel / maxf(speed, 0.5), duration * vault.duration_floor_pct - spent), duration)
+	var seconds := minf(wanted, travel / maxf(_exit_speed * vault.slowest_share, 0.5))
+	# Whole ticks: a last one with next to nothing left of the path is a tick stood
+	# still at a run.
+	var tick: float = character.tick_seconds
+	return maxf(roundf(seconds / tick), 1.0) * tick - 1e-5
 
 ## Not dfgk's: what `hit` is when the floor found past its top is a gap too narrow
 ## for the body, as between pipes lying side by side: carried on past the gap, else
@@ -208,14 +242,13 @@ func _direction() -> Vector3:
 ## a wall for good.
 func _landing_for(hit: DfVaultQuery.VaultHit, direction: Vector3) -> Vector3:
 	var vault: DfSpeedVaultMoveConfig = cfg
-	if not hit.over:
-		# What lies past the edge may be a little higher: a deck laid on a beam.
-		# DO NOT ask for the edge's own height, the body is then in the deck.
-		var onto := hit.top + direction * vault.exit_forward
-		var rise: float = character.rise_to_fit(onto, character.standing_height)
-		return onto if is_nan(rise) else onto + Vector3.UP * rise
-	if hit.far_point != null:
-		return (hit.far_point as Vector3) + direction * vault.exit_forward
+	if not hit.over or hit.far_point != null:
+		# What lies there may be a little higher: a deck laid on a beam, a plank on
+		# the floor behind a duct. DO NOT ask for the found height itself: the body is
+		# then in the deck, or the plank turns an over into an onto.
+		var down: Vector3 = (hit.far_point if hit.over else hit.top) + direction * vault.exit_forward
+		var rise: float = character.rise_to_fit(down, character.standing_height)
+		return down if is_nan(rise) else down + Vector3.UP * rise
 	var out := hit.top + direction * (hit.over_distance + vault.exit_forward)
 	# DO NOT loop until out.y reaches a limit: a Vector3 is single precision, and
 	# rounded up at a height of hundreds of metres it never gets there.
@@ -257,9 +290,12 @@ func enter(_from: StringName, _payload: Variant = null) -> void:
 	_exit_direction = _direction()
 	_landing = _landing_for(hit, _exit_direction)
 
-	var by_travel: float = (c.footing as Vector3).distance_to(_landing) / maxf(speed, 0.5)
-	var duration := float(variant.duration)
-	_path_time = minf(maxf(by_travel, duration * vault.duration_floor_pct), duration)
+	_row_time = float(variant.duration)
+	_arrival_speed = speed
+	var approach := 0.0 if touching(hit.face_point) else minf(_time_to(hit.distance, speed), vault.approach_timeout)
+	var met: Vector3 = c.footing + horizontal * approach
+	# The approach and the path, for the figure to spread the vault over.
+	_path_time = approach + _path_seconds(met, approach, _row_time, speed)
 	_apex_y = hit.top.y + (vault.over_apex_above_top if hit.over else vault.onto_apex_above_top)
 	_control_bias = vault.over_control_bias if hit.over else vault.onto_control_bias
 	_face_point = hit.face_point
@@ -293,7 +329,7 @@ func tick(dt: float) -> StringName:
 			return &""
 		# From where the body actually is at contact.
 		_touched = true
-		begin(c.footing, _landing, _path_time, {apex_y = _apex_y, control_bias = _control_bias, ease = vault.path_ease})
+		begin(c.footing, _landing, _path_seconds(c.footing, c.moves.time, _row_time, _arrival_speed), {apex_y = _apex_y, control_bias = _control_bias, ease = vault.path_ease})
 
 	if not advance(dt):
 		return &""

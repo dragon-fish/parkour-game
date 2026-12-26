@@ -80,7 +80,8 @@ func tick(dt: float) -> void:
 		# already carried eases out. Pinning the eye to the body the tick it
 		# leaves the floor would show as a jolt. Measured from where the feet
 		# were, not from the velocity: a move that carries the body need not
-		# keep the two in step.
+		# keep the two in step. Feet lifted over an edge are a step like any other.
+		_previous_feet_y += c.telemetry.stepped
 		_stage = feet_y + (_stage - _previous_feet_y) * (1.0 - rate)
 		_eased_feet_y = feet_y + (_eased_feet_y - _previous_feet_y) * (1.0 - rate)
 	_previous_feet_y = feet_y

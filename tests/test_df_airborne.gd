@@ -144,6 +144,46 @@ func test_a_jump_is_a_jump_while_it_rises_and_a_fall_once_it_is_coming_down() ->
 	assert_eq(rising_as_falling, 0)
 	assert_eq(falling_fast_as_jump, 0)
 
+## A roof 5 m up with a parapet `height` high along its edge, run at and jumped
+## `short` of its face. Returns the least speed toward it from the press on.
+func _over_the_parapet(height: float, short: float) -> float:
+	DfWorld.drop(w)
+	w = DfWorld.make(self, "cylinder")
+	w.box(Vector3(0, 2.5, 5), Vector3(10, 5, 10))
+	w.box(Vector3(0, 5 + height / 2.0, 0.15), Vector3(10, height, 0.3))
+	w.place(Vector3(0, 5, 8))
+	w.input.set_move(0, 1)
+	var c := w.character
+	var pressed := false
+	var least := INF
+	for i in 240:
+		if not pressed and c.body.feet.z - 0.3 <= short:
+			w.input.press_jump()
+			pressed = true
+		w.step(1)
+		if pressed:
+			least = minf(least, -c.velocity.z)
+		if c.body.feet.z < -1.0:
+			break
+	assert_lt(c.body.feet.z, -1.0, "%.2f m parapet, jumped %.2f m short" % [height, short])
+	return least
+
+func test_a_jump_is_not_stopped_by_a_parapet_a_run_steps_over() -> void:
+	for height: float in [0.16, 0.3, 0.44]:
+		for short: float in [0.42, 0.5, 0.6, 0.8]:
+			assert_gt(_over_the_parapet(height, short), 4.0, "%.2f m parapet, jumped %.2f m short" % [height, short])
+
+func test_the_feet_are_lifted_no_higher_than_an_edge_near_the_ground_the_jump_left() -> void:
+	w = DfWorld.make(self, "cylinder", {only = [DfWalkingMove, DfJumpMove, DfFallingMove]})
+	w.box(Vector3(0, 0.75, -3), Vector3(10, 1.5, 4))
+	w.place(Vector3(0, 0, 4))
+	w.input.set_move(0, 1)
+	for i in 120:
+		if w.character.body.feet.z < 0.8:
+			w.input.press_jump()
+		w.step(1)
+	assert_gt(w.character.body.feet.z, -1.0)
+
 func _off_the_edge(wait: int) -> DfWorld:
 	var world := DfWorld.make(self, "cylinder")
 	world.box(Vector3(0, 2, 15), Vector3(10, 4, 20))
