@@ -49,8 +49,9 @@ var body: Node3D
 var anim_player: AnimationPlayer
 
 ## Builds a painted, animatable stand-in, or null when this machine has no body
-## to build it from.
-static func build() -> SilhouetteBody:
+## to build it from. `clips` are all it will ever play, or [] for everything there is:
+## copying two hundred of them is most of what this costs.
+static func build(clips: Array[StringName] = []) -> SilhouetteBody:
 	var profile := resolve_profile()
 	if profile == null or profile.scene == null:
 		return null
@@ -73,11 +74,12 @@ static func build() -> SilhouetteBody:
 		Basis.from_euler(profile.mount_rotation_degrees * (PI / 180.0)) \
 			.scaled(Vector3.ONE * maxf(profile.mount_scale, 0.001)),
 		profile.mount_offset)
-	figure._merge_animation_library(profile.animation_libraries)
+	figure._merge_animation_library(profile.animation_libraries, clips)
 	figure.paint(figure.body)
 	figure.anim_player = find_animation_player(figure.body)
-	figure._ensure_clip_loops(STANDING_CLIP)
-	figure._ensure_clip_loops(WALK_CLIP)
+	if clips.is_empty():
+		figure._ensure_clip_loops(STANDING_CLIP)
+		figure._ensure_clip_loops(WALK_CLIP)
 	return figure
 
 static func resolve_profile() -> BodyProfile:
@@ -151,7 +153,7 @@ func start_stand_up(blend: float) -> void:
 ## Same shape as Player._merge_animation_library, and it cannot share that one:
 ## this runs against a bare instanced body with no Player around it at all.
 ## Existing clips win; a library only fills gaps.
-func _merge_animation_library(libraries: Array[PackedScene]) -> void:
+func _merge_animation_library(libraries: Array[PackedScene], clips: Array[StringName]) -> void:
 	if libraries.is_empty():
 		return
 	var target := find_animation_player(body)
@@ -177,7 +179,7 @@ func _merge_animation_library(libraries: Array[PackedScene]) -> void:
 			source_scene.free()
 			continue
 		for clip_name in source.get_animation_list():
-			if library.has_animation(clip_name):
+			if library.has_animation(clip_name) or not (clips.is_empty() or clips.has(StringName(clip_name))):
 				continue
 			library.add_animation(clip_name, source.get_animation(clip_name).duplicate())
 		source_scene.free()

@@ -39,9 +39,9 @@ var _menu_confirm: Control
 ## has been given SMOOTH_GIVE_UP_MS: a machine that never gets there still plays.
 const SMOOTH_FRAMES := 10
 const SMOOTH_GIVE_UP_MS := 20000
-## The figure on the white sheet while a level loads.
-var _runner: RunLoop
-## What the chapter just won cost, over the runner.
+## The runner in the cracked mirror, over the white sheet, while a level loads.
+var _runner: MirrorRun
+## What the chapter just won cost, over the mirror.
 var _results: RunResults
 var _changing_chapter: bool = false
 ## The player asked for the menu while the next chapter loads.
@@ -122,7 +122,7 @@ func _ready() -> void:
 	_white.visible = false
 	add_child(_white)
 	# On the sheet, so it comes and goes with it.
-	_runner = RunLoop.new()
+	_runner = MirrorRun.new()
 	_runner.visible = false
 	_white.add_child(_runner)
 	_results = RunResults.new()
@@ -574,9 +574,8 @@ func _settle_clock(scene: Node) -> Dictionary:
 ## A chapter with nothing after it. The level stays behind the sheet, stopped.
 func _show_result_then_menu(settled: Dictionary) -> void:
 	_changing_chapter = true
-	_runner.enter()
 	_results.show_result(settled, false)
-	await _cover_in_white(0.7)
+	await _cover_in_mirror()
 	get_tree().paused = true
 	if not _leaving:
 		_results.offer()
@@ -587,8 +586,12 @@ func _show_result_then_menu(settled: Dictionary) -> void:
 func _leave_the_sheet() -> void:
 	_leaving = false
 	_changing_chapter = false
+	var fade := create_tween().set_parallel()
+	fade.tween_property(_runner, "modulate:a", 0.0, 0.25)
+	fade.tween_property(_results, "modulate:a", 0.0, 0.25)
+	await fade.finished
 	_results.visible = false
-	_runner.visible = false
+	_runner.leave()
 	go_to_main_menu()
 
 
@@ -599,7 +602,7 @@ func _let_go_of(path: String) -> void:
 	ResourceLoader.load_threaded_get(path)
 
 
-## White, the running figure on it, and the next chapter loaded behind.
+## The mirror with the runner in it, and the next chapter loaded behind.
 ##
 ## THE WAY BACK is there from the first frame: every wait in here ends when `_leaving` is
 ## set. DO NOT add one that does not.
@@ -609,10 +612,9 @@ func _let_go_of(path: String) -> void:
 ## again, and the player has been told it is ready.
 func _load_chapter(path: String, settled: Dictionary) -> void:
 	_changing_chapter = true
-	_runner.enter()
 	if not settled.is_empty():
 		_results.show_result(settled, true)
-	await _cover_in_white(0.7)
+	await _cover_in_mirror()
 	# THE OLD CHAPTER GOES FIRST. Held until the new one is in, both are in memory
 	# at once, and a chapter is gigabytes.
 	get_tree().unload_current_scene()
@@ -631,19 +633,24 @@ func _load_chapter(path: String, settled: Dictionary) -> void:
 		await _drop_resident_menu()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	var frames := BuildFrames.new()
-	frames.start(get_tree(), _results.turn_ring)
+	frames.start(get_tree(), func(delta: float) -> void:
+		_runner.advance(delta)
+		_results.turn_ring(delta))
 	await _swap_and_warm(packed)
 	frames.stop()
+	print("[load] %d frames drawn while the level was built" % frames.drawn)
 	if not settled.is_empty():
 		if not _leaving:
+			_runner.crack()
 			_results.offer()
 			await _results.answered
 		if _leaving:
 			_leave_the_sheet()
 			return
-		_results.visible = false
+		_results.slide_out()
 		if _current_scene_wants_mouse_capture():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	await _runner.dash()
 	_changing_chapter = false
 	await _lift()
 
@@ -656,6 +663,18 @@ func run_white_transition(packed: PackedScene, fade_in: float = 0.7) -> void:
 	await _drop_resident_menu()
 	await _swap_and_warm(packed)
 	await _lift()
+
+
+## The mirror slides over the level, and the white is behind it from then on.
+func _cover_in_mirror() -> void:
+	visible = true
+	_white.visible = true
+	move_child(_white, get_child_count() - 1)
+	_white.modulate.a = 1.0
+	_white.self_modulate.a = 0.0
+	await _runner.enter()
+	_white.self_modulate.a = 1.0
+	_pending_scene_change = true
 
 
 func _cover_in_white(fade_in: float) -> void:
@@ -677,6 +696,8 @@ func _cover_in_white(fade_in: float) -> void:
 ## comes back PAUSED at its first moment, drawn and waiting for _lift().
 func _swap_and_warm(packed: PackedScene) -> void:
 	var swap_started := Time.get_ticks_msec()
+	# For the end of the chapter: see MirrorRun.
+	_runner.prepare()
 	get_tree().change_scene_to_packed(packed)
 	for i in 6:
 		await get_tree().process_frame
@@ -733,18 +754,28 @@ func _draw_until_smooth() -> void:
 	print("[load] first %d frames drawn: worst %d ms, %d over 50 ms" % [frames, worst, stalls])
 
 
+## Takes the cover off the level: the mirror falls to pieces where there is one, and the
+## white thins where there is not.
 func _lift() -> void:
 	get_tree().paused = false
 	var player := _player_in_the_new_scene()
-	var lift := create_tween()
-	lift.tween_property(_white, "modulate:a", 0.0, 0.6) \
-		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	await lift.finished
-	if is_instance_valid(player):
-		player.unlock_input()
+	var give_back := func() -> void:
+		if is_instance_valid(player):
+			player.unlock_input()
+	if _runner.visible:
+		_white.self_modulate.a = 0.0
+		_runner.hands_back.connect(give_back, CONNECT_ONE_SHOT)
+		await _runner.shatter()
+		_white.self_modulate.a = 1.0
+		_white.modulate.a = 0.0
+	else:
+		var lift := create_tween()
+		lift.tween_property(_white, "modulate:a", 0.0, 0.6) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+		await lift.finished
+		give_back.call()
 	print("[load] white lifted, controls live")
 	_white.visible = false
-	_runner.visible = false
 	# Back to the resting state: the layer only shows when paused.
 	if not get_tree().paused:
 		visible = false
