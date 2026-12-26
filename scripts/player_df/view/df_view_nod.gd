@@ -166,10 +166,9 @@ func update(seconds: float, yaw: float, outside: bool, vault_bank: Variant) -> V
 		else:
 			vault = sin(PI * clampf(c.moves.time / pose.duration if pose.duration > 0.0 else 1.0, 0.0, 1.0))
 	_vault_roll += (deg_to_rad(VAULT_ROLL_DEG) * vault - _vault_roll) * (1.0 - exp(-seconds / maxf(VAULT_ROLL_EASE, 1e-3)))
-	var lean := 0.0 if is_nan(pose.lean) else pose.lean
 	var facing := yaw if is_nan(pose.facing) else pose.facing
-	var beam := -lean * cos(facing - yaw)
-	_beam_roll += (beam - _beam_roll) * (1.0 - exp(-seconds / 0.08))
+	var beam := -DfBeamView.bank(pose.lean) * cos(facing - yaw)
+	_beam_roll += (beam - _beam_roll) * (1.0 - exp(-seconds / maxf(DfBeamView.ROLL_EASE, 1e-3)))
 	return Vector2(pitch, (_bank(seconds, yaw) + _beam_roll) * scale + _wall_roll + _vault_roll)
 
 ## [PKG kick_takeoff] Down a little from a standstill, up from a run.

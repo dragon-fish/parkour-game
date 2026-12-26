@@ -171,6 +171,8 @@ var _wound_shown := 0.0
 ## Seconds the alarm has been flickering, and how far it has come in, 0..1.
 var _alarm := 0.0
 var _alarm_shown := 0.0
+## The beam's lean the picture is darkened for, a share of the full one, 0 to 1.
+var _fear := 0.0
 var _death_announced := false
 ## Seconds since the body died; zero alive. The death camera and grade read it.
 var death_time := 0.0
@@ -525,6 +527,16 @@ func _show_falls(delta: float) -> void:
 		screen_effects.set_blur(haze)
 	_haze = haze
 
+## The dark closes in the further a beam leans the body.
+func _show_fear(delta: float) -> void:
+	var wanted := 0.0 if rules.dead or _dying else absf(DfBeamView.share(character.moves.pose.lean))
+	if wanted == 0.0 and _fear == 0.0:
+		return
+	_fear += (wanted - _fear) * (1.0 - exp(-delta / maxf(DfBeamView.FEAR_EASE, 1e-3)))
+	if wanted == 0.0 and _fear < 0.005:
+		_fear = 0.0
+	DfBeamView.show_fear(screen_effects, _fear)
+
 ## The blur of a fall and the picture of the health left. Silent once dead, as
 ## _fade_flash().
 func _show_wounds(delta: float) -> void:
@@ -859,6 +871,7 @@ func _physics_process(delta: float) -> void:
 	_take_knockdown()
 	_fade_flash(delta)
 	_show_wounds(delta)
+	_show_fear(delta)
 	if rules.dead:
 		begin_death()
 		# dfgk: the body is the doll's once it has one, and the character waits.

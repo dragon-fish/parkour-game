@@ -338,15 +338,16 @@ func _on_posed(figure: DfFigure) -> void:
 	figure.shift(first_person_eye.held_back_by)
 	# The final feet, after IK. The higher foot is the swing leg, so the view
 	# leans toward the other side with no clock of its own.
-	if outside or player.rules.dead or motion.run_roll_deg == 0.0:
+	if outside or player.rules.dead:
 		_step_roll = 0.0
 	else:
 		var target := 0.0
-		if c.grounded and c.moves.current_name == MoveNames.WALKING:
+		var on_beam := c.moves.current_name == MoveNames.BALANCE
+		if on_beam or (c.grounded and c.moves.current_name == MoveNames.WALKING):
 			var left := figure.bone_world_position(figure.bone("LeftFoot")).y
 			var right := figure.bone_world_position(figure.bone("RightFoot")).y
-			var speed := clampf((c.horizontal_speed - 3.0) / 3.0, 0.0, 1.0)
-			target = deg_to_rad(motion.run_roll_deg) * speed * clampf((right - left) / (0.2 * figure.body_height), -1.0, 1.0)
+			var most := DfBeamView.STEP_DEG if on_beam else motion.run_roll_deg * clampf((c.horizontal_speed - 3.0) / 3.0, 0.0, 1.0)
+			target = deg_to_rad(most) * clampf((right - left) / (0.2 * figure.body_height), -1.0, 1.0)
 		_step_roll += (target - _step_roll) * (1.0 - exp(-seconds / 0.06))
 	if head == null:
 		_aim(_orbit(placed), _step_roll)

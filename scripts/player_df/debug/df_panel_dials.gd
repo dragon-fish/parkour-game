@@ -81,6 +81,11 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 		"COIL_LAND_RISE", "COIL_LAND_RECOVER", "COIL_LAND_BOUNCE_DEG", "HARD_LANDING_DEG", "TURN_ROLL_MAX_DEG",
 		"TURN_ROLL_RATE_REF", "TURN_ROLL_SPEED_REF", "TURN_ROLL_SMOOTH", "WALL_ROLL_DEG", "WALL_ROLL_SPEED",
 		"VAULT_ROLL_DEG", "VAULT_ROLL_EASE", "SWING_PITCH_DEG", "SWING_LEVEL_TIME"]))
+	var line: DfLineMoveConfig = c.move(DfLineMoveConfig)
+	var beam := DfDials.static_fields(DfBeamView, ["ROLL_DEG", "ROLL_EARLY", "ROLL_EASE", "STEP_DEG",
+		"FEAR_DARK", "FEAR_WIDTH", "FEAR_DIM", "FEAR_EASE"])
+	beam.append_array(DfDials.fields_of(line).filter(func(f: Dictionary) -> bool: return String(f.property).begins_with("balance_")))
+	dials.add_group("平衡木", beam)
 	dials.add_group("eye", DfDials.fields_of(view.first_person_eye, PackedStringArray(["gait_scale"])))
 	if player.figure != null:
 		dials.add_group("beriul", DfDials.static_fields(DfWornBody, ["THIRD_PERSON_SCALE", "HANG_DOWN", "HANG_OUT",

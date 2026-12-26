@@ -40,6 +40,12 @@ func body_lengths() -> PackedStringArray:
 @export var slide_brake := 20.0
 ## m/s along a beam at full stick.
 @export var balance_speed := 1.7
+## Seconds a body leaning as far as it can holds on before it falls: back under
+## `balance_rescue_lean` of that lean in time, it is saved. [ME:CONFIRMED TdMove_Balance]
+## both; dfgk's falls at once. DO NOT take it out: a lean is seen late, and the
+## fall then comes before the key that would have stopped it.
+@export var balance_rescue_time := 0.8
+@export var balance_rescue_lean := 0.9
 ## Degrees the view has to be turned off a beam, either way along it, for crouch
 ## to step off it. Not dfgk's, whose crouch always does; ME has no such step at all.
 @export var balance_drop_yaw := 45.0

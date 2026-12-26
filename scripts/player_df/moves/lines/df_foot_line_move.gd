@@ -39,6 +39,8 @@ var _drop: Variant = null
 var _drop_time := 0.0
 var _lean := 0.0
 var _rate := 0.0
+## Seconds since the lean reached its most, or -1 with the body still in balance.
+var _slipping := -1.0
 var _direction := Vector3.ZERO
 var _side := 0
 var _last_side := 0
@@ -125,6 +127,7 @@ func _attach() -> void:
 	_direction = DfLinePath.flat(tangent) * _sign
 	_lean = 0.0
 	_rate = 0.0
+	_slipping = -1.0
 	_aside = 0.0
 	_side = 0
 	_outside = character.view_from_outside
@@ -253,8 +256,17 @@ func tick(dt: float) -> StringName:
 		_rate += (_lean / 0.8 ** 2 + correction * (2.5 + 5.5 * absf(_lean) ** 3) + gust) * dt
 		_lean += _rate * dt
 		if absf(_lean) >= 1.0:
-			_drop = lateral * (4.0 * signf(_lean))
-			return &""
+			_lean = signf(_lean)
+			# What it was falling with is spent, or a rescue has that to stop first.
+			_rate = 0.0
+			_slipping = maxf(_slipping, 0.0)
+		elif absf(_lean) < line_cfg.balance_rescue_lean:
+			_slipping = -1.0
+		if _slipping >= 0.0:
+			if _slipping >= line_cfg.balance_rescue_time:
+				_drop = lateral * (4.0 * signf(_lean))
+				return &""
+			_slipping += dt
 	var speed := wish.dot(_direction) * line_cfg.balance_speed if balance else _shuffle(dt)
 	offset += _sign * speed * dt
 	var sample := path.at(offset)

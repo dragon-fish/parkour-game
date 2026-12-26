@@ -25,6 +25,10 @@ uniform float vignette_amount : hint_range(0.0, 1.0) = 0.0;
 // How far in from the corner the darkening reaches. Small values ring the
 // very edge; large ones close over the middle of the screen.
 uniform float vignette_width : hint_range(0.05, 1.0) = 0.45;
+// Black closing in from the corners, under the vignette's colour: both can be up.
+uniform float fear : hint_range(0.0, 1.0) = 0.0;
+uniform float fear_width : hint_range(0.05, 1.0) = 0.7;
+uniform float fear_dim : hint_range(0.0, 1.0) = 0.0;
 
 void fragment() {
 	vec3 col;
@@ -39,6 +43,10 @@ void fragment() {
 	// Rec. 709 luma -- a plain average reads as muddy on skin and sky.
 	float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
 	col = mix(col, vec3(luma), desaturation);
+	if (fear > 0.001) {
+		float d = length(SCREEN_UV - vec2(0.5)) / length(vec2(0.5));
+		col *= (1.0 - fear_dim) * (1.0 - fear * smoothstep(1.0 - fear_width, 1.0, d));
+	}
 	if (vignette_amount > 0.001) {
 		// Distance from centre, normalised so the CORNERS are 1.0 whatever
 		// the aspect ratio -- otherwise a wide window rings its sides and

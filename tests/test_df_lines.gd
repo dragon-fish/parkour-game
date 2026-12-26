@@ -79,6 +79,33 @@ func test_falling_off_a_beam_clears_the_physical_deck_correcting_the_lean_reache
 	assert_eq(c.moves.current_name, MoveNames.WALKING)
 	assert_almost_eq(c.footing.z, -10.0, 0.005)
 
+func test_a_beam_left_leaning_all_the_way_throws_the_body_off_and_a_correction_in_time_saves_it() -> void:
+	for corrected: bool in [false, true]:
+		_fresh()
+		var c := w.character
+		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
+		_install([{kind = "balance", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)]}])
+		w.place(Vector3(0, 4, -1))
+		w.input.set_move(0, 1)
+		_until(MoveNames.BALANCE)
+		w.input.set_move(0, 0)
+		var full := DfFootLineMove.FALL_LEAN - 1e-4
+		var i := 0
+		while i < 600 and absf(c.moves.pose.lean) < full:
+			w.step(1)
+			i += 1
+		w.step(12)
+		assert_eq(c.moves.current_name, MoveNames.BALANCE)
+		w.input.set_move(-signf(c.moves.pose.lean) if corrected else 0.0, 0)
+		w.step(20)
+		w.input.set_move(0, 0)
+		if corrected:
+			assert_eq(c.moves.current_name, MoveNames.BALANCE)
+			assert_lt(absf(c.moves.pose.lean), full)
+		else:
+			w.step(60)
+			assert_ne(c.moves.current_name, MoveNames.BALANCE)
+
 func test_crouch_steps_off_a_beam_only_to_a_side_the_view_is_turned_to() -> void:
 	# Degrees left of the beam, and the side it is left by: 1 right, -1 left, 0 stays.
 	for look: Vector2i in [Vector2i(0, 0), Vector2i(20, 0), Vector2i(-20, 0), Vector2i(180, 0), Vector2i(-80, 1), Vector2i(80, -1)]:

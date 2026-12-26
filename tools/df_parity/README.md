@@ -189,7 +189,7 @@ where noted.
 |---|---|---|---|---|---|
 | ladder_up_down | 280 | Ladder (up, idle, down), Walking off the bottom | 0.00001 | 0.00006 | 0 / 0 |
 | ladder_top_out | 250 | Ladder, the exit over the lip, Walking on the deck | 0.00005 | 0.00018 | 0 / 0 |
-| balance_walk_fall | 420 | Balance from a deck, tipping off, Falling, Walking | 0.00022 | 0.00019 | 0 / 0 |
+| balance_walk_fall | 420 | Balance from a deck, tipping off, Falling, Walking. Ours holds on 0.8 s at the full lean first (`balance_rescue_time`), a deliberate difference | 5.22417 | 12.60847 | 48 / 91 |
 | ledge_walk_drop | 332 | LedgeWalk (shuffle both ways, a jump push-off), Falling, SkillRoll (crouch pressed in the air) | 0.00005 | 0.00036 | 0 / 0 |
 | ledge_walk_through | 700 | LedgeWalk end to end, Walking | 0.41056 | 10.93337 | 3 / 3 |
 | ledge_narrow_slot | 851 | LedgeWalk in a narrow slot (jump and crouch refused, back, strafe), Walking | 0.28348 | 0.43427 | 0 / 0 |

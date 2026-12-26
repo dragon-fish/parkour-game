@@ -21,6 +21,12 @@ var contrast: float = 1.0
 var vignette_amount: float = 0.0
 ## How far in from the corner it reaches.
 var vignette_width: float = 0.45
+## How black the corners are, how far in from them it reaches, and how much the
+## whole picture is dimmed with them. Apart from the
+## vignette: a wounded body, whose edge is red, can be afraid as well.
+var fear: float = 0.0
+var fear_width: float = 0.7
+var fear_dim: float = 0.0
 
 # Cached in GDScript, same as the three floats above, so a set_tint() call
 # made before _ready() (e.g. right after ScreenEffects.new(), before
@@ -85,6 +91,12 @@ func set_vignette(color: Color, amount: float, width: float = 0.45) -> void:
 	vignette_width = clampf(width, 0.05, 1.0)
 	_push()
 
+func set_fear(amount: float, width: float, dim: float) -> void:
+	fear = clampf(amount, 0.0, 1.0)
+	fear_width = clampf(width, 0.05, 1.0)
+	fear_dim = clampf(dim, 0.0, 1.0)
+	_push()
+
 func _push() -> void:
 	if _material == null:
 		return
@@ -97,3 +109,6 @@ func _push() -> void:
 	_material.set_shader_parameter("vignette_color", _vignette_color)
 	_material.set_shader_parameter("vignette_amount", vignette_amount)
 	_material.set_shader_parameter("vignette_width", vignette_width)
+	_material.set_shader_parameter("fear", fear)
+	_material.set_shader_parameter("fear_width", fear_width)
+	_material.set_shader_parameter("fear_dim", fear_dim)
