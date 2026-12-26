@@ -612,7 +612,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	elif (state.move != _last_move or (thrown and not _was_thrown)) and speed >= DfLeap.FROM_SPEED \
 			and (c.input.move.y > 0.01 if sideways else state.forward_arc) \
 			and (_last_move == &"Walking" or thrown or (_last_move == &"Falling" and state.move != &"Falling")):
-		leap.begin(leap.pushing_foot(_playing), _playing, state.move != &"Falling")
+		leap.begin(leap.pushing_foot(_playing), _playing, state.move != &"Falling", stance.stride())
 	_was_thrown = thrown
 	leap.step_on(state.variant if state.move == &"SpringBoard" and state.variant.begins_with("step") else "",
 		_playing, move_pose.duration * 0.5)

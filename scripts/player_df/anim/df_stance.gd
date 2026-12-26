@@ -35,6 +35,8 @@ var _coming := 0.0
 var _starts := {}
 ## Gait -> the share of its cycle at which the left foot is furthest ahead.
 var _peaks := {}
+## The widest the feet get apart in the sprint, in the skeleton's space.
+var _widest := 1.0
 
 ## `sample` (clip, time) puts a clip's pose on `pose`; `motion` is the scale it puts on
 ## positions; `names` the bones'.
@@ -53,10 +55,12 @@ func build(key: String, clips: Dictionary, names: PackedStringArray, pose: DfPos
 		for name in GAITS:
 			if clips.has(name):
 				made.peaks[name] = _peak(clips[name], pose, sample)
+		made.widest = _wide(clips["Sprint"], pose, sample) if clips.has("Sprint") else 1.0
 		_made[key] = made
 	var found: Dictionary = _made[key]
 	_starts = found.starts
 	_peaks = found.peaks
+	_widest = found.widest
 	for name: String in found.clips:
 		var source: DfClip = clips[name.trim_suffix(MIRRORED)]
 		var clip := DfClip.new()
@@ -74,6 +78,11 @@ func watch(pose: DfPoseBuffer, seconds: float) -> void:
 	var gap := _gap_of(pose)
 	_coming = gap + ((gap - _gap) / seconds * LOOK_AHEAD if not is_nan(_gap) else 0.0)
 	_gap = gap
+
+## The feet's distance along the body in the pose just sampled, a share of the sprint's
+## widest; the left foot ahead positive.
+func stride() -> float:
+	return 0.0 if is_nan(_gap) else _gap / _widest
 
 ## The clip that stands as the feet are: `name` or its mirror image. A turn on the spot
 ## changes sides with the image, to go the same way round.
@@ -120,6 +129,13 @@ func _peak(clip: DfClip, pose: DfPoseBuffer, sample: Callable) -> float:
 		sample.call(clip, clip.animation.length * share)
 		across += Vector2(cos(share * TAU), sin(share * TAU)) * _gap_of(pose)
 	return fposmod(across.angle() / TAU, 1.0)
+
+func _wide(clip: DfClip, pose: DfPoseBuffer, sample: Callable) -> float:
+	var most := 1e-3
+	for i in 24:
+		sample.call(clip, clip.animation.length * float(i) / 24.0)
+		most = maxf(most, absf(_gap_of(pose)))
+	return most
 
 ## `clip` seen in a mirror: each bone takes its opposite's turn from rest, reflected across
 ## the body's middle (the skeleton's X). Turns are taken from REST in the skeleton's space,

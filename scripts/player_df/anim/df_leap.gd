@@ -8,13 +8,17 @@ extends RefCounted
 # The pose is the sprint's own, from its longest stride on: Leap_L pushes off the left
 # foot, Leap_R the right, half a cycle on. It is played toward the other foot's footfall
 # to be there as the body lands (DfCharacter.time_to_land), and the run is taken up
-# again from it. On top the limbs are thrown open at once and then drawn slowly in: DO NOT hold them open through the flight, a body
-# lets go of a push as soon as it is made, and one that does not is a statue.
+# again from it. On top the limbs are thrown open at once and then drawn slowly in: DO
+# NOT hold them open through the flight, a body lets go of a push as soon as it is made,
+# and one that does not is a statue.
 #
-# A body that runs off an edge pushed off nothing: its legs go on with the step they were
-# in to where the front foot is all but down, drawn in a little, and wait there for the
-# ground. DO NOT hold it at the longest stride: that is a push nobody made. A spring board is run up, one
-# foot on each plant (step_on()), and leapt from off the second.
+# A body that runs off an edge pushed off nothing: no arm and no back leg is thrown. The
+# front leg goes out a little and then treads back and down all the way, to be under the
+# body with its weight on it as the ground comes. DO NOT hold a pose there however right
+# it looks still: the tread is what makes it a step.
+#
+# A spring board is run up, one foot on each plant (step_on()), and leapt from off the
+# second.
 #
 # Dials, static vars as DfViewNod's: the F1 panel tunes them live.
 
@@ -34,12 +38,13 @@ static var OPEN_TIME := 0.13
 static var KEPT := 0.15
 ## How far open each step up a spring board is thrown, against the throw that ends it.
 static var BOARD_PUSH := 0.8
-## Run off an edge: how far from the longest stride to the footfall the legs go at once,
-## how far the limbs are drawn in (a leap's throw is 1, so below 0), the seconds that
-## takes, and the share of the running arms' lift left for the eye.
-static var EDGE_STEP := 0.6
-static var EDGE_OPEN := -0.35
-static var EDGE_TIME := 0.2
+## Run off an edge: how far out the front leg goes, a share of a leap's, from a stride no
+## wider than half the run's widest; and from the widest, which is out already and comes
+## back sooner. The seconds it takes from the first, and the share of the running arms'
+## lift left for the eye.
+static var EDGE_OUT := 0.5
+static var EDGE_OUT_WIDE := 0.25
+static var EDGE_OUT_TIME := 0.2
 static var EDGE_LIFT := 0.5
 ## How late the foot reaches down for the ground: 1 evenly over the flight, more later.
 static var REACH_LATE := 1.6
@@ -61,6 +66,9 @@ const STRIDE := 0.34
 const FALL := 0.515
 ## Where the right foot is under the body with the weight on it.
 const STAND := 0.64
+## Where the tread off an edge ends, by the foot that left it: the other all but under the
+## body. The sprint's two steps are not alike, so neither are these.
+const TREAD: Array[float] = [0.64, 0.58]
 const NAMES := ["Leap_L", "Leap_R"]
 const RELEASE_EASE := 0.08
 ## Seconds between looks at where the flight comes down.
@@ -81,6 +89,11 @@ var chest_share := 0.0
 var _push := 1.0
 ## The share of the clip the legs pass to before it waits on the flight.
 var _held := 0.0
+## Off an edge: how far out the front leg is to go and is, shares of a leap's.
+var _out := 0.0
+var _out_time := 0.0
+var _front := 0.0
+var _front_side := 0
 ## On a spring board: the step under way, the sprint's times it goes between, how long
 ## it takes and how far on it is.
 var _board := ""
@@ -136,22 +149,26 @@ func pushing_foot(playing: DfClip) -> int:
 	return 0 if fposmod(playing.time / playing.animation.length, 1.0) < FALL else 1
 
 ## A leap begins, off `side`, from where `playing` has the legs.
-func begin(side: int, playing: DfClip, pushed := true) -> void:
+## `stride` is how far apart the feet are, a share of the run's widest.
+func begin(side: int, playing: DfClip, pushed := true, stride := 0.0) -> void:
 	foot = side
 	_push = 1.0 if pushed else 0.0
 	_pass = 0.0
 	_passed_at = 0.0
-	_held = 0.0 if pushed else EDGE_STEP
+	_held = 0.0
+	var wide := clampf((absf(stride) - 0.5) / 0.5, 0.0, 1.0)
+	_out = lerpf(EDGE_OUT, EDGE_OUT_WIDE, wide)
+	_out_time = EDGE_OUT_TIME * lerpf(1.0, 0.5, wide)
 	if playing != null and (playing.name == "Sprint" or playing.name in NAMES):
 		var cycle := playing.animation.length
 		_pass_from = fposmod(playing.time, cycle)
-		var stride := cycle * (STRIDE + 0.5 * side)
+		var widest := cycle * (STRIDE + 0.5 * side)
 		if not pushed:
 			# Never back from where the step already is.
-			_held = clampf((_pass_from - stride) / (cycle * (FALL - STRIDE)), EDGE_STEP, 1.0)
-			stride += cycle * (FALL - STRIDE) * _held
+			_held = clampf((_pass_from - widest) / (cycle * (FALL - STRIDE)), 0.0, 1.0)
+			widest += cycle * (FALL - STRIDE) * _held
 		# Past the stride there is nothing to pass through.
-		_pass = PASS_TIME * clampf((stride - _pass_from) / (cycle * (0.5 + STRIDE - FALL)), 0.0, 1.5)
+		_pass = PASS_TIME * clampf((widest - _pass_from) / (cycle * (0.5 + STRIDE - FALL)), 0.0, 1.5)
 	_time = 0.0
 	progress = 0.0
 	_look_in = 0.0
@@ -186,6 +203,10 @@ func update(seconds: float, time_to_land: Callable) -> void:
 	for side in 2:
 		if side != foot:
 			_open[side] *= exp(-seconds / RELEASE_EASE)
+	if foot < 0 or _push > 0.0:
+		_front *= exp(-seconds / RELEASE_EASE)
+	else:
+		_front_side = 1 - foot
 	_board_time += seconds
 	if _board_for > 0.0:
 		# The foot not on its way to the plant is the one that pushed.
@@ -205,7 +226,12 @@ func update(seconds: float, time_to_land: Callable) -> void:
 	if _time < _pass:
 		_passed_at = progress
 	if _push <= 0.0:
-		_open[foot] += (EDGE_OPEN - _open[foot]) * (1.0 - exp(-seconds / maxf(EDGE_TIME * 0.4, 1e-3)))
+		var out_time := maxf(maxf(_out_time, _pass), 1e-3)
+		if _time < out_time:
+			_front = _out * smoothstep(0.0, 1.0, _time / out_time)
+			_opened_at = progress
+		else:
+			_front = _out * (1.0 - smoothstep(0.0, 1.0, (progress - _opened_at) / maxf(1.0 - _opened_at, 1e-3)))
 		return
 	var open_time := maxf(OPEN_TIME, _pass)
 	if _time < open_time:
@@ -227,7 +253,12 @@ func place(playing: DfClip) -> void:
 	if _time < _pass:
 		playing.time = lerpf(_pass_from, playing.from + playing.seconds * _held, _time / _pass)
 	else:
-		playing.time = playing.from + playing.seconds * lerpf(_held, 1.0, pow((progress - _passed_at) / maxf(1.0 - _passed_at, 1e-3), REACH_LATE))
+		# Off an edge the tread goes on all the way, evenly.
+		var last := 1.0 if _push > 0.0 else playing.animation.length * (TREAD[foot] - STRIDE) / playing.seconds
+		var late := REACH_LATE if _push > 0.0 else 1.0
+		var at := playing.from + playing.seconds * lerpf(_held, last, pow((progress - _passed_at) / maxf(1.0 - _passed_at, 1e-3), late))
+		# The right foot's step runs over the sprint's end: past it the clip only holds.
+		playing.time = at if _push > 0.0 else fposmod(at, playing.animation.length)
 
 ## Opens the limbs of `pose`: the arms about the chest's `right`, the legs about the
 ## hips', which face the way of travel; `outside` is the view's.
@@ -237,6 +268,9 @@ func pose_limbs(pose: DfPoseBuffer, right: Vector3, hips_right: Vector3, outside
 	for side in 2:
 		if absf(_open[side]) > 1e-3:
 			_pose_side(pose, right, hips_right, outside, side)
+	if _front > 1e-3:
+		_turn(pose, _bones[_front_side][0], hips_right, FRONT_THIGH_DEG, _front)
+		_turn(pose, _bones[_front_side][1], hips_right, -FRONT_KNEE_DEG, _front)
 
 func _pose_side(pose: DfPoseBuffer, right: Vector3, hips_right: Vector3, outside: bool, side: int) -> void:
 	var open := _open[side]
