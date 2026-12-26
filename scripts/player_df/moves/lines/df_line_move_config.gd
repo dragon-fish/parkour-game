@@ -40,6 +40,9 @@ func body_lengths() -> PackedStringArray:
 @export var slide_brake := 20.0
 ## m/s along a beam at full stick.
 @export var balance_speed := 1.7
+## Degrees the view has to be turned off a beam, either way along it, for crouch
+## to step off it. Not dfgk's, whose crouch always does; ME has no such step at all.
+@export var balance_drop_yaw := 45.0
 ## m/s along a ledge at full stick.
 @export var shuffle_speed := 1.2
 ## Seconds a ledge walker takes to turn between facing out and facing in.

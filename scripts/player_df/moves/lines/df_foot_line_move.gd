@@ -5,7 +5,8 @@ extends DfAlongLineMove
 # two moves by name:
 #   Balance    a beam: forward and back along it, and a lean that has to be
 #              corrected by stepping toward the high side, or the body falls
-#              off sideways.
+#              off sideways. Crouch steps off it only with the view turned
+#              well off the beam, to the side looked at.
 #   LedgeWalk  a shelf along a wall: shuffled sideways, facing out (or in,
 #              watched from outside); dropped from with crouch or jump. A
 #              narrowSpace ledge is a slot: the body is thin while in it, keeps
@@ -219,7 +220,10 @@ func tick(dt: float) -> StringName:
 	var c = character
 	var balance := name == MoveNames.BALANCE
 	var lateral := DfLinePath.right_of(_direction)
-	var outward := lateral * (-1.0 if _lean < 0.0 else 1.0) if balance else path.front
+	# DO NOT let crouch drop the body off a beam whatever the view: a key pressed
+	# out of habit on the way across is then a fall.
+	var aside: float = c.forward.dot(lateral)
+	var outward := lateral * signf(aside) if balance else path.front
 	# Consume disallowed presses here, including the last tick on the line.
 	var jump: bool = c.consume_buffered_jump()
 	var crouch: bool = c.consume_down()
@@ -232,7 +236,8 @@ func tick(dt: float) -> StringName:
 		if c.body.move((_drop as Vector3) * step).hit or _drop_time >= drop_duration - 1e-8:
 			return MoveNames.FALLING
 		return &""
-	if not narrow and (crouch or (not balance and jump)):
+	var lets_go := crouch and absf(aside) >= sin(deg_to_rad(line_cfg.balance_drop_yaw)) if balance else crouch or jump
+	if not narrow and lets_go:
 		# Push out from the wall even when the chase model faces inward. Check
 		# the whole sweep before committing, not just the landing spot.
 		var delta := outward * (4.0 * drop_duration)

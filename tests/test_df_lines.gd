@@ -79,6 +79,29 @@ func test_falling_off_a_beam_clears_the_physical_deck_correcting_the_lean_reache
 	assert_eq(c.moves.current_name, MoveNames.WALKING)
 	assert_almost_eq(c.footing.z, -10.0, 0.005)
 
+func test_crouch_steps_off_a_beam_only_to_a_side_the_view_is_turned_to() -> void:
+	# Degrees left of the beam, and the side it is left by: 1 right, -1 left, 0 stays.
+	for look: Vector2i in [Vector2i(0, 0), Vector2i(20, 0), Vector2i(-20, 0), Vector2i(180, 0), Vector2i(-80, 1), Vector2i(80, -1)]:
+		_fresh()
+		var c := w.character
+		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
+		_install([{kind = "balance", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)]}])
+		w.place(Vector3(0, 4, -1))
+		w.input.set_move(0, 1)
+		_until(MoveNames.BALANCE)
+		w.input.set_move(0, 0)
+		w.step(5)
+		c.yaw = deg_to_rad(look.x)
+		w.input.press_crouch()
+		w.step(1)
+		w.input.release_crouch()
+		w.step(20)
+		if look.y == 0:
+			assert_eq(c.moves.current_name, MoveNames.BALANCE, "view %d" % look.x)
+		else:
+			assert_ne(c.moves.current_name, MoveNames.BALANCE, "view %d" % look.x)
+			assert_gt(c.footing.x * look.y, 0.5, "view %d" % look.x)
+
 func test_a_ledge_lets_the_runner_shuffle_in_both_directions_then_drop_without_reattaching() -> void:
 	_fresh()
 	var c := w.character
