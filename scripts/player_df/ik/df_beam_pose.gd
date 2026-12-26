@@ -31,6 +31,12 @@ static var FLAP_DEG := 4.0
 static var FLAP_MORE_DEG := 15.0
 static var FLAP_UPPER := 0.35
 static var FLAP_RATE := 1.3
+## Degrees the upper arms and the forearms are brought forward by, seen from the eye:
+## straight out to the sides they are past the edge of the picture, and it is by them
+## that the lean is told. Under some 25 and 45 no hand is in the picture at all.
+static var EYE_UPPER_DEG := 30.0
+static var EYE_FOREARM_DEG := 60.0
+const EYE_EASE := 0.12
 ## Seconds the legs and the waist follow the lean by, and once off the beam.
 static var LEGS_EASE := 0.05
 static var WAIST_EASE := 0.12
@@ -61,9 +67,12 @@ var share := 0.0
 var _upper_speed := PackedFloat64Array([0.0, 0.0])
 var _forearm_speed := PackedFloat64Array([0.0, 0.0])
 var _time := 0.0
+## 1 with the arms brought forward for the eye.
+var _eye := 0.0
 
-func update(lean: float, seconds: float) -> void:
+func update(lean: float, seconds: float, outside: bool) -> void:
 	var on := not is_nan(lean)
+	_eye += ((0.0 if outside else 1.0) - _eye) * _ease(seconds, EYE_EASE)
 	share = DfBeamView.share(lean)
 	var amount := tanh(EARLY * share) / tanh(EARLY) if EARLY > 0.01 else share
 	legs += (deg_to_rad(LEGS_DEG) * amount - legs) * _ease(seconds, LEGS_EASE if on else RELEASE_EASE)
@@ -121,15 +130,22 @@ func pose_limbs(feet: Vector3, forward: Vector3, right: Vector3, scale: float, a
 		var shoulder := q.world_position(arm.thigh)
 		var elbow := q.world_position(arm.calf)
 		# The forearms go round as they flap, not only up and down.
-		var upper := (_raised(out, uppers[side]) + forward * 0.12).normalized()
-		var forearm := (_raised(out, forearms[side]) + forward * (0.28 + 0.3 * absf(share) * _wave(side, 1.0))).normalized()
+		var upper_out := _forward(out, forward, EYE_UPPER_DEG)
+		var forearm_out := _forward(out, forward, EYE_FOREARM_DEG)
+		var upper := (_raised(upper_out, uppers[side]) + forward * 0.12).normalized()
+		var forearm := (_raised(forearm_out, forearms[side]) + forward * (0.28 + 0.3 * absf(share) * _wave(side, 1.0))).normalized()
 		var to_elbow := upper * shoulder.distance_to(elbow)
 		var to_wrist := to_elbow + forearm * elbow.distance_to(q.world_position(arm.foot))
 		arm_rig.ways[side] = to_elbow - to_wrist * 0.5
 		arm_rig.reach(side, shoulder + to_wrist, forward, true, null, 0.01)
 		# The hand trails its forearm, nearer level.
 		var current := (q.world_position(arm.ball) - q.world_position(arm.foot)).normalized()
-		arm_rig.turn_foot(side, DfLegRig._arc(current, (_raised(out, forearms[side] * 0.7) + forward * 0.2).normalized()))
+		arm_rig.turn_foot(side, DfLegRig._arc(current, (_raised(forearm_out, forearms[side] * 0.7) + forward * 0.2).normalized()))
+
+## `out` turned level toward the front by `degrees`, as far as the eye is looked from.
+func _forward(out: Vector3, forward: Vector3, degrees: float) -> Vector3:
+	var angle := deg_to_rad(degrees) * _eye
+	return out * cos(angle) + forward * sin(angle)
 
 static func _raised(out: Vector3, angle: float) -> Vector3:
 	return out * cos(angle) + Vector3.UP * sin(angle)

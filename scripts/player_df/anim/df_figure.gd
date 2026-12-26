@@ -853,7 +853,7 @@ func _turn_head() -> void:
 
 	# Eased off once the beam is left: snapping the spine upright would jerk the
 	# hands despite the arm blend.
-	beam.update(_move_pose.lean, seconds)
+	beam.update(_move_pose.lean, seconds, worn.third_person)
 	if not beam.idle() and n > 0:
 		var forward := Vector3(-sin(body_yaw), 0.0, -cos(body_yaw))
 		_sampled.turn_in_world(_hips, Quaternion(forward, beam.legs))

@@ -88,7 +88,7 @@ static func _player(player: PlayerDf, dials: DfDials) -> void:
 	beam.append_array(DfDials.fields_of(line).filter(func(f: Dictionary) -> bool: return String(f.property).begins_with("balance_")))
 	dials.add_group("平衡木", beam)
 	dials.add_group("平衡木姿势", DfDials.static_fields(DfBeamPose, ["LEGS_DEG", "WAIST_DEG", "LOW_ARM_DEG", "LOW_FOREARM_DEG",
-		"HIGH_FOREARM_DEG", "EARLY", "HEAD_LEVEL", "FLAP_DEG", "FLAP_MORE_DEG", "FLAP_UPPER", "FLAP_RATE", "LEGS_EASE",
+		"HIGH_FOREARM_DEG", "EARLY", "EYE_UPPER_DEG", "EYE_FOREARM_DEG", "HEAD_LEVEL", "FLAP_DEG", "FLAP_MORE_DEG", "FLAP_UPPER", "FLAP_RATE", "LEGS_EASE",
 		"WAIST_EASE", "ARM_RATE", "ARM_DAMPING", "FOREARM_RATE", "FOREARM_DAMPING", "FOREARM_WHIP"]))
 	dials.add_group("eye", DfDials.fields_of(view.first_person_eye, PackedStringArray(["gait_scale"])))
 	if player.figure != null:
