@@ -283,11 +283,17 @@ func _notification(what: int) -> void:
 
 ## Not in the middle of a change of scene: _lift() asks again at the end of it.
 func _pause_out_of_focus() -> void:
-	if _pending_scene_change or _changing_chapter or _white.visible or get_tree().paused \
-			or get_tree().current_scene == null or _is_main_menu_scene() \
-			or not _current_scene_wants_mouse_capture():
-		return
-	_pause()
+	if not (_pending_scene_change or _changing_chapter or _white.visible or get_tree().paused) \
+			and _is_being_played():
+		_pause()
+
+
+## A LEVEL WITH THE PLAYER LET LOOSE IN IT, and nothing else. DO NOT turn this into a list
+## of the screens that are not one: the launch, the title and the character viewer were
+## each found by a pause menu coming up over them.
+func _is_being_played() -> bool:
+	var level := get_tree().current_scene as Arena
+	return level != null and level.is_level_ready and level.capture_mouse and not TutorialIntro.on_title
 
 
 func _pause() -> void:

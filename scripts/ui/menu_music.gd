@@ -332,6 +332,18 @@ func come_back() -> void:
 	if _record.stream != null:
 		_record.play(0.0)
 
+## Back on the title: the held loop again, for to_chorus() to leave from.
+func to_loop(seconds: float) -> void:
+	_still()
+	_leaving = false
+	_in_chorus = false
+	_set_loop_level(0.0)
+	_loop.play()
+	var hand := _move().set_parallel()
+	hand.tween_method(_set_loop_level, 0.0, HELD_LEVEL, seconds)
+	hand.tween_property(_record, "volume_db", FADE_FLOOR_DB, seconds)
+	hand.chain().tween_callback(_record.stop)
+
 func _move() -> Tween:
 	var tween := create_tween()
 	_moves.append(tween)

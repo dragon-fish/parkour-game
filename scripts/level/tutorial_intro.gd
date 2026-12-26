@@ -85,6 +85,9 @@ extends Node
 ## said over a shot the player cannot act in.
 signal handed_over
 
+## The title is up and the pointer is the player's: PauseUi has no level to stop yet.
+static var on_title := false
+
 ## Above ScreenEffects (100) so nothing the camera does can wash the mark out,
 ## and below PauseUi (200) so Esc still puts a menu over the whole thing.
 const PLATE_LAYER := 150
@@ -171,7 +174,11 @@ func is_holding() -> bool:
 # ground and no mark of its own precisely so that this one can be the only one
 # on screen; a mark that waited for the player to finish setting up would be
 # the flash-and-vanish that started this rework.
+func _exit_tree() -> void:
+	on_title = false
+
 func _ready() -> void:
+	on_title = true
 	_build_opening_backdrop()
 	_plate_layer = CanvasLayer.new()
 	_plate_layer.name = "OpeningPlate"
@@ -498,6 +505,7 @@ func _hand_over() -> void:
 	if _state == _State.DONE:
 		return
 	_state = _State.DONE
+	on_title = false
 	_leave_opening_backdrop()
 	_paint(1.0)
 	_release_player_body()

@@ -1098,3 +1098,51 @@ func test_leaving_for_the_main_menu_asks_first() -> void:
 	assert_true(PauseUi._menu_confirm.visible)
 	PauseUi._resume()
 	assert_false(PauseUi._menu_confirm.visible, "the question outlived the pause")
+
+func _escape_on(menu: MainMenu) -> void:
+	var esc := InputEventKey.new()
+	esc.physical_keycode = KEY_ESCAPE
+	esc.pressed = true
+	menu._unhandled_input(esc)
+
+func test_esc_goes_from_the_menu_to_the_title_and_there_asks_to_quit() -> void:
+	MainMenu.entrance_seen = true
+	var menu := MainMenu.new()
+	add_child_autofree(menu)
+	await step(10)
+	assert_true(menu._menu_list.is_visible_in_tree())
+	_escape_on(menu)
+	await wait_seconds(1.0)
+	assert_false(menu._menu_list.is_visible_in_tree(), "the menu stayed up on the title")
+	assert_true(menu._entrance_active)
+	_escape_on(menu)
+	assert_true(menu._quit_confirm.visible, "Esc on the title did not ask")
+	_escape_on(menu)
+	assert_false(menu._quit_confirm.visible, "Esc did not take the question back")
+	assert_false(menu._beat_rise_fired, "answering the question started the show")
+	menu._skip_entrance()
+	assert_true(menu._menu_list.is_visible_in_tree(), "the title no longer leads to the menu")
+
+func test_a_question_over_the_menu_is_what_esc_closes() -> void:
+	MainMenu.entrance_seen = true
+	var menu := MainMenu.new()
+	add_child_autofree(menu)
+	await step(10)
+	menu._show_quit_confirm()
+	_escape_on(menu)
+	assert_false(menu._quit_confirm.visible)
+	assert_true(menu._menu_list.is_visible_in_tree())
+	assert_false(menu._turning_back)
+
+## Every screen that is not a level: the launch, the menu, the character viewer.
+func test_a_window_out_of_focus_pauses_nothing_but_a_level() -> void:
+	var before := get_tree().current_scene
+	var screen := Node3D.new()
+	get_tree().root.add_child(screen)
+	get_tree().current_scene = screen
+	PauseUi.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+	var stopped := get_tree().paused
+	get_tree().paused = false
+	get_tree().current_scene = before
+	screen.queue_free()
+	assert_false(stopped)
