@@ -286,9 +286,11 @@ func test_an_obstacle_against_a_wall_is_not_vaulted_through_the_wall() -> void:
 			w.step(60)
 			assert_gt(w.character.footing.z, FACE - depth, "%.2f m deep, jumped at %.1f" % [depth, jump_at])
 
-func test_a_jump_off_the_top_goes_the_way_the_view_was_turned_on_the_way_up() -> void:
+func test_a_jump_off_the_top_goes_the_way_the_view_was_turned_on_the_way_up_and_the_turn_costs_speed() -> void:
 	for height: float in [1.4, 2.2]:
-		for forward_held: bool in [true, false]:
+		var left_with := {}
+		for turn: float in [0.0, 45.0, 90.0, NAN]:
+			var forward_held := not is_nan(turn)
 			DfWorld.drop(w)
 			w = DfWorld.make(self)
 			w.box(Vector3(0, height / 2.0, -8), Vector3(12, height, 10))
@@ -306,16 +308,20 @@ func test_a_jump_off_the_top_goes_the_way_the_view_was_turned_on_the_way_up() ->
 					break
 			w.input.release_jump()
 			assert_eq(c.moves.current_name, MoveNames.SPEED_VAULT)
-			c.sweep_look(-PI / 2.0, 0.15)
+			c.sweep_look(-deg_to_rad(turn if forward_held else 90.0), 0.15)
 			w.input.set_move(0, 1 if forward_held else 0)
 			for i in 120:
 				w.step(1)
 				if c.moves.current_name != MoveNames.SPEED_VAULT:
 					break
 			assert_eq(c.moves.current_name, MoveNames.WALKING)
+			left_with[turn] = c.horizontal_speed
 			w.input.press_jump()
 			w.step(1)
 			assert_eq(c.moves.current_name, MoveNames.JUMP)
 			assert_almost_eq(c.velocity.dot(c.right), 0.0, 0.05, "%.1f m, forward %s" % [height, forward_held])
-			if forward_held:
-				assert_gt(c.velocity.dot(c.forward), 3.0)
+		# Only at a run: under base speed the ground makes a turn's loss good at once.
+		if height < 2.0:
+			assert_lt(left_with[45.0], left_with[0.0] - 0.1)
+			assert_lt(left_with[90.0], left_with[45.0] - 0.1)
+		assert_gt(left_with[90.0], 0.5)
