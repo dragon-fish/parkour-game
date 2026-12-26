@@ -78,6 +78,7 @@ func _trace(scenario: Dictionary) -> Array:
 	# Not dfgk's: off, so that the swing is still compared.
 	(config.move(DfIntoGrabMoveConfig) as DfIntoGrabMoveConfig).bar_ahead_time = 0.0
 	config.landing.speed_reduction = 0.65
+	config.jump.moves_at_once = false
 	var line_config := config.move(DfLineMoveConfig) as DfLineMoveConfig
 	if scenario.has("shape"):
 		config.body.shape = scenario.shape

@@ -15,7 +15,7 @@ func _init(p_character) -> void:
 func tick(dt: float) -> StringName:
 	# A jump pressed just after the floor ran out still counts.
 	if try_offers([MoveNames.JUMP]) != &"":
-		return MoveNames.JUMP
+		return jump_now()
 	apply_air_physics(dt)
 	var next := lose_control()
 	if next == &"":

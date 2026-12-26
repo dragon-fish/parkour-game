@@ -55,7 +55,7 @@ func tick(dt: float) -> StringName:
 	var body: DfKinematicBody = c.body
 	if c.posture.can_stand() and can_enter(MoveNames.JUMP) and c.consume_buffered_jump():
 		c.jump()
-		return MoveNames.JUMP
+		return jump_now()
 	var v: Vector3 = c.velocity
 	var gravity_scale := ramp.gravity_scale
 	if _lost == 0.0:

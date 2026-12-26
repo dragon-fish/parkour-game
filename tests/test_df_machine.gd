@@ -51,7 +51,7 @@ func test_the_first_move_to_accept_takes_the_body_and_those_after_it_are_not_ask
 	w = DfWorld.make(self, "cylinder", {moves = _kinds([climb, run, vault])})
 	w.step(2)
 	w.input.press_jump()
-	w.step(2)
+	w.step(1)
 	assert_eq(_current(), MoveNames.WALL_RUN)
 	assert_eq(climb.log.asked, [MoveNames.JUMP])
 	assert_eq(vault.log.asked, [])

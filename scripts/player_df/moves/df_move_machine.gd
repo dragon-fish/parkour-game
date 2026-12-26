@@ -17,6 +17,9 @@ var _carried: Dictionary = {}
 var _character
 ## Seconds the current move has been running.
 var time := 0.0
+## Set by a move that hands over before it has moved the body: the move it hands to
+## runs in what is left of this tick, all of it. See DfMove.jump_now().
+var unspent := false
 ## Called with (from, to) after every switch, in switch order.
 var on_changed: Callable = Callable()
 
@@ -222,23 +225,32 @@ func tick(dt: float) -> void:
 	for name: StringName in _exited.keys():
 		_exited[name] = float(_exited[name]) + dt
 	time += dt
+	unspent = false
 	var next := _claimed()
 	if next == &"":
 		next = _current.preempt()
 	if next == &"":
 		next = _current.tick(dt)
+	if _hand_over(next) and unspent:
+		unspent = false
+		time = dt
+		_hand_over(_current.tick(dt))
+
+## Switches to `next`, what a tick returned; false when the current move keeps the body.
+func _hand_over(next: StringName) -> bool:
 	var carried := _carried
 	_carried = {}
 	if next == &"" or next == _current.name:
-		return
+		return false
 	if not _moves.has(next):
 		push_error("move \"%s\" is not registered" % next)
-		return
+		return false
 	# PKG: a move still cooling down, or disabled, is not entered and the intent
 	# is dropped, not redirected: the current move keeps the body.
 	if _cooldowns.has(next) or _off.has(next):
-		return
+		return false
 	_switch_to(next, true, carried.payload if carried.get("name") == next else null)
+	return true
 
 func _claimed() -> StringName:
 	for name: StringName in _claims.keys():

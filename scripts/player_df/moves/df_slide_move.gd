@@ -72,7 +72,7 @@ func tick(dt: float) -> StringName:
 	var blocked: bool = not c.posture.can_stand()
 	if not blocked and can_enter(MoveNames.JUMP) and c.consume_jump():
 		c.jump()
-		return MoveNames.JUMP
+		return jump_now()
 
 	_steer(dt)
 	var report := _slide(dt)

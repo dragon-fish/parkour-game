@@ -209,3 +209,16 @@ func test_a_jump_pressed_just_after_the_floor_ran_out_still_jumps_and_never_twic
 	w = _off_the_edge(20)
 	assert_eq(w.character.moves.current_name, MoveNames.FALLING)
 	assert_lt(w.character.velocity.y, 0.0)
+
+func test_a_jump_travels_on_the_tick_it_is_taken_on() -> void:
+	w = DfWorld.make(self, "cylinder")
+	w.place(Vector3(0, 0, 11))
+	w.input.set_move(0, 1)
+	w.step(90)
+	var c := w.character
+	var from: Vector3 = c.footing
+	w.input.press_jump()
+	w.step(1)
+	assert_eq(c.moves.current_name, MoveNames.JUMP)
+	assert_gt(from.z - c.footing.z, 0.05, "the body stood still for the tick it took off on")
+	assert_gt(c.footing.y - from.y, 0.05, "the body stayed on the ground for the tick it took off on")
