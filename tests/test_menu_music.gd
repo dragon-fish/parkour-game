@@ -74,7 +74,7 @@ func test_the_looping_fragment_is_a_whole_number_of_bars() -> void:
 	# impossible to diagnose by reading the code.
 	assert_true(ResourceLoader.exists(MenuMusic.LOOP_STREAM), "the title fragment is missing")
 	var bars: float = load(MenuMusic.LOOP_STREAM).get_length() / MenuMusic.BAR
-	assert_almost_eq(bars, 8.0, 0.02, "the title fragment is %.3f bars long, not 8" % bars)
+	assert_almost_eq(bars, 16.0, 0.02, "the title fragment is %.3f bars long, not 16" % bars)
 
 func test_the_record_is_whole_and_reaches_well_past_its_own_chorus() -> void:
 	# One file covers two of the menu's three moments: entered at the chorus it

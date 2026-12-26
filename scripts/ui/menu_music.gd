@@ -3,9 +3,10 @@ extends Node
 
 # The menu's music, in two pieces cut from one track.
 #
-# THE POINT IS THE HANDOFF. The held title shot plays eight restrained bars;
-# the click enters the record two bars before its chorus, on the approach the
-# composer wrote into it, and the drop then arrives by itself.
+# THE POINT IS THE HANDOFF. The held title shot plays an opening of eight bars
+# once, then goes round the eight after it; the click enters the record two
+# bars before its chorus, on the approach the composer wrote into it, and the
+# drop then arrives by itself.
 #
 # It works because the tempo never changes across the track, so the phase the
 # fragment had reached is still the right phase anywhere in the record. Enter
@@ -13,7 +14,7 @@ extends Node
 # for a bar line, which on a button would read as the button not working, and
 # no restarting the count inside the fade.
 #
-# THREE MOMENTS, TWO FILES. The title fragment loops continuously and
+# THREE MOMENTS, TWO FILES. The title fragment, past its opening, loops
 # gaplessly -- background for a decision nobody is being hurried into. The
 # other file is the whole record, and it covers the remaining two by itself:
 # entered at bar 32 it is "from the chorus onward", and entered at zero, after
@@ -34,6 +35,11 @@ const FULL_STREAM := "res://assets/audio/menu_full.ogg"
 ## at exactly bar 16 and the chorus at exactly bar 32, with the first downbeat
 ## at 0.000 s. A cross-correlation estimate of 132.63 was the outlier.
 const BAR := 1.811217
+
+## Where the title fragment comes back to: past its opening, which is heard once.
+## The file is cut for this bar -- see tools/cut_menu_music.py -- so moving it
+## alone puts a click in the loop.
+const LOOP_FROM := 8.0 * BAR
 
 ## Where the chorus lands in the record: bar 32.
 const CHORUS_START := 32.0 * BAR
@@ -230,6 +236,7 @@ func _player(path: String, looping: bool) -> AudioStreamPlayer:
 			stream = stream.duplicate()
 			if stream is AudioStreamOggVorbis:
 				(stream as AudioStreamOggVorbis).loop = true
+				(stream as AudioStreamOggVorbis).loop_offset = LOOP_FROM
 		node.stream = stream
 	add_child(node)
 	return node
