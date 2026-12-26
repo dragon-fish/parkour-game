@@ -165,6 +165,8 @@ var _playing: DfClip = null
 ## Clips with weight, or running: what is sampled and eased each frame.
 var _active: Array[DfClip] = []
 var _last_move: StringName = &""
+## The last frame was in a spring board's throw.
+var _was_thrown := false
 var _once := ""
 var _once_left := 0.0
 var _coil_hold := false
@@ -603,13 +605,17 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 	state.tucked = c.posture.tucked
 	# A dodge with forward held is a leap across; one with the strafe key alone is not.
 	var sideways := state.move == &"DodgeJump"
-	var aloft: bool = state.move == &"Falling" or sideways or (state.move == &"Jump" and state.variant == "")
+	var thrown: bool = state.move == &"SpringBoard" and state.variant == "rise"
+	var aloft: bool = state.move == &"Falling" or sideways or thrown or (state.move == &"Jump" and state.variant == "")
 	if not aloft or state.tucked:
 		leap.end()
-	elif state.move != _last_move and speed >= DfLeap.FROM_SPEED \
+	elif (state.move != _last_move or (thrown and not _was_thrown)) and speed >= DfLeap.FROM_SPEED \
 			and (c.input.move.y > 0.01 if sideways else state.forward_arc) \
-			and (_last_move == &"Walking" or (_last_move == &"Falling" and state.move != &"Falling")):
-		leap.begin(DfLeap.pushing_foot(_playing), _playing)
+			and (_last_move == &"Walking" or thrown or (_last_move == &"Falling" and state.move != &"Falling")):
+		leap.begin(leap.pushing_foot(_playing), _playing, state.move != &"Falling")
+	_was_thrown = thrown
+	leap.step_on(state.variant if state.move == &"SpringBoard" and state.variant.begins_with("step") else "",
+		_playing, move_pose.duration * 0.5)
 	leap.update(p_seconds, c.time_to_land)
 	state.leap = leap.foot
 	if sideways and leap.foot < 0:
@@ -702,9 +708,10 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 		# A clip asked for again while it is still running starts over.
 		next.stop()
 		next.start()
-		# The run goes on from the foot the leap comes down on.
+		# The run goes on from where the leap has the legs: on the other foot, or still
+		# in the step a kerb was run off in.
 		if name == "Sprint" and _playing != null and _playing.name in DfLeap.NAMES:
-			next.time = fposmod(_playing.until, next.animation.length)
+			next.time = fposmod(_playing.time, next.animation.length)
 		var step_on := stance.taken_up_at(next, _playing)
 		if step_on >= 0.0:
 			next.time = step_on

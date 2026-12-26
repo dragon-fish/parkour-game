@@ -166,7 +166,11 @@ func candidates(state: BodyState) -> Array:
 			var dodge := _join(_side(state, "Dodge_Left", "Dodge_Right"), ["Jump_Start", "Idle"])
 			return _join([DfLeap.NAMES[state.leap]], dodge) if state.leap >= 0 else dodge
 		"SpringBoard":
-			return AIRBORNE.duplicate() if state.variant == "rise" else ["StepUp", "Jump_Start", "Idle"]
+			if state.variant == "rise":
+				return _join([DfLeap.NAMES[state.leap]], AIRBORNE) if state.leap >= 0 else AIRBORNE.duplicate()
+			# Run up onto it, a foot on each plant (DfLeap.step_on). DO NOT play StepUp for
+			# it: one step up drawn over two, the feet slide off both.
+			return ["Sprint", "StepUp", "Jump_Start", "Idle"]
 		"SpeedVault":
 			if state.variant == "step":
 				return ["StepUp", "ClimbUp_1m", "Jump_Start", "Idle"]
