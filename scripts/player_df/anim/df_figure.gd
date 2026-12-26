@@ -180,6 +180,8 @@ var _off_leap := false
 ## The way of a side jump with no leap in it, to its landing: 1 right, -1 left, 0 none.
 var dodging := 0
 var dodge_arms := DfDodgeArms.new()
+## Which foot is in front, kept from one clip to the next.
+var stance := DfStance.new()
 var _swing_offset := Vector3.ZERO
 var _offset := Vector3.ZERO
 var _head_yaw := 0.0
@@ -285,7 +287,6 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	_head_rest = _rest_in_root(_head[_head.size() - 1]) * scale_factor
 
 	_load_clips(profile, model, skeleton)
-	leap.build(clips, _bones)
 	dodge_arms.build(clips, ARM_CHAIN.map(func(n: String) -> int: return _bones.get(n, -1)))
 	var count := skeleton.get_bone_count()
 	_w_pos.resize(count)
@@ -294,6 +295,10 @@ func _build(profile: Resource, first_layers: int, third_layers: int) -> bool:
 	_acc_pos.resize(count)
 	_acc_scl.resize(count)
 	_acc_rot.resize(count)
+	leap.build(clips, _bones)
+	stance.build(_model_key, clips, _names, _sampled, _motion_scale, func(c: DfClip, t: float) -> void:
+		_sampled.reset()
+		_sample([[c, 1.0, t]]))
 	# Measured before any clip plays.
 	for name in VAULT_LEAN_CLIPS:
 		if clips.has(name):
@@ -511,7 +516,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 				behind = signf(behind) * TURN_IN_PLACE_ANGLE
 			if _stepping_round == 0.0 and move == &"Walking" and absf(behind) >= TURN_IN_PLACE_ANGLE - 0.01:
 				_stepping_round = signf(behind)
-				step_round = policy.turn(behind)
+				step_round = stance.standing(policy.turn(behind), _playing)
 			if _stepping_round != 0.0:
 				body_yaw += _clamp_abs(behind, (TURN_IN_PLACE_ANGLE / TURN_IN_PLACE_TIME) * p_seconds)
 				if absf(_wrap(p_view_yaw - body_yaw)) < 0.01:
@@ -634,7 +639,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 			_once_left = COIL_LANDING_HOLD
 			_coil_hold = true
 		elif not (_coil_hold and _once != ""):
-			var one := policy.oneshot(_last_move, state.move, state)
+			var one := stance.standing(policy.oneshot(_last_move, state.move, state), _playing)
 			_once = one if one != "" and clips.has(one) else ""
 			_once_left = (clips[_once] as DfClip).seconds if _once != "" else 0.0
 			_coil_hold = false
@@ -653,7 +658,7 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 			# leave this to the quarter-turn trigger: a view turning faster than
 			# the body is never caught, the trigger never re-arms, and the body is
 			# swivelled on feet that have stopped moving.
-			var again := policy.turn(_stepping_round) if policy.is_turn(_once) and _stepping_round != 0.0 else ""
+			var again := stance.standing(policy.turn(_stepping_round), null) if policy.is_turn(_once) and _stepping_round != 0.0 else ""
 			_once = again if again != "" and clips.has(again) else ""
 			if _once != "":
 				_once_left = (clips[_once] as DfClip).seconds
@@ -683,6 +688,8 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 			if clips.has(candidate):
 				name = candidate
 				break
+		if state.move in ON_FOOT:
+			name = stance.standing(name, _playing)
 	var next: DfClip = clips.get(name) if name != "" else null
 	if next != null and next != _playing:
 		# With nothing else on the bones a clip fading in is blended against the
@@ -695,11 +702,14 @@ func update(p_feet: Vector3, p_view_yaw: float, p_view_pitch: float, p_seconds: 
 		# The run goes on from the foot the leap comes down on.
 		if name == "Sprint" and _playing != null and _playing.name in DfLeap.NAMES:
 			next.time = fposmod(_playing.until, next.animation.length)
+		var step_on := stance.taken_up_at(next, _playing)
+		if step_on >= 0.0:
+			next.time = step_on
 		var swung := dodge_arms.goes_on_at(next)
 		if swung >= 0.0:
 			next.time = swung
 		_playing = next
-		clip = name
+		clip = DfStance.base(name)
 		if not (next in _active):
 			_active.append(next)
 	poses.update(clip, p_seconds)
@@ -776,6 +786,7 @@ func _animate(dt: float) -> void:
 		if each.weight > 0.0:
 			entries.append([each, each.weight / total, each.time])
 	_sample(entries)
+	stance.watch(_sampled, dt)
 
 ## Puts the blend of `entries` ([clip, weight, time], weights adding to one) on
 ## `_sampled`. A bone a clip has no track for takes rest for that clip's share.
