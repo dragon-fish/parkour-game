@@ -20,12 +20,12 @@ static var OUT := 0.08
 ## The hands keep their place in the picture as the view tilts. Looking down, less and
 ## less of it, none by this many degrees: the clip's own hands are in the picture there.
 static var GONE_DOWN_DEG := 50.0
-## Looking up, a hand comes this many metres higher by these degrees; beyond them all of
-## it goes, over so many degrees more. DO NOT keep it for a view of the sky: hands
-## flung up before the eyes are an ape's run.
+## Looking up, a hand comes this many metres higher by these degrees, and stays at that
+## beyond them: the view leaves it behind, and it sinks out of the picture. DO NOT let
+## it follow further, hands flung up at the sky are an ape's run, or drop it at an
+## angle: it is then seen dropped.
 static var MORE_UP := 0.18
 static var MORE_UP_DEG := 30.0
-static var GONE_UP_OVER_DEG := 15.0
 ## The speeds, m/s, it begins at and is whole at.
 static var FROM_SPEED := 3.0
 static var FULL_SPEED := 6.0
@@ -48,8 +48,7 @@ func update(arm_rig: DfLegRig, forward: Vector3, pitch: float, speed: float, run
 	if weight < 1e-3:
 		return
 	var tilt := rad_to_deg(pitch)
-	var kept := 1.0 - clampf(-tilt / maxf(GONE_DOWN_DEG, 0.1), 0.0, 1.0) \
-		- smoothstep(MORE_UP_DEG, MORE_UP_DEG + maxf(GONE_UP_OVER_DEG, 0.1), tilt)
+	var kept := 1.0 - clampf(-tilt / maxf(GONE_DOWN_DEG, 0.1), 0.0, 1.0)
 	if kept <= 0.0:
 		return
 	var up := UP + MORE_UP * clampf(tilt / maxf(MORE_UP_DEG, 0.1), 0.0, 1.0)
