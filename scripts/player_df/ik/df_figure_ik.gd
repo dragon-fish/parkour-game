@@ -34,6 +34,8 @@ const SWING_STRAIGHT := 0.985
 ## Degrees each finger joint closes about what the hand holds, and seconds to do it.
 const GRIP_CURL := 55.0
 const GRIP_TIME := 0.1
+## The same of a hand just off a bar.
+const LOOSE_CURL := 12.0
 ## Seconds the limbs take from one line contact to the next.
 const CONTACT_EASE := 0.11
 
@@ -624,11 +626,19 @@ func _reach_ahead(line_owns_arms: bool) -> void:
 	var along := reach_ahead.pose_arms(arm_rig, figure.worn.third_person)
 	for side in 2:
 		var ahead := along[side]
-		var palm := reach_ahead.way() - ahead * reach_ahead.way().dot(ahead)
+		# Over the bar while the arm is up; one coming down by the side turns to the floor.
+		var facing := reach_ahead.way().lerp(Vector3.DOWN, 0.8 * reach_ahead.lowered)
+		var palm := facing - ahead * facing.dot(ahead)
 		# Straight under the bar, or level with it, the palm still faces over it.
 		palm = palm.normalized() if palm.length() > 0.05 else Vector3.DOWN
-		# Loose in line with the forearm while it is thrown, opened to the bar at the end.
-		_flatten_palm(side, ahead, smoothstep(0.3, 1.0, reach_ahead.share(side)), palm)
+		# In line with the forearm all the way. DO NOT leave it to the clip while the arm is
+		# up: the reach keeps the clip's hand as it is in the world, hanging, and the wrist
+		# is then folded back on itself.
+		_flatten_palm(side, ahead, maxf(smoothstep(0.0, 0.5, reach_ahead.share(side)), reach_ahead.hand_share), palm)
+		# The fist opens as the bar goes out of it, and is loose after that.
+		if reach_ahead.off_bar:
+			arm_rig.curl(side, _fingers[side], ahead.cross(palm).normalized(),
+				deg_to_rad(lerpf(GRIP_CURL, LOOSE_CURL, reach_ahead.drawn(side))) * reach_ahead.hand_share)
 
 func _relax_hand(side: int, inward: Vector3, free: float) -> void:
 	var arm := arm_rig.legs[side]

@@ -87,6 +87,7 @@ var _held: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
 var _kept := 0.0
 ## Where the shoulders were as they let go.
 var _left: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]
+var _drawn: Array[float] = [0.0, 0.0]
 
 ## How far round `side`'s arm is, 0 to 1.
 func share(side: int) -> float:
@@ -108,6 +109,20 @@ func hold(arms: DfLegRig, forward: Vector3) -> void:
 var off_bar: bool:
 	get:
 		return _kept > 0.0
+
+## How far down by the sides hands off a bar are, 0 to 1.
+var lowered: float:
+	get:
+		return 1.0 - smoothstep(0.0, 1.0, _kept) if off_bar else 0.0
+
+## How much of such a hand is not the clip's.
+var hand_share: float:
+	get:
+		return smoothstep(0.0, 0.4, _kept)
+
+## How far the body has drawn `side`'s arm back off the bar, 0 to 1.
+func drawn(side: int) -> float:
+	return _drawn[side]
 
 ## Whether the arms are any of its business.
 var at_work: bool:
@@ -172,10 +187,11 @@ func pose_arms(arms: DfLegRig, outside: bool) -> Array[Vector3]:
 		var along := _toward(round, wide, outward)
 		if _kept > 0.0:
 			var gone := clampf(shoulder.distance_to(_left[side]) / maxf(BACK_TRAVEL, 1e-3), 0.0, 1.0)
+			_drawn[side] = gone
 			var back := _toward(PI + deg_to_rad(BACK_OFF_BAR_DEG), deg_to_rad(OUT_OFF_BAR_DEG), outward)
 			var now := _held[side].normalized().slerp(back, 1.0 - (1.0 - gone) * (1.0 - gone))
 			# Down by way of level out to the side, onto the clip's own.
-			var down := 1.0 - smoothstep(0.0, 1.0, _kept)
+			var down := lowered
 			var level := (outward - _way * 0.15).normalized()
 			now = now.slerp(level, down).slerp(level.slerp(from.normalized(), down), down)
 			var high := maxf(_round(to), deg_to_rad(HIGH_OFF_BAR_DEG if outside else HIGH_EYE_DEG))
