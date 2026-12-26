@@ -106,8 +106,25 @@ func test_a_beam_left_leaning_all_the_way_throws_the_body_off_and_a_correction_i
 			w.step(60)
 			assert_ne(c.moves.current_name, MoveNames.BALANCE)
 
+func test_the_view_on_a_beam_does_not_turn_round_to_the_back() -> void:
+	for turn: float in [-1.0, 1.0]:
+		_fresh()
+		var c := w.character
+		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
+		_install([{kind = "balance", points = [Vector3(0, 4, 0), Vector3(0, 4, -10)]}])
+		w.place(Vector3(0, 4, -1))
+		w.input.set_move(0, 1)
+		_until(MoveNames.BALANCE)
+		w.input.set_move(0, 0)
+		for i in 30:
+			w.input.look(turn * 200.0, 0.0)
+			w.step(1)
+		assert_eq(c.moves.current_name, MoveNames.BALANCE)
+		assert_gt(absf(c.yaw), PI / 4.0)
+		assert_lt(absf(c.yaw), PI / 2.0)
+
 func test_the_keys_on_a_beam_are_the_beams_whatever_is_looked_at() -> void:
-	for look: int in [0, 60, 90, -90, 180]:
+	for look: int in [0, 60, 80, -80]:
 		_fresh()
 		var c := w.character
 		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))
@@ -129,7 +146,7 @@ func test_the_keys_on_a_beam_are_the_beams_whatever_is_looked_at() -> void:
 
 func test_crouch_steps_off_a_beam_only_to_a_side_the_view_is_turned_to() -> void:
 	# Degrees left of the beam, and the side it is left by: 1 right, -1 left, 0 stays.
-	for look: Vector2i in [Vector2i(0, 0), Vector2i(20, 0), Vector2i(-20, 0), Vector2i(180, 0), Vector2i(-80, 1), Vector2i(80, -1)]:
+	for look: Vector2i in [Vector2i(0, 0), Vector2i(20, 0), Vector2i(-20, 0), Vector2i(-80, 1), Vector2i(80, -1)]:
 		_fresh()
 		var c := w.character
 		w.box(Vector3(0, 2, -5), Vector3(0.35, 4, 10))

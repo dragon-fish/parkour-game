@@ -49,6 +49,9 @@ func body_lengths() -> PackedStringArray:
 ## Degrees the view has to be turned off a beam, either way along it, for crouch
 ## to step off it. Not dfgk's, whose crouch always does; ME has no such step at all.
 @export var balance_drop_yaw := 45.0
+## Degrees the view turns to either side of the beam. [ME:CONFIRMED TdMove_Balance] the
+## original's is 33. DO NOT bring it under balance_drop_yaw: crouch then never steps off.
+@export var balance_look_yaw := 80.0
 ## m/s along a ledge at full stick.
 @export var shuffle_speed := 1.2
 ## Seconds a ledge walker takes to turn between facing out and facing in.

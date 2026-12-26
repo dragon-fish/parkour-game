@@ -157,7 +157,7 @@ func _ledge_facing() -> float:
 
 func look_limits() -> DfLookLimits:
 	if name == MoveNames.BALANCE:
-		return null
+		return DfLookLimits.yaw(DfLinePath.yaw_of(_direction), deg_to_rad(line_cfg.balance_look_yaw))
 	var narrow := path.narrow_space
 	var centre := DfLinePath.yaw_of(_direction) if narrow and _outside else _ledge_facing()
 	var half: float = (12.0 if _outside else 90.0) if narrow else (line_cfg.ledge_chase_yaw if _outside else line_cfg.ledge_eye_yaw)
